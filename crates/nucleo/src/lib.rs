@@ -6,6 +6,7 @@ pub mod comando;
 pub mod conexion;
 pub mod discos;
 pub mod edicion;
+pub mod formularios_cuentas;
 pub mod listado;
 pub mod marcadores;
 pub mod permisos;
