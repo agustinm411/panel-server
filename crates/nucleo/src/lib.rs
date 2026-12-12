@@ -3,6 +3,7 @@
 
 pub mod archivos;
 pub mod comando;
+pub mod compresion;
 pub mod conexion;
 pub mod discos;
 pub mod edicion;
