@@ -3,12 +3,15 @@
 //! Son los del sistema, así que atrapan el foco, Escape los cancela y el
 //! lector de pantalla los anuncia como diálogos. En las confirmaciones el
 //! botón por omisión es Cancelar: un Enter de más no borra nada.
+//!
+//! Mientras hay uno abierto no se entregan resultados de trabajos en fondo
+//! ([`hilo::Pausa`]): lo que se está confirmando no cambia por debajo.
 
 use std::cell::RefCell;
 
 use wxdragon::prelude::*;
 
-use crate::estilo;
+use crate::{estilo, hilo};
 
 /// Lo que se hace con los diálogos durante la autoprueba: no se muestran,
 /// se anotan y se contestan solos.
@@ -49,6 +52,7 @@ fn aviso(padre: &dyn WxWidget, titulo: &str, texto: &str, icono: MessageDialogSt
     if automatico(titulo, texto).is_some() {
         return;
     }
+    let _pausa = hilo::Pausa::nueva();
     MessageDialog::builder(padre, texto, titulo)
         .with_style(MessageDialogStyle::OK | icono)
         .build()
@@ -80,6 +84,7 @@ pub fn confirmar(padre: &dyn WxWidget, titulo: &str, texto: &str, etiqueta_si: &
         )
         .build();
     dialogo.set_ok_cancel_labels(etiqueta_si, "Cancelar");
+    let _pausa = hilo::Pausa::nueva();
     dialogo.show_modal() == ID_OK
 }
 
@@ -89,6 +94,7 @@ pub fn pedir_texto(padre: &dyn WxWidget, titulo: &str, etiqueta: &str, inicial: 
         return None;
     }
     let dialogo = TextEntryDialog::builder(padre, etiqueta, titulo).with_default_value(inicial).build();
+    let _pausa = hilo::Pausa::nueva();
     if dialogo.show_modal() == ID_OK { dialogo.get_value() } else { None }
 }
 
@@ -98,6 +104,7 @@ pub fn pedir_clave(padre: &dyn WxWidget, titulo: &str, etiqueta: &str) -> Option
         return None;
     }
     let dialogo = TextEntryDialog::builder(padre, etiqueta, titulo).password().build();
+    let _pausa = hilo::Pausa::nueva();
     if dialogo.show_modal() == ID_OK { dialogo.get_value() } else { None }
 }
 
@@ -122,7 +129,6 @@ pub fn texto_largo(padre: &dyn WxWidget, titulo: &str, encabezado: &str, texto: 
         .with_value(texto)
         .with_style(TextCtrlStyle::MultiLine | TextCtrlStyle::ReadOnly | TextCtrlStyle::DontWrap)
         .build();
-    cuadro.set_name(encabezado);
     caja.add(
         &cuadro,
         1,
@@ -139,6 +145,7 @@ pub fn texto_largo(padre: &dyn WxWidget, titulo: &str, encabezado: &str, texto: 
     dialogo.set_affirmative_id(ID_CANCEL);
     cuadro.set_focus();
     cuadro.set_insertion_point(0);
+    let _pausa = hilo::Pausa::nueva();
     dialogo.show_modal();
     dialogo.destroy();
 }

@@ -12,11 +12,23 @@ servidor y sus datos son de ejemplo.
    - `panel-admin-windows-x64`: descomprimir y ejecutar `panel-admin.exe`.
      Windows puede avisar que el editor es desconocido: «Más información» y
      «Ejecutar de todas formas».
-   - `panel-admin-macos-universal`: descomprimir las dos veces. La primera
-     vez, abrir con clic derecho (o Control+clic) sobre la aplicación y
-     «Abrir»; con VoiceOver, VO+Mayús+M y «Abrir».
+   - `panel-admin-macos-universal`: descomprimir las dos veces. La
+     aplicación no está firmada por un desarrollador registrado, así que la
+     primera vez macOS la bloquea:
+     - macOS 15 o posterior: intentar abrirla, cerrar el aviso, ir a
+       Ajustes del Sistema → Privacidad y seguridad y, abajo, pulsar «Abrir
+       igualmente».
+     - macOS 14 o anterior: clic derecho (o Control+clic) sobre la
+       aplicación y «Abrir»; con VoiceOver, VO+Mayús+M y «Abrir».
    - `panel-admin-linux-x64`: `chmod +x panel-admin` y `./panel-admin`.
-     Necesita GTK 3, que traen las distribuciones de escritorio.
+     Necesita GTK 3. Está compilado en Ubuntu 22.04 y funciona en Ubuntu,
+     Debian y derivadas; en otras distribuciones puede faltar alguna
+     biblioteca (por ejemplo `libjpeg.so.8`). Para Orca conviene Ubuntu
+     24.04 o posterior: los anuncios sin mover el foco necesitan una
+     versión reciente de las bibliotecas de accesibilidad.
+
+   Cada descarga trae además `TERCEROS.md`, con los avisos de licencia de
+   las bibliotecas usadas.
 
 ## Qué hay en la ventana
 
@@ -26,6 +38,7 @@ servidor y sus datos son de ejemplo.
 - Abajo, la barra de estado, que repite por escrito lo que se anuncia.
 
 Teclas generales: F6 pasa de la lista de secciones al contenido y vuelve;
+Enter en la lista también pasa al contenido;
 Ctrl+1, Ctrl+2 y Ctrl+3 eligen sección; Ctrl+Q sale. En macOS, Cmd en lugar
 de Ctrl.
 
@@ -39,7 +52,9 @@ Linux. Para cada punto anotar: **funciona**, **funciona con molestias**
    Administración» y el foco está en la lista «Secciones».
 2. **Secciones.** Las flechas recorren las secciones. Se anuncia el nombre de
    cada una y el título de la ventana cambia.
-3. **F6.** Pasa al contenido de la sección y vuelve a la lista.
+3. **F6 y Enter.** F6 pasa al contenido de la sección y vuelve a la lista.
+   Enter en la lista pasa al contenido. Con el foco en el contenido, Ctrl+2
+   cambia de sección y el foco queda en el primer control de la nueva.
 4. **Menús.** La barra se abre con Alt (en macOS, Ctrl+F2 o VO+M). Cada
    acción se lee con su atajo. El menú «Acciones» cambia según la sección.
 5. **Tabla.**
@@ -77,7 +92,11 @@ Linux. Para cada punto anotar: **funciona**, **funciona con molestias**
 9. **Tarea.**
    - «Iniciar tarea de ejemplo»: se anuncia el inicio, luego el avance cada
      pocos segundos sin saturar, y al final «terminada». Dura 15 segundos.
-   - Mientras corre, «Cancelar» la detiene y se anuncia «cancelada».
+   - Mientras corre, «Cancelar» (o Ctrl+Mayús+C, o el menú Acciones) la
+     detiene y se anuncia «cancelada». Si el foco estaba en el botón
+     «Cancelar», pasa al cuadro de salida.
+   - Mientras corre, recorrer la salida con las flechas: el cursor no salta
+     al final cada vez que llega una línea.
    - El cuadro «Salida de la operación» se puede leer línea por línea.
    - «Iniciar tarea rápida» escribe 20.000 líneas: el programa y el lector
      siguen respondiendo.
@@ -94,6 +113,14 @@ Los **anuncios sin mover el foco** (puntos 2, 5, 7, 8 y 9) usan un mecanismo
 distinto en cada sistema y no se pudieron probar con un lector real durante
 el desarrollo. Si en algún lector no se oyen, el texto igual aparece en la
 barra de estado; anotarlo, porque hay técnicas alternativas.
+
+La **tabla** (punto 5) es un control propio de Windows en ese sistema, pero
+en macOS y Linux la dibuja wxWidgets. Con VoiceOver y con Orca conviene
+probarla con detalle: lectura de filas, columnas, encabezados y selección.
+Si no se lee bien, se cambia por otro control antes de seguir.
+
+Las **etiquetas** (punto 8): cada campo debe anunciarse con el nombre del
+rótulo que tiene a su izquierda, no con el del campo anterior o siguiente.
 
 ## Cómo informar el resultado
 

@@ -50,8 +50,11 @@ type Oyentes = Rc<RefCell<Vec<Rc<dyn Fn()>>>>;
 pub struct SeccionCreada {
     pub panel: Panel,
     pub acciones: Vec<Accion>,
-    /// Pone el foco en el primer control útil.
-    pub enfocar: Rc<dyn Fn()>,
+    /// El primer control útil: el que recibe el foco al entrar.
+    pub foco: Rc<dyn WxWidget>,
+    /// Los rótulos con tecla de acceso de la sección, para comprobar que
+    /// ninguna se repite.
+    pub rotulos: Vec<&'static str>,
     /// Se llama cada vez que la sección pasa a ser la visible.
     pub al_mostrar: Option<Rc<dyn Fn()>>,
     /// Pasos de la autoprueba de esta sección, en orden.
@@ -95,6 +98,9 @@ impl Estado {
         if indice >= self.creadas.len() {
             return;
         }
+        // Si el foco estaba en el contenido, sigue en el contenido: no puede
+        // quedarse en un control de la sección que se oculta.
+        let seguir_en_contenido = self.marco.is_shown() && indice != self.actual.get() && !self.lista.has_focus();
         for (i, seccion) in self.creadas.iter().enumerate() {
             seccion.panel.show(i == indice);
         }
@@ -110,6 +116,9 @@ impl Estado {
         }
         if let Some(al_mostrar) = &self.creadas[indice].al_mostrar {
             al_mostrar();
+        }
+        if seguir_en_contenido {
+            self.creadas[indice].foco.set_focus();
         }
     }
 
@@ -127,7 +136,7 @@ impl Estado {
         {
             item.enable(false);
         }
-        if let Some(mut anterior) = barra.replace(MENU_ACCIONES, menu, "A&cciones") {
+        if let Some(mut anterior) = barra.replace(MENU_ACCIONES, menu, R_ACCIONES) {
             anterior.destroy_menu();
         }
     }
@@ -141,11 +150,51 @@ impl Estado {
 
     fn alternar_foco(&self) {
         if self.lista.has_focus() {
-            (self.creadas[self.actual.get()].enfocar)();
+            self.creadas[self.actual.get()].foco.set_focus();
         } else {
             self.lista.set_focus();
         }
     }
+}
+
+const R_ARCHIVO: &str = "&Archivo";
+const R_SECCION: &str = "&Sección";
+const R_ACCIONES: &str = "A&cciones";
+const R_AYUDA: &str = "A&yuda";
+const R_SECCIONES: &str = "Secci&ones";
+
+/// Los rótulos con tecla de acceso que están a la vista en toda sección.
+pub const ROTULOS: &[&str] = &[R_ARCHIVO, R_SECCION, R_ACCIONES, R_AYUDA, R_SECCIONES];
+
+/// La tecla de acceso de un rótulo: la letra que sigue a «&».
+pub fn tecla_de_acceso(rotulo: &str) -> Option<char> {
+    let mut letras = rotulo.chars();
+    while let Some(letra) = letras.next() {
+        if letra == '&' {
+            match letras.next() {
+                // «&&» es un «&» a la vista, no una tecla.
+                Some('&') => continue,
+                otra => return otra.and_then(|l| l.to_lowercase().next()),
+            }
+        }
+    }
+    None
+}
+
+/// Las teclas de acceso que usa más de un rótulo.
+pub fn teclas_repetidas(rotulos: &[&str]) -> Vec<char> {
+    let mut vistas = Vec::new();
+    let mut repetidas = Vec::new();
+    for tecla in rotulos.iter().filter_map(|r| tecla_de_acceso(r)) {
+        if vistas.contains(&tecla) {
+            if !repetidas.contains(&tecla) {
+                repetidas.push(tecla);
+            }
+        } else {
+            vistas.push(tecla);
+        }
+    }
+    repetidas
 }
 
 /// El texto de una acción en el menú, con su atajo.
@@ -188,9 +237,8 @@ pub fn abrir(secciones: Vec<Seccion>, inicial: usize, autoprueba: bool) {
     let divisor = SplitterWindow::builder(&marco).with_style(SplitterWindowStyle::LiveUpdate).build();
     let lateral = Panel::builder(&divisor).build();
     let caja_lateral = BoxSizer::builder(Orientation::Vertical).build();
-    let rotulo = StaticText::builder(&lateral).with_label("&Secciones").build();
+    let rotulo = StaticText::builder(&lateral).with_label(R_SECCIONES).build();
     let lista = ListBox::builder(&lateral).build();
-    lista.set_name("Secciones");
     caja_lateral.add(
         &rotulo,
         0,
@@ -239,10 +287,10 @@ pub fn abrir(secciones: Vec<Seccion>, inicial: usize, autoprueba: bool) {
     let menu_ayuda = Menu::builder().build();
     menu_ayuda.append(ID_ABOUT, "&Acerca de", "", ItemKind::Normal);
     let barra_menus = MenuBar::builder()
-        .append(menu_archivo, "&Archivo")
-        .append(menu_seccion, "&Sección")
-        .append(Menu::builder().build(), "A&cciones")
-        .append(menu_ayuda, "A&yuda")
+        .append(menu_archivo, R_ARCHIVO)
+        .append(menu_seccion, R_SECCION)
+        .append(Menu::builder().build(), R_ACCIONES)
+        .append(menu_ayuda, R_AYUDA)
         .build();
     marco.set_menu_bar(barra_menus);
 
@@ -264,6 +312,20 @@ pub fn abrir(secciones: Vec<Seccion>, inicial: usize, autoprueba: bool) {
             && indice as usize != e.actual.get()
         {
             e.mostrar(indice as usize, true);
+        }
+    });
+
+    // Enter en la lista pasa al contenido de la sección elegida.
+    let e = estado.clone();
+    lista.on_key_down(move |evento| {
+        if let WindowEventData::Keyboard(tecla) = &evento
+            && matches!(
+                tecla.get_key_code(),
+                Some(wxdragon::keycode::WXK_RETURN | wxdragon::keycode::WXK_NUMPAD_ENTER)
+            )
+        {
+            e.creadas[e.actual.get()].foco.set_focus();
+            evento.skip(false);
         }
     });
 
@@ -326,7 +388,6 @@ pub fn abrir(secciones: Vec<Seccion>, inicial: usize, autoprueba: bool) {
     let ultimo_aviso = Cell::new(Instant::now());
     reloj.on_tick(move |_| {
         let _ = &reloj_vivo;
-        hilo::atender();
         // Sin novedades también se avisa una vez por segundo mientras haya
         // tareas corriendo, para que el tiempo transcurrido avance.
         let novedades = TAREAS_CON_NOVEDADES.swap(false, Ordering::SeqCst);
@@ -343,6 +404,17 @@ pub fn abrir(secciones: Vec<Seccion>, inicial: usize, autoprueba: bool) {
         }
     });
     reloj.start(PERIODO_ATENCION, false);
+
+    // Los resultados de los trabajos en fondo van por un reloj propio: una
+    // continuación puede abrir un diálogo, y mientras está abierto este
+    // reloj no vuelve a entrar, pero el de las tareas sigue andando.
+    let reloj_hilos = Rc::new(Timer::new(&marco));
+    let reloj_vivo = reloj_hilos.clone();
+    reloj_hilos.on_tick(move |_| {
+        let _ = &reloj_vivo;
+        hilo::atender();
+    });
+    reloj_hilos.start(PERIODO_ATENCION, false);
 
     estado.mostrar(inicial.min(cantidad.saturating_sub(1)), false);
     marco.show(true);
@@ -409,7 +481,27 @@ impl Autoprueba {
         // Primero se recorren todas las secciones.
         if self.paso < secciones {
             let indice = self.paso;
+            let repetidas = teclas_repetidas(
+                &ROTULOS.iter().chain(&self.estado.creadas[indice].rotulos).copied().collect::<Vec<_>>(),
+            );
+            if !repetidas.is_empty() {
+                return Err(format!(
+                    "en «{}» se repiten las teclas de acceso {repetidas:?}",
+                    self.estado.nombres[indice]
+                ));
+            }
+            // Con el foco en el contenido, cambiar de sección lo deja en el
+            // primer control de la nueva, no en uno que ya no se ve.
+            let anterior = self.estado.actual.get();
+            self.estado.creadas[anterior].foco.set_focus();
+            let habia_foco = self.estado.creadas[anterior].foco.has_focus();
             self.estado.mostrar(indice, true);
+            if habia_foco && indice != anterior && !self.estado.creadas[indice].foco.has_focus() {
+                return Err(format!(
+                    "al pasar a «{}» el foco no quedó en su primer control",
+                    self.estado.nombres[indice]
+                ));
+            }
             let esperado = format!("{} — {NOMBRE_PROGRAMA}", self.estado.nombres[indice]);
             if self.estado.marco.get_title() != esperado {
                 return Err(format!("el título no cambió a «{esperado}»"));
@@ -500,6 +592,15 @@ mod tests {
 
     fn accion(atajo: Option<&'static str>, tecla_local: Option<&'static str>) -> Accion {
         Accion { etiqueta: "Eliminar", atajo, tecla_local, ejecutar: Rc::new(|| {}) }
+    }
+
+    #[test]
+    fn la_tecla_de_acceso_es_la_letra_tras_el_ampersand() {
+        assert_eq!(tecla_de_acceso("&Archivo"), Some('a'));
+        assert_eq!(tecla_de_acceso("Re&nombrar…"), Some('n'));
+        assert_eq!(tecla_de_acceso("Altas && bajas"), None);
+        assert_eq!(tecla_de_acceso("Sin tecla"), None);
+        assert_eq!(teclas_repetidas(&["&Uno", "&Dos", "D&uo", "&Unir"]), vec!['u']);
     }
 
     #[test]

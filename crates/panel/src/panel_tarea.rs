@@ -62,6 +62,42 @@ pub fn texto_final(estado: Estado, titulo: &str, error: Option<&str>) -> String 
     }
 }
 
+const R_SALIDA: &str = "Sa&lida de la operación:";
+pub const R_CANCELAR: &str = "Ca&ncelar";
+
+/// Los rótulos con tecla de acceso del panel.
+pub const ROTULOS: &[&str] = &[R_SALIDA, R_CANCELAR];
+
+/// Qué hay que hacerle al cuadro de salida para ponerlo al día.
+#[derive(Debug, PartialEq, Eq)]
+enum Cambio {
+    /// Agregar las líneas nuevas al final.
+    Agregar,
+    /// Quitar esta cantidad de líneas del principio y agregar las nuevas.
+    Recortar(usize),
+    /// Volver a escribirlo entero con lo que guarda la tarea.
+    Rearmar,
+}
+
+/// El cuadro guarda como mucho `maximo` líneas. `perdidas` dice que la tarea
+/// descartó líneas que nunca llegaron a mostrarse.
+fn cambio_de_salida(mostradas: usize, nuevas: usize, perdidas: bool, maximo: usize) -> Cambio {
+    if perdidas || nuevas >= maximo {
+        Cambio::Rearmar
+    } else if mostradas + nuevas <= maximo {
+        Cambio::Agregar
+    } else {
+        Cambio::Recortar(mostradas + nuevas - maximo)
+    }
+}
+
+/// Dónde dejar el cursor después de cambiar el cuadro: `None` si estaba al
+/// final (sigue al final); si no, la misma línea que se estaba leyendo,
+/// corrida por los caracteres que se quitaron del principio.
+fn cursor_tras_cambio(cursor: i64, ultimo: i64, quitados: i64) -> Option<i64> {
+    (cursor < ultimo).then(|| (cursor - quitados).max(0))
+}
+
 struct Interno {
     contexto: Contexto,
     panel: Panel,
@@ -94,13 +130,13 @@ impl PanelTarea {
         let avance = StaticText::builder(&panel).with_label("").build();
         let barra = Gauge::builder(&panel).build();
         barra.set_range(100);
-        barra.set_name("Avance de la operación");
-        let rotulo_salida = StaticText::builder(&panel).with_label("&Salida de la operación:").build();
+        // No tiene rótulo a la vista: el nombre se le da al lector directamente.
+        barra.set_accessibility_label("Avance de la operación");
+        let rotulo_salida = StaticText::builder(&panel).with_label(R_SALIDA).build();
         let salida = TextCtrl::builder(&panel)
             .with_style(TextCtrlStyle::MultiLine | TextCtrlStyle::ReadOnly | TextCtrlStyle::DontWrap)
             .build();
-        salida.set_name("Salida de la operación");
-        let cancelar = Button::builder(&panel).with_label("&Cancelar").build();
+        let cancelar = Button::builder(&panel).with_label(R_CANCELAR).build();
         cancelar.enable(false);
 
         interior.add(&titulo, 0, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION / 2);
@@ -126,13 +162,9 @@ impl PanelTarea {
             final_anunciado: Cell::new(true),
         });
 
-        let i = interno.clone();
-        cancelar.on_click(move |_| {
-            if let Some(tarea) = i.tarea.borrow().as_ref() {
-                tarea.cancelar();
-            }
-        });
         let este = Self { interno };
+        let e = este.clone();
+        cancelar.on_click(move |_| e.cancelar());
         let e = este.clone();
         contexto.al_cambiar_tareas(move || e.refrescar());
         este
@@ -146,6 +178,26 @@ impl PanelTarea {
     /// La tarea que se está mostrando, si hay.
     pub fn tarea(&self) -> Option<Arc<Tarea>> {
         self.interno.tarea.borrow().clone()
+    }
+
+    /// Pide cancelar la tarea que se está mostrando, si se puede.
+    pub fn cancelar(&self) {
+        let tarea = self.interno.tarea.borrow().clone();
+        match tarea {
+            Some(tarea) if tarea.cancelable() => tarea.cancelar(),
+            _ => self.interno.contexto.anunciador.anunciar("No hay ninguna operación que cancelar"),
+        }
+    }
+
+    /// Pone el foco en el botón «Cancelar». Devuelve si lo tomó.
+    pub fn enfocar_cancelar(&self) -> bool {
+        self.interno.cancelar.set_focus();
+        self.interno.cancelar.has_focus()
+    }
+
+    /// Si el foco está en el cuadro de salida.
+    pub fn foco_en_salida(&self) -> bool {
+        self.interno.salida.has_focus()
     }
 
     /// El texto del cuadro de salida.
@@ -189,7 +241,14 @@ impl PanelTarea {
         if let Some(porcentaje) = progreso.as_ref().and_then(|p| p.porcentaje).filter(|p| p.is_finite()) {
             i.barra.set_value(porcentaje.clamp(0.0, 100.0).round() as i32);
         }
-        i.cancelar.enable(tarea.cancelable());
+        // Un botón deshabilitado no puede quedarse con el foco: el sistema
+        // lo mandaría a cualquier parte. Va al cuadro de salida, que es lo
+        // que sigue interesando.
+        let cancelable = tarea.cancelable();
+        if !cancelable && i.cancelar.has_focus() {
+            i.salida.set_focus();
+        }
+        i.cancelar.enable(cancelable);
 
         if estado == Estado::Corriendo {
             let dicho = partes_avance(progreso.as_ref()).join(" — ");
@@ -210,32 +269,47 @@ impl PanelTarea {
     }
 
     /// Agrega al cuadro las líneas nuevas. El cuadro guarda como mucho las
-    /// que guarda la tarea: si se pasaría, se rearma con las últimas.
+    /// que guarda la tarea. Quien está leyendo la salida no pierde su lugar.
     fn agregar_lineas(&self, tarea: &Tarea) {
         let i = &self.interno;
         let (nuevas, siguiente) = tarea.lineas_desde(i.leidas.get());
         if nuevas.is_empty() {
             return;
         }
+        let unir = |lineas: &[String]| {
+            let mut texto = String::new();
+            for linea in lineas {
+                texto.push_str(linea);
+                texto.push('\n');
+            }
+            texto
+        };
+        let cursor = i.salida.get_insertion_point();
+        let ultimo = i.salida.get_last_position();
         let perdidas = siguiente - i.leidas.get() > nuevas.len();
-        let mut texto = String::new();
-        if perdidas || i.mostradas.get() + nuevas.len() > MAXIMO_LINEAS {
-            let (todas, _) = tarea.lineas_desde(0);
-            for linea in &todas {
-                texto.push_str(linea);
-                texto.push('\n');
+        let mut quitados = 0;
+        match cambio_de_salida(i.mostradas.get(), nuevas.len(), perdidas, MAXIMO_LINEAS) {
+            Cambio::Agregar => {
+                i.salida.append_text(&unir(&nuevas));
+                i.mostradas.set(i.mostradas.get() + nuevas.len());
             }
-            i.salida.set_value(&texto);
-            i.mostradas.set(todas.len());
-        } else {
-            for linea in &nuevas {
-                texto.push_str(linea);
-                texto.push('\n');
+            Cambio::Recortar(sobran) => {
+                quitados = i.salida.xy_to_position(0, sobran as i64).max(0);
+                i.salida.remove(0, quitados);
+                i.salida.append_text(&unir(&nuevas));
+                i.mostradas.set(i.mostradas.get() + nuevas.len() - sobran);
             }
-            i.salida.append_text(&texto);
-            i.mostradas.set(i.mostradas.get() + nuevas.len());
+            Cambio::Rearmar => {
+                let (todas, _) = tarea.lineas_desde(0);
+                quitados = ultimo;
+                i.salida.set_value(&unir(&todas));
+                i.mostradas.set(todas.len());
+            }
         }
-        i.salida.set_insertion_point(i.salida.get_last_position());
+        match cursor_tras_cambio(cursor, ultimo, quitados) {
+            Some(posicion) => i.salida.set_insertion_point(posicion),
+            None => i.salida.set_insertion_point_end(),
+        }
         i.leidas.set(siguiente);
     }
 }
@@ -243,6 +317,30 @@ impl PanelTarea {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn el_cuadro_de_salida_cambia_lo_menos_posible() {
+        // Entran: se agregan al final.
+        assert_eq!(cambio_de_salida(10, 5, false, 100), Cambio::Agregar);
+        assert_eq!(cambio_de_salida(95, 5, false, 100), Cambio::Agregar);
+        // No entran: se quitan del principio las que sobran.
+        assert_eq!(cambio_de_salida(98, 5, false, 100), Cambio::Recortar(3));
+        // Las nuevas solas ya llenan el cuadro, o la tarea descartó líneas
+        // que nunca se mostraron: se rearma.
+        assert_eq!(cambio_de_salida(50, 100, false, 100), Cambio::Rearmar);
+        assert_eq!(cambio_de_salida(10, 5, true, 100), Cambio::Rearmar);
+    }
+
+    #[test]
+    fn el_cursor_del_lector_no_se_mueve() {
+        // Quien sigue el final, sigue en el final.
+        assert_eq!(cursor_tras_cambio(40, 40, 0), None);
+        // Quien está leyendo más arriba se queda en su línea, aunque se
+        // quiten caracteres del principio.
+        assert_eq!(cursor_tras_cambio(15, 40, 0), Some(15));
+        assert_eq!(cursor_tras_cambio(15, 40, 10), Some(5));
+        assert_eq!(cursor_tras_cambio(15, 40, 20), Some(0));
+    }
 
     #[test]
     fn texto_al_terminar() {

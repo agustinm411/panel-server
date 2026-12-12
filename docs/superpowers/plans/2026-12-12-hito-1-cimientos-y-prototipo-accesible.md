@@ -16,7 +16,7 @@ Este es el primero de varios planes. El diseño tiene diez hitos independientes;
 
 - Licencias admitidas en dependencias: MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, Zlib, Unicode-3.0, y la wxWindows Library Licence de wxWidgets. Ninguna otra sin consultarlo. Prohibidas GPL, AGPL y LGPL.
 - Solo controles nativos de wxWidgets. Ningún control dibujado a mano. Para tablas se usa `ListCtrl` en modo reporte, nunca `DataViewCtrl` (en Windows es genérico y los lectores de pantalla lo leen mal).
-- Cada control tiene etiqueta visible asociada o nombre accesible (`set_name`).
+- Cada control tiene etiqueta visible asociada o nombre accesible. La etiqueta se asocia creando el `StaticText` justo antes que el control (los tres sistemas toman el nombre del hermano anterior). Un control sin etiqueta a la vista recibe el nombre con `set_accessibility_label`; `set_name` no sirve: es un identificador interno de wxWidgets que los lectores no leen.
 - Toda acción se alcanza con teclado y figura en la barra de menús con su atajo.
 - Los cambios de estado se anuncian sin mover el foco, siempre a través de `anuncio::anunciar`.
 - Nada depende solo del color, la posición o la sangría.

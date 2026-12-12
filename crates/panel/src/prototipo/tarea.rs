@@ -49,14 +49,22 @@ fn tarea_que_falla(tarea: &Tarea) -> Result<Value, ErrorTarea> {
     Err(ErrorTarea::Otro("El servidor devolvió el código 100".into()))
 }
 
+const R_EJEMPLO: &str = "Iniciar tarea de &ejemplo";
+const R_RAPIDA: &str = "Iniciar tarea &rápida";
+const R_FALLA: &str = "Iniciar tarea que &falla";
+
+/// Todos los rótulos con tecla de acceso de la sección, sin los del panel
+/// de tarea.
+pub const ROTULOS: &[&str] = &[R_EJEMPLO, R_RAPIDA, R_FALLA];
+
 pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     let panel = Panel::builder(padre).build();
     let caja = BoxSizer::builder(Orientation::Vertical).build();
 
     let fila = BoxSizer::builder(Orientation::Horizontal).build();
-    let ejemplo = Button::builder(&panel).with_label("Iniciar tarea de &ejemplo").build();
-    let rapida = Button::builder(&panel).with_label("Iniciar tarea &rápida").build();
-    let falla = Button::builder(&panel).with_label("Iniciar tarea que &falla").build();
+    let ejemplo = Button::builder(&panel).with_label(R_EJEMPLO).build();
+    let rapida = Button::builder(&panel).with_label(R_RAPIDA).build();
+    let falla = Button::builder(&panel).with_label(R_FALLA).build();
     fila.add(&ejemplo, 0, SizerFlag::Right, estilo::SEPARACION);
     fila.add(&rapida, 0, SizerFlag::Right, estilo::SEPARACION);
     fila.add(&falla, 0, SizerFlag::empty(), 0);
@@ -142,15 +150,59 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         Ok(terminada && ctx.anunciador.ultimo() == esperado)
     });
 
+    // Al terminar la tarea el botón «Cancelar» se deshabilita. Si tenía el
+    // foco, pasa al cuadro de salida en vez de saltar a cualquier parte.
+    let pt = panel_tarea.clone();
+    let ctx = contexto.clone();
+    let iniciar = al_ejemplo.clone();
+    let mut paso = 0;
+    let mut con_foco = false;
+    let prueba_cancelar: Prueba = Box::new(move || {
+        match paso {
+            0 => {
+                iniciar();
+                paso = 1;
+                Ok(false)
+            }
+            1 => {
+                con_foco = pt.enfocar_cancelar();
+                pt.cancelar();
+                paso = 2;
+                Ok(false)
+            }
+            _ => {
+                if ctx.anunciador.ultimo() != "Tarea de ejemplo: cancelada" {
+                    return Ok(false);
+                }
+                // Sin gestor de ventanas el botón no llega a tomar el foco
+                // y no hay nada que comprobar.
+                if con_foco && !pt.foco_en_salida() {
+                    return Err("al deshabilitarse «Cancelar» el foco no pasó a la salida".into());
+                }
+                Ok(true)
+            }
+        }
+    });
+
+    let pt = panel_tarea.clone();
+    let al_cancelar: Rc<dyn Fn()> = Rc::new(move || pt.cancelar());
+
     SeccionCreada {
         panel,
         acciones: vec![
-            Accion { etiqueta: "Iniciar tarea de &ejemplo", atajo: Some("Ctrl+E"), tecla_local: None, ejecutar: al_ejemplo },
-            Accion { etiqueta: "Iniciar tarea &rápida", atajo: Some("Ctrl+R"), tecla_local: None, ejecutar: al_rapida },
-            Accion { etiqueta: "Iniciar tarea que &falla", atajo: None, tecla_local: None, ejecutar: al_falla },
+            Accion { etiqueta: R_EJEMPLO, atajo: Some("Ctrl+E"), tecla_local: None, ejecutar: al_ejemplo },
+            Accion { etiqueta: R_RAPIDA, atajo: Some("Ctrl+R"), tecla_local: None, ejecutar: al_rapida },
+            Accion { etiqueta: R_FALLA, atajo: None, tecla_local: None, ejecutar: al_falla },
+            Accion {
+                etiqueta: crate::panel_tarea::R_CANCELAR,
+                atajo: Some("Ctrl+Shift+C"),
+                tecla_local: None,
+                ejecutar: al_cancelar,
+            },
         ],
-        enfocar: Rc::new(move || ejemplo.set_focus()),
+        foco: Rc::new(ejemplo),
+        rotulos: ROTULOS.iter().chain(crate::panel_tarea::ROTULOS).copied().collect(),
         al_mostrar: Some(al_mostrar),
-        pruebas: vec![prueba_rapida, prueba_falla],
+        pruebas: vec![prueba_rapida, prueba_falla, prueba_cancelar],
     }
 }

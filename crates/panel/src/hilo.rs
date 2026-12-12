@@ -6,10 +6,19 @@
 //!
 //! Los resultados viajan por un canal. El hilo de la interfaz lo vacía con
 //! [`atender`], que la ventana principal llama desde un temporizador.
+//!
+//! Dos reglas cuidan que un resultado no cambie lo que el usuario tiene
+//! delante:
+//!
+//! - Mientras hay un diálogo modal abierto ([`Pausa`]) no se entrega nada:
+//!   la lista sobre la que se está confirmando no cambia por debajo.
+//! - Si se pide dos veces lo mismo, solo vale la respuesta del último pedido
+//!   ([`Vigencia`]), llegue en el orden que llegue.
 
 use std::any::Any;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Mutex, OnceLock};
 
@@ -30,6 +39,53 @@ thread_local! {
         pendientes: HashMap::new(),
         recibidor: None,
     });
+}
+
+thread_local! {
+    /// Cuántos diálogos modales hay abiertos.
+    static PAUSAS: Cell<usize> = const { Cell::new(0) };
+}
+
+/// Mientras exista, [`atender`] no entrega resultados. La toman los
+/// diálogos modales mientras están abiertos.
+pub struct Pausa(());
+
+impl Pausa {
+    pub fn nueva() -> Self {
+        PAUSAS.set(PAUSAS.get() + 1);
+        Self(())
+    }
+}
+
+impl Drop for Pausa {
+    fn drop(&mut self) {
+        PAUSAS.set(PAUSAS.get().saturating_sub(1));
+    }
+}
+
+/// Distingue el último pedido de los anteriores, para descartar respuestas
+/// viejas que llegan tarde.
+#[derive(Clone, Default)]
+pub struct Vigencia(Rc<Cell<u64>>);
+
+/// La marca de un pedido. Vale mientras no se haga otro.
+pub struct Ficha {
+    vigencia: Rc<Cell<u64>>,
+    numero: u64,
+}
+
+impl Vigencia {
+    /// Anota un pedido nuevo, que deja sin efecto a los anteriores.
+    pub fn renovar(&self) -> Ficha {
+        self.0.set(self.0.get() + 1);
+        Ficha { vigencia: self.0.clone(), numero: self.0.get() }
+    }
+}
+
+impl Ficha {
+    pub fn vigente(&self) -> bool {
+        self.vigencia.get() == self.numero
+    }
 }
 
 static ENVIADOR: OnceLock<Mutex<Sender<(u64, Resultado)>>> = OnceLock::new();
@@ -76,10 +132,14 @@ pub fn en_fondo<T: Send + 'static>(
 }
 
 /// Entrega los resultados que hayan llegado. Se llama desde el hilo de la
-/// interfaz. Devuelve cuántos entregó.
+/// interfaz. Devuelve cuántos entregó. Con un diálogo modal abierto no
+/// entrega ninguno: quedan para cuando se cierre.
 pub fn atender() -> usize {
     let mut entregados = 0;
     loop {
+        if PAUSAS.get() > 0 {
+            return entregados;
+        }
         // La continuación se saca antes de llamarla: puede lanzar otro
         // trabajo, y eso vuelve a tomar prestado el estado.
         let siguiente = VUELTA.with_borrow_mut(|v| {
@@ -99,8 +159,6 @@ pub fn atender() -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::Cell;
-    use std::rc::Rc;
     use std::time::{Duration, Instant};
 
     fn atender_hasta(condicion: impl Fn() -> bool) {
@@ -146,5 +204,30 @@ mod tests {
         en_fondo(|| -> i32 { panic!("falla a propósito") }, |_| unreachable!());
         en_fondo(|| 7, move |v| destino.set(v));
         atender_hasta(|| tras_panico.get() == 7);
+
+        // Con un diálogo modal abierto no se entrega nada: lo que el
+        // usuario está confirmando no puede cambiar por debajo.
+        let en_pausa = Rc::new(Cell::new(0));
+        let destino = en_pausa.clone();
+        let pausa = Pausa::nueva();
+        let anidada = Pausa::nueva();
+        en_fondo(|| 9, move |v| destino.set(v));
+        std::thread::sleep(Duration::from_millis(50));
+        assert_eq!(atender(), 0);
+        drop(anidada);
+        assert_eq!(atender(), 0, "sigue en pausa mientras quede un diálogo");
+        assert_eq!(en_pausa.get(), 0);
+        drop(pausa);
+        atender_hasta(|| en_pausa.get() == 9);
+    }
+
+    #[test]
+    fn solo_vale_el_ultimo_pedido() {
+        let vigencia = Vigencia::default();
+        let primero = vigencia.renovar();
+        assert!(primero.vigente());
+        let segundo = vigencia.renovar();
+        assert!(!primero.vigente(), "un pedido más nuevo deja sin efecto al anterior");
+        assert!(segundo.vigente());
     }
 }

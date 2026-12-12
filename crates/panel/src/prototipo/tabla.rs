@@ -88,11 +88,26 @@ pub fn propiedades(entrada: &Entrada) -> String {
     )
 }
 
+const R_RUTA: &str = "&Ruta:";
+const R_IR: &str = "&Ir";
+const R_CANTIDAD: &str = "Ca&ntidad de entradas:";
+const R_CONTENIDO: &str = "Con&tenido de la carpeta:";
+const R_ACTUALIZAR: &str = "Act&ualizar";
+const R_ELIMINAR: &str = "&Eliminar";
+const R_RENOMBRAR: &str = "Reno&mbrar…";
+const R_PROPIEDADES: &str = "&Propiedades";
+
+/// Todos los rótulos con tecla de acceso de la sección.
+pub const ROTULOS: &[&str] =
+    &[R_RUTA, R_IR, R_CANTIDAD, R_CONTENIDO, R_ACTUALIZAR, R_ELIMINAR, R_RENOMBRAR, R_PROPIEDADES];
+
 struct Tabla {
     contexto: Contexto,
     lista: ListCtrl,
     cantidad: Choice,
     entradas: Rc<RefCell<Vec<Entrada>>>,
+    /// Solo vale la respuesta del último pedido de listado.
+    vigencia: hilo::Vigencia,
 }
 
 impl Tabla {
@@ -102,9 +117,13 @@ impl Tabla {
         let elegida = self.cantidad.get_selection().unwrap_or(0) as usize;
         let (cantidad, _) = CANTIDADES[elegida.min(CANTIDADES.len() - 1)];
         let este = self.clone();
+        let ficha = self.vigencia.renovar();
         hilo::en_fondo(
             move || parsear(&generar(cantidad)),
             move |entradas| {
+                if !ficha.vigente() {
+                    return;
+                }
                 let total = entradas.len();
                 *este.entradas.borrow_mut() = entradas;
                 este.refrescar();
@@ -207,26 +226,24 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
 
     // --- Ruta y cantidad --------------------------------------------------
     let fila_ruta = BoxSizer::builder(Orientation::Horizontal).build();
-    let rotulo_ruta = StaticText::builder(&panel).with_label("&Ruta:").build();
+    let rotulo_ruta = StaticText::builder(&panel).with_label(R_RUTA).build();
     let ruta = TextCtrl::builder(&panel)
         .with_value("/var/www")
         .with_style(TextCtrlStyle::ProcessEnter)
         .build();
-    ruta.set_name("Ruta");
-    let ir = Button::builder(&panel).with_label("&Ir").build();
+    let ir = Button::builder(&panel).with_label(R_IR).build();
     fila_ruta.add(&rotulo_ruta, 0, SizerFlag::AlignCenterVertical | SizerFlag::Right, estilo::SEPARACION);
     fila_ruta.add(&ruta, 1, SizerFlag::AlignCenterVertical | SizerFlag::Right, estilo::SEPARACION);
     fila_ruta.add(&ir, 0, SizerFlag::AlignCenterVertical, 0);
     caja.add_sizer(&fila_ruta, 0, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION);
 
     let fila_cantidad = BoxSizer::builder(Orientation::Horizontal).build();
-    let rotulo_cantidad = StaticText::builder(&panel).with_label("Ca&ntidad de entradas:").build();
+    let rotulo_cantidad = StaticText::builder(&panel).with_label(R_CANTIDAD).build();
     let cantidad = Choice::builder(&panel).build();
     for (_, texto) in CANTIDADES {
         cantidad.append(texto);
     }
     cantidad.set_selection(0);
-    cantidad.set_name("Cantidad de entradas");
     fila_cantidad.add(
         &rotulo_cantidad,
         0,
@@ -237,10 +254,9 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     caja.add_sizer(&fila_cantidad, 0, SizerFlag::Bottom, estilo::SEPARACION);
 
     // --- La tabla ---------------------------------------------------------
-    let rotulo_lista = StaticText::builder(&panel).with_label("&Contenido de la carpeta:").build();
+    let rotulo_lista = StaticText::builder(&panel).with_label(R_CONTENIDO).build();
     caja.add(&rotulo_lista, 0, SizerFlag::Bottom, estilo::SEPARACION / 2);
     let lista = ListCtrl::builder(&panel).with_style(ListCtrlStyle::Report | ListCtrlStyle::Virtual).build();
-    lista.set_name("Contenido de la carpeta");
     for (i, (titulo, ancho)) in COLUMNAS.iter().enumerate() {
         lista.insert_column(i as i64, titulo, ListColumnFormat::Left, *ancho);
     }
@@ -260,10 +276,10 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
 
     // --- Botones ----------------------------------------------------------
     let fila_botones = BoxSizer::builder(Orientation::Horizontal).build();
-    let actualizar = Button::builder(&panel).with_label("&Actualizar").build();
-    let eliminar = Button::builder(&panel).with_label("&Eliminar").build();
-    let renombrar = Button::builder(&panel).with_label("Re&nombrar…").build();
-    let ver = Button::builder(&panel).with_label("&Propiedades").build();
+    let actualizar = Button::builder(&panel).with_label(R_ACTUALIZAR).build();
+    let eliminar = Button::builder(&panel).with_label(R_ELIMINAR).build();
+    let renombrar = Button::builder(&panel).with_label(R_RENOMBRAR).build();
+    let ver = Button::builder(&panel).with_label(R_PROPIEDADES).build();
     fila_botones.add(&actualizar, 0, SizerFlag::Right, estilo::SEPARACION);
     fila_botones.add(&eliminar, 0, SizerFlag::Right, estilo::SEPARACION);
     fila_botones.add(&renombrar, 0, SizerFlag::Right, estilo::SEPARACION);
@@ -271,7 +287,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     caja.add_sizer(&fila_botones, 0, SizerFlag::empty(), 0);
     panel.set_sizer(caja, true);
 
-    let tabla = Rc::new(Tabla { contexto: contexto.clone(), lista, cantidad, entradas });
+    let tabla = Rc::new(Tabla { contexto: contexto.clone(), lista, cantidad, entradas, vigencia: hilo::Vigencia::default() });
 
     let t = tabla.clone();
     let al_actualizar: Rc<dyn Fn()> = Rc::new(move || t.cargar(true));
@@ -342,18 +358,41 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         Ok(true)
     });
 
+    // Dos pedidos seguidos: vale el último, aunque el primero tarde más y
+    // su respuesta llegue después.
+    let t = tabla.clone();
+    let mut pedido: Option<Instant> = None;
+    let prueba_orden: Prueba = Box::new(move || {
+        let Some(comienzo) = pedido else {
+            pedido = Some(Instant::now());
+            t.cantidad.set_selection(1);
+            t.cargar(false);
+            t.cantidad.set_selection(0);
+            t.cargar(false);
+            return Ok(false);
+        };
+        if comienzo.elapsed().as_secs_f64() < 1.0 {
+            return Ok(false);
+        }
+        match t.lista.get_item_count() {
+            20 => Ok(true),
+            otra => Err(format!("tras pedir 50.000 y luego 20 entradas, la tabla tiene {otra}")),
+        }
+    });
+
     let foco = tabla.lista;
     SeccionCreada {
         panel,
         acciones: vec![
-            Accion { etiqueta: "&Actualizar", atajo: Some("F5"), tecla_local: None, ejecutar: al_actualizar },
-            Accion { etiqueta: "&Eliminar", atajo: None, tecla_local: Some("Supr"), ejecutar: al_eliminar },
-            Accion { etiqueta: "Re&nombrar…", atajo: Some("F2"), tecla_local: None, ejecutar: al_renombrar },
-            Accion { etiqueta: "&Propiedades", atajo: Some("Alt+Enter"), tecla_local: None, ejecutar: al_ver },
+            Accion { etiqueta: R_ACTUALIZAR, atajo: Some("F5"), tecla_local: None, ejecutar: al_actualizar },
+            Accion { etiqueta: R_ELIMINAR, atajo: None, tecla_local: Some("Supr"), ejecutar: al_eliminar },
+            Accion { etiqueta: R_RENOMBRAR, atajo: Some("F2"), tecla_local: None, ejecutar: al_renombrar },
+            Accion { etiqueta: R_PROPIEDADES, atajo: Some("Alt+Enter"), tecla_local: None, ejecutar: al_ver },
         ],
-        enfocar: Rc::new(move || foco.set_focus()),
+        foco: Rc::new(foco),
+        rotulos: ROTULOS.to_vec(),
         al_mostrar: Some(al_mostrar),
-        pruebas: vec![prueba_carga],
+        pruebas: vec![prueba_carga, prueba_orden],
     }
 }
 

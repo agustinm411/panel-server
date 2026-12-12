@@ -4,6 +4,14 @@ on:
   push:
   pull_request:
 
+# Una ejecución por rama: la más nueva cancela a las anteriores.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
 
@@ -40,12 +48,14 @@ jobs:
         run: cargo build --release -p panel
       - name: Autoprueba de la interfaz
         run: xvfb-run -a target/release/panel-admin --autoprueba
+      - name: Juntar lo que se entrega
+        run: |
+          mkdir entrega
+          cp target/release/panel-admin acerca/TERCEROS.md entrega/
       - uses: actions/upload-artifact@v4
         with:
           name: panel-admin-linux-x64
-          path: |
-            target/release/panel-admin
-            acerca/TERCEROS.md
+          path: entrega/
 
   windows:
     runs-on: windows-latest
@@ -57,12 +67,18 @@ jobs:
         run: cargo test --workspace
       - name: Compilar
         run: cargo build --release -p panel
+      - name: Autoprueba de la interfaz
+        shell: bash
+        run: ./target/release/panel-admin.exe --autoprueba
+      - name: Juntar lo que se entrega
+        shell: bash
+        run: |
+          mkdir entrega
+          cp target/release/panel-admin.exe acerca/TERCEROS.md entrega/
       - uses: actions/upload-artifact@v4
         with:
           name: panel-admin-windows-x64
-          path: |
-            target/release/panel-admin.exe
-            acerca/TERCEROS.md
+          path: entrega/
 
   macos:
     runs-on: macos-latest
@@ -80,6 +96,8 @@ jobs:
         run: |
           cargo build --release -p panel --target aarch64-apple-darwin
           cargo build --release -p panel --target x86_64-apple-darwin
+      - name: Autoprueba de la interfaz
+        run: target/aarch64-apple-darwin/release/panel-admin --autoprueba
       - name: Armar la aplicación universal
         run: bash empaquetar/macos.sh
       - uses: actions/upload-artifact@v4

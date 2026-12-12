@@ -10,18 +10,62 @@ use std::time::{Duration, Instant};
 
 use wxdragon::prelude::*;
 
+/// Cuánto espera un anuncio antes de entregarse al lector de pantalla.
+///
+/// Los lectores cortan lo que están diciendo cuando cambia el foco. Muchos
+/// anuncios salen pegados a un cambio de foco (se cierra un diálogo, el foco
+/// va al campo con el error): con esta espera el anuncio llega después y no
+/// se pierde.
+const ESPERA_MS: i32 = 150;
+
+/// Los anuncios que esperan su momento.
+#[derive(Default)]
+struct Cola(Vec<(String, bool)>);
+
+impl Cola {
+    /// Agrega un anuncio. Devuelve true si la cola estaba vacía, es decir,
+    /// si hay que poner en marcha la espera.
+    fn agregar(&mut self, texto: &str, urgente: bool) -> bool {
+        let vacia = self.0.is_empty();
+        if urgente {
+            self.0.clear();
+        }
+        self.0.push((texto.to_string(), urgente));
+        vacia
+    }
+
+    fn vaciar(&mut self) -> Vec<(String, bool)> {
+        std::mem::take(&mut self.0)
+    }
+}
+
 /// Dice los cambios de estado. Se copia libremente: todas las copias hablan
 /// por la misma ventana.
 #[derive(Clone)]
 pub struct Anunciador {
-    marco: Frame,
     barra: StatusBar,
     ultimo: Rc<RefCell<String>>,
+    cola: Rc<RefCell<Cola>>,
+    espera: Rc<Timer<Frame>>,
 }
 
 impl Anunciador {
     pub fn nuevo(marco: &Frame, barra: &StatusBar) -> Self {
-        Self { marco: *marco, barra: *barra, ultimo: Rc::default() }
+        let cola: Rc<RefCell<Cola>> = Rc::default();
+        let espera = Rc::new(Timer::new(marco));
+        let pendientes = cola.clone();
+        let marco = *marco;
+        espera.on_tick(move |_| {
+            let anuncios = pendientes.borrow_mut().vaciar();
+            for (texto, urgente) in anuncios {
+                // Si el sistema no acepta el anuncio no hay nada que hacer:
+                // el texto ya está en la barra de estado.
+                // SAFETY: el marco vive mientras vive la aplicación y esto
+                // corre en el hilo de la interfaz.
+                let _ = unsafe { ::anuncio::anunciar(marco.get_handle(), &texto, urgente) };
+            }
+        });
+        Self { barra: *barra, ultimo: Rc::default(), cola, espera }
     }
 
     /// Anuncia `texto` cuando el lector termine lo que esté diciendo.
@@ -44,11 +88,9 @@ impl Anunciador {
         let renglon = texto.split_whitespace().collect::<Vec<_>>().join(" ");
         self.barra.set_status_text(&renglon, 0);
         self.ultimo.replace(renglon.clone());
-        // Si el sistema no acepta el anuncio no hay nada que hacer: el
-        // texto ya está en la barra de estado.
-        // SAFETY: el marco vive mientras vive la aplicación y esto corre en
-        // el hilo de la interfaz, que es el único que tiene un Anunciador.
-        let _ = unsafe { ::anuncio::anunciar(self.marco.get_handle(), &renglon, urgente) };
+        if self.cola.borrow_mut().agregar(&renglon, urgente) {
+            self.espera.start(ESPERA_MS, true);
+        }
     }
 }
 
@@ -86,6 +128,26 @@ impl Limitador {
 mod tests {
     use super::*;
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn los_anuncios_esperan_en_orden() {
+        let mut cola = Cola::default();
+        assert!(cola.agregar("uno", false), "el primero pone en marcha la espera");
+        assert!(!cola.agregar("dos", false));
+        assert_eq!(cola.vaciar(), vec![("uno".to_string(), false), ("dos".to_string(), false)]);
+        assert!(cola.vaciar().is_empty());
+        assert!(cola.agregar("tres", false));
+    }
+
+    #[test]
+    fn lo_urgente_reemplaza_lo_que_esperaba() {
+        // Un anuncio urgente interrumpe: lo anterior no llegaría a oírse.
+        let mut cola = Cola::default();
+        cola.agregar("uno", false);
+        cola.agregar("error", true);
+        cola.agregar("dos", false);
+        assert_eq!(cola.vaciar(), vec![("error".to_string(), true), ("dos".to_string(), false)]);
+    }
 
     #[test]
     fn el_primero_se_anuncia() {
