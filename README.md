@@ -4,8 +4,10 @@ Aplicación de escritorio para administrar servidores Linux por SSH, para
 Windows, macOS y Linux. Está hecha para usarse con lector de pantalla y solo
 con teclado, además de con la vista.
 
-Software propietario. El archivo `LICENSE` es un aviso provisional: el texto
-legal definitivo lo pone el titular.
+Software libre bajo la GNU General Public License, versión 2 o (a elección
+de quien lo use) cualquier versión posterior. El texto está en `LICENSE`.
+Como varias dependencias usan Apache-2.0, los binarios se distribuyen bajo
+los términos de la GPL versión 3.
 
 ## Estado
 

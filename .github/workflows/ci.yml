@@ -58,7 +58,6 @@ jobs:
           path: entrega/
 
   windows:
-    if: false # desactivado: solo Linux
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -82,7 +81,6 @@ jobs:
           path: entrega/
 
   macos:
-    if: false # desactivado: solo Linux
     runs-on: macos-latest
     env:
       MACOSX_DEPLOYMENT_TARGET: "11.0"

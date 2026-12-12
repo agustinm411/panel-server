@@ -1,5 +1,5 @@
-# Licencias que permiten distribuir un programa de código cerrado.
-# No se agrega ninguna otra sin consultarlo con el titular.
+# Licencias de dependencias ya revisadas, compatibles con distribuir el
+# programa bajo GPL-3.0 (GPL-2.0-or-later). No se agrega otra sin revisarla.
 [licenses]
 allow = [
     "MIT",
