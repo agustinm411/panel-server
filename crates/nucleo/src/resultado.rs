@@ -17,4 +17,21 @@ impl ResultadoComando {
     pub fn ok(&self) -> bool {
         self.estado == 0
     }
+
+    /// Texto para mostrar: la salida, o el error si no hubo salida.
+    pub fn mensaje(&self) -> String {
+        let texto = if self.stdout.is_empty() { &self.stderr } else { &self.stdout };
+        texto.trim().to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn el_mensaje_es_la_salida_o_si_no_el_error() {
+        assert_eq!(ResultadoComando::nuevo(" hola\n", "err", 0).mensaje(), "hola");
+        assert_eq!(ResultadoComando::nuevo("", " err ", 1).mensaje(), "err");
+    }
 }
