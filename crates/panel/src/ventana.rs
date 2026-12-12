@@ -1,5 +1,6 @@
 //! La ventana principal: lista de secciones, contenido, menús y estado.
 
+use crate::reloj::Reloj;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -843,7 +844,7 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
     });
 
     // --- Atención periódica: hilos de trabajo, tareas y autoprueba --------
-    let reloj = Rc::new(Timer::new(&marco));
+    let reloj = Rc::new(Reloj::nuevo(&marco));
     let oyentes = contexto.oyentes_tareas.clone();
     let mut prueba = autoprueba.then(|| Autoprueba::nueva(estado.clone(), tareas.clone(), pruebas));
     let reloj_vivo = reloj.clone();
@@ -879,7 +880,7 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
     // Los resultados de los trabajos en fondo van por un reloj propio: una
     // continuación puede abrir un diálogo, y mientras está abierto este
     // reloj no vuelve a entrar, pero el de las tareas sigue andando.
-    let reloj_hilos = Rc::new(Timer::new(&marco));
+    let reloj_hilos = Rc::new(Reloj::nuevo(&marco));
     let reloj_vivo = reloj_hilos.clone();
     reloj_hilos.on_tick(move |_| {
         let _ = &reloj_vivo;

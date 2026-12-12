@@ -6,6 +6,7 @@
 //! tareas: corren aunque se cambie de sección y su salida se ve en vivo.
 //! Lo que se ejecuta lo decide `remoto::operaciones::programas`.
 
+use crate::reloj::Reloj;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
@@ -159,8 +160,8 @@ struct Programas {
     epoca_carga: Cell<u64>,
     /// Solo vale la respuesta del último detalle pedido.
     vigencia: Vigencia,
-    espera_detalle: Timer<Panel>,
-    espera_anuncio: Timer<Panel>,
+    espera_detalle: Reloj<Panel>,
+    espera_anuncio: Reloj<Panel>,
 }
 
 impl Programas {
@@ -644,8 +645,8 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         epoca_carga: Cell::new(0),
         vigencia: Vigencia::default(),
         // Del panel y no de la ventana: se van con la sección.
-        espera_detalle: Timer::new(&panel),
-        espera_anuncio: Timer::new(&panel),
+        espera_detalle: Reloj::nuevo(&panel),
+        espera_anuncio: Reloj::nuevo(&panel),
     });
 
     for (boton, control) in botones {
