@@ -56,11 +56,7 @@ impl Hosts {
     pub fn recordar(&self, servidor: &str, puerto: u16, huella: &str) -> io::Result<()> {
         let mut hosts = self.leer();
         hosts.insert(entrada(servidor, puerto), huella.to_owned());
-        let texto = serde_json::to_vec_pretty(&Archivo {
-            version: VERSION,
-            hosts,
-        })
-        .map_err(io::Error::other)?;
+        let texto = serde_json::to_vec_pretty(&Archivo { version: VERSION, hosts }).map_err(io::Error::other)?;
         if let Some(carpeta) = self.ruta.parent() {
             std::fs::create_dir_all(carpeta)?;
         }
@@ -90,9 +86,7 @@ mod pruebas {
         assert_eq!(hosts.huella("srv", 2222), None);
         hosts.recordar("srv", 22, "SHA256:ccc").unwrap();
         assert_eq!(hosts.huella("srv", 22).as_deref(), Some("SHA256:ccc"));
-        let texto =
-            std::fs::read_to_string(carpeta.path().join("sub").join("hosts_conocidos.json"))
-                .unwrap();
+        let texto = std::fs::read_to_string(carpeta.path().join("sub").join("hosts_conocidos.json")).unwrap();
         let valor: serde_json::Value = serde_json::from_str(&texto).unwrap();
         assert_eq!(valor["version"], 1);
         assert_eq!(valor["hosts"]["srv:22"], "SHA256:ccc");

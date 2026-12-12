@@ -7,6 +7,13 @@ con teclado, además de con la vista.
 Software propietario. El archivo `LICENSE` es un aviso provisional: el texto
 legal definitivo lo pone el titular.
 
+## Estado
+
+Hito 2 de 10: el programa se conecta por SSH (contraseña o llave), recuerda
+credenciales y la llave del servidor, eleva privilegios con sudo y avisa si
+se pierde la conexión. Las secciones de administración llegan en los hitos
+siguientes. Guía de prueba: `docs/pruebas/hito-2-conexion.md`.
+
 ## Estructura
 
 - `crates/nucleo`: lógica sin red ni interfaz.
@@ -54,6 +61,9 @@ cargo deny check licenses
 
 `panel-admin --autoprueba` recorre la interfaz sola y termina con
 `autoprueba ok`.
+
+`panel-admin --prototipo` abre las secciones de ensayo del hito 1, sin
+conexión; `--prototipo --autoprueba` las recorre.
 
 Al cambiar dependencias hay que regenerar los avisos de terceros con
 `bash empaquetar/terceros.sh` (requiere `cargo-about`).

@@ -67,17 +67,8 @@ pub fn parsear(crudo: &str) -> Vec<Entrada> {
         .filter(|registro| !registro.is_empty())
         .filter_map(|registro| {
             let campos: Vec<&str> = registro.splitn(9, '\t').collect();
-            let [
-                tipo,
-                destino,
-                modo,
-                permisos,
-                usuario,
-                grupo,
-                tamano,
-                fecha,
-                nombre,
-            ] = campos[..]
+            let [tipo, destino, modo, permisos, usuario, grupo, tamano, fecha, nombre] =
+                campos[..]
             else {
                 return None;
             };
@@ -169,14 +160,8 @@ pub struct Tamano {
 
 /// Lee la salida de [`comando_tamano`].
 pub fn leer_tamano(resultado: &ResultadoComando) -> Tamano {
-    let (unidad, resto) = resultado
-        .stdout
-        .split_once('\n')
-        .unwrap_or((&resultado.stdout, ""));
-    let cantidad = resto
-        .split_whitespace()
-        .next()
-        .and_then(|c| c.parse::<u64>().ok());
+    let (unidad, resto) = resultado.stdout.split_once('\n').unwrap_or((&resultado.stdout, ""));
+    let cantidad = resto.split_whitespace().next().and_then(|c| c.parse::<u64>().ok());
     let Some(cantidad) = cantidad else {
         // Sin total: se cortó por tiempo (124 el timeout de GNU, 143 el de
         // busybox, 137 si hubo que matarlo) o du no pudo ni empezar.
@@ -188,21 +173,11 @@ pub fn leer_tamano(resultado: &ResultadoComando) -> Tamano {
         } else {
             resultado.stderr.trim().to_string()
         };
-        return Tamano {
-            bytes: None,
-            texto: "—".to_string(),
-            parcial: false,
-            agotado,
-            motivo,
-        };
+        return Tamano { bytes: None, texto: "—".to_string(), parcial: false, agotado, motivo };
     };
 
     let aproximado = unidad.trim() == "k";
-    let bytes = if aproximado {
-        cantidad.saturating_mul(1024)
-    } else {
-        cantidad
-    };
+    let bytes = if aproximado { cantidad.saturating_mul(1024) } else { cantidad };
     let parcial = !resultado.ok();
     let mut texto = tamano_legible(&bytes.to_string());
     let mut motivos = Vec::new();
@@ -213,13 +188,7 @@ pub fn leer_tamano(resultado: &ResultadoComando) -> Tamano {
     if aproximado {
         motivos.push("Espacio ocupado en disco: el servidor no puede medir el tamaño exacto");
     }
-    Tamano {
-        bytes: Some(bytes),
-        texto,
-        parcial,
-        agotado: false,
-        motivo: motivos.join(". "),
-    }
+    Tamano { bytes: Some(bytes), texto, parcial, agotado: false, motivo: motivos.join(". ") }
 }
 
 /// Mensajes con los que el servidor indica que falta permiso, en las dos
@@ -286,11 +255,7 @@ mod tests {
 
     #[test]
     fn error_de_du() {
-        let t = leer(
-            "b\n",
-            "du: cannot access '/x': No such file or directory\n",
-            1,
-        );
+        let t = leer("b\n", "du: cannot access '/x': No such file or directory\n", 1);
         assert!(!t.agotado);
         assert_eq!(t.bytes, None);
         assert!(t.motivo.contains("No such file"));
@@ -353,11 +318,7 @@ mod tests {
     }
 
     fn entrada(tipo: &str, destino: &str) -> Entrada {
-        Entrada {
-            tipo: tipo.into(),
-            destino: destino.into(),
-            ..Entrada::default()
-        }
+        Entrada { tipo: tipo.into(), destino: destino.into(), ..Entrada::default() }
     }
 
     #[test]
@@ -386,28 +347,14 @@ mod tests {
     #[test]
     fn comando_tamano_pasa_la_ruta_como_argumento() {
         let c = comando_tamano("/srv/mi app");
-        assert!(c.starts_with(
-            "sh -c 'T=; if timeout 1 true 2>/dev/null; then T='\"'\"'timeout 60'\"'\"'; fi; "
-        ));
+        assert!(c.starts_with("sh -c 'T=; if timeout 1 true 2>/dev/null; then T='\"'\"'timeout 60'\"'\"'; fi; "));
         assert!(c.ends_with(" sh '/srv/mi app'"));
     }
 
     #[test]
     fn falta_permiso_en_las_dos_localizaciones() {
-        assert!(falta_permiso(&ResultadoComando::nuevo(
-            "",
-            "rm: Permiso denegado",
-            1
-        )));
-        assert!(falta_permiso(&ResultadoComando::nuevo(
-            "Operation not permitted",
-            "",
-            1
-        )));
-        assert!(!falta_permiso(&ResultadoComando::nuevo(
-            "",
-            "No such file",
-            1
-        )));
+        assert!(falta_permiso(&ResultadoComando::nuevo("", "rm: Permiso denegado", 1)));
+        assert!(falta_permiso(&ResultadoComando::nuevo("Operation not permitted", "", 1)));
+        assert!(!falta_permiso(&ResultadoComando::nuevo("", "No such file", 1)));
     }
 }

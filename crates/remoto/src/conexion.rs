@@ -9,12 +9,10 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use nucleo::ResultadoComando;
-use nucleo::comando::{
-    Contenedor, TIEMPO_COMANDO, destino, envolver_sudo, mensaje_contenedor_perdido,
-};
+use nucleo::comando::{Contenedor, TIEMPO_COMANDO, destino, envolver_sudo, mensaje_contenedor_perdido};
 use nucleo::conexion::{
-    Autenticacion, DatosConexion, FalloConexion, LLAVE_FRASE_INCORRECTA, LLAVE_NO_RECONOCIDA,
-    LLAVE_PROTEGIDA, nombre_perfil,
+    Autenticacion, DatosConexion, FalloConexion, LLAVE_FRASE_INCORRECTA, LLAVE_NO_RECONOCIDA, LLAVE_PROTEGIDA,
+    nombre_perfil,
 };
 use russh::client::{self, Handle};
 use russh::keys::{HashAlg, PrivateKey, PrivateKeyWithHashAlg, PublicKeyOrCertificate};
@@ -49,24 +47,16 @@ pub(crate) struct Manejador {
 impl client::Handler for Manejador {
     type Error = russh::Error;
 
-    async fn check_server_key(
-        &mut self,
-        llave: &PublicKeyOrCertificate,
-    ) -> Result<bool, Self::Error> {
+    async fn check_server_key(&mut self, llave: &PublicKeyOrCertificate) -> Result<bool, Self::Error> {
         let huella = match llave {
-            PublicKeyOrCertificate::PublicKey { key, .. } => {
-                key.fingerprint(HashAlg::Sha256).to_string()
+            PublicKeyOrCertificate::PublicKey { key, .. } => key.fingerprint(HashAlg::Sha256).to_string(),
+            PublicKeyOrCertificate::Certificate(certificado) => {
+                certificado.public_key().fingerprint(HashAlg::Sha256).to_string()
             }
-            PublicKeyOrCertificate::Certificate(certificado) => certificado
-                .public_key()
-                .fingerprint(HashAlg::Sha256)
-                .to_string(),
         };
         let vale = match &self.recordada {
             None => true,
-            Some(recordada) => {
-                *recordada == huella || self.aceptar.as_deref() == Some(huella.as_str())
-            }
+            Some(recordada) => *recordada == huella || self.aceptar.as_deref() == Some(huella.as_str()),
         };
         let mut vista = self.vista.lock().unwrap_or_else(|e| e.into_inner());
         vista.huella = Some(huella);
@@ -120,11 +110,7 @@ pub struct Opciones<'a> {
 
 impl Default for Opciones<'_> {
     fn default() -> Self {
-        Opciones {
-            como_root: false,
-            entrada: None,
-            tiempo: Some(TIEMPO_COMANDO),
-        }
+        Opciones { como_root: false, entrada: None, tiempo: Some(TIEMPO_COMANDO) }
     }
 }
 
@@ -144,9 +130,7 @@ fn fallo_de_red(error: &io::Error) -> FalloConexion {
     match error.kind() {
         io::ErrorKind::ConnectionRefused => FalloConexion::Rechazada,
         io::ErrorKind::TimedOut => FalloConexion::SinRespuesta,
-        io::ErrorKind::HostUnreachable | io::ErrorKind::NetworkUnreachable => {
-            FalloConexion::SinRuta
-        }
+        io::ErrorKind::HostUnreachable | io::ErrorKind::NetworkUnreachable => FalloConexion::SinRuta,
         _ => FalloConexion::Otro(error.to_string()),
     }
 }
@@ -154,9 +138,7 @@ fn fallo_de_red(error: &io::Error) -> FalloConexion {
 fn fallo_de_ssh(error: russh::Error) -> FalloConexion {
     match error {
         russh::Error::IO(e) => fallo_de_red(&e),
-        russh::Error::ConnectionTimeout | russh::Error::KeepaliveTimeout => {
-            FalloConexion::SinRespuesta
-        }
+        russh::Error::ConnectionTimeout | russh::Error::KeepaliveTimeout => FalloConexion::SinRespuesta,
         otro => FalloConexion::Otro(otro.to_string()),
     }
 }
@@ -185,11 +167,7 @@ async fn resolver(servidor: &str, puerto: u16) -> Result<Vec<SocketAddr>, FalloC
     match tokio::net::lookup_host((servidor, puerto)).await {
         Ok(direcciones) => {
             let direcciones: Vec<SocketAddr> = direcciones.collect();
-            if direcciones.is_empty() {
-                Err(FalloConexion::ServidorDesconocido)
-            } else {
-                Ok(direcciones)
-            }
+            if direcciones.is_empty() { Err(FalloConexion::ServidorDesconocido) } else { Ok(direcciones) }
         }
         Err(_) => Err(FalloConexion::ServidorDesconocido),
     }
@@ -229,9 +207,8 @@ impl Conexion {
     ) -> Result<Arc<Conexion>, ErrorConexion> {
         let servidor = datos.servidor.trim().to_owned();
         let usuario = datos.usuario.trim().to_owned();
-        let puerto = u16::try_from(datos.puerto).map_err(|_| {
-            ErrorConexion::Interno(format!("El puerto {} no es válido", datos.puerto))
-        })?;
+        let puerto = u16::try_from(datos.puerto)
+            .map_err(|_| ErrorConexion::Interno(format!("El puerto {} no es válido", datos.puerto)))?;
         // La llave se lee antes de tocar la red: si no sirve, no se intenta.
         let llave = match datos.autenticacion {
             Autenticacion::Llave => Some(leer_llave(&datos.ruta_llave, &datos.frase)?),
@@ -240,11 +217,8 @@ impl Conexion {
         let clave = Zeroizing::new(datos.clave.clone());
         let recordada = hosts.huella(&servidor, puerto);
         let vista: Arc<Mutex<LlaveVista>> = Arc::default();
-        let manejador = Manejador {
-            recordada: recordada.clone(),
-            aceptar: aceptar_huella.map(str::to_owned),
-            vista: vista.clone(),
-        };
+        let manejador =
+            Manejador { recordada: recordada.clone(), aceptar: aceptar_huella.map(str::to_owned), vista: vista.clone() };
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .thread_name("panel-red")
@@ -261,35 +235,18 @@ impl Conexion {
             let direcciones = resolver(&servidor, puerto).await?;
             let flujo = abrir_tcp(&direcciones).await?;
             let _ = flujo.set_nodelay(true);
-            let mut sesion = client::connect_stream(config, flujo, manejador)
-                .await
-                .map_err(fallo_de_ssh)?;
+            let mut sesion = client::connect_stream(config, flujo, manejador).await.map_err(fallo_de_ssh)?;
             let resultado = match llave {
                 Some(llave) => {
-                    let hash = sesion
-                        .best_supported_rsa_hash()
-                        .await
-                        .map_err(fallo_de_ssh)?
-                        .flatten();
+                    let hash = sesion.best_supported_rsa_hash().await.map_err(fallo_de_ssh)?.flatten();
                     sesion
-                        .authenticate_publickey(
-                            usuario.as_str(),
-                            PrivateKeyWithHashAlg::new(Arc::new(llave), hash),
-                        )
+                        .authenticate_publickey(usuario.as_str(), PrivateKeyWithHashAlg::new(Arc::new(llave), hash))
                         .await
                 }
-                None => {
-                    sesion
-                        .authenticate_password(usuario.as_str(), clave.as_str())
-                        .await
-                }
+                None => sesion.authenticate_password(usuario.as_str(), clave.as_str()).await,
             }
             .map_err(fallo_de_ssh)?;
-            if resultado.success() {
-                Ok(sesion)
-            } else {
-                Err(FalloConexion::Autenticacion)
-            }
+            if resultado.success() { Ok(sesion) } else { Err(FalloConexion::Autenticacion) }
         };
         let resultado = runtime.block_on(async {
             match tokio::time::timeout(tiempo, pasos).await {
@@ -305,9 +262,7 @@ impl Conexion {
                 // Soltar el motor de red desde aquí, no desde una tarea suya.
                 runtime.shutdown_background();
                 return Err(match (vista.rechazada, recordada, vista.huella) {
-                    (true, Some(anterior), Some(nueva)) => {
-                        ErrorConexion::LlaveDeServidorCambiada { anterior, nueva }
-                    }
+                    (true, Some(anterior), Some(nueva)) => ErrorConexion::LlaveDeServidorCambiada { anterior, nueva },
                     _ => ErrorConexion::Fallo(fallo),
                 });
             }
@@ -355,8 +310,7 @@ impl Conexion {
         self.runtime.block_on(async {
             let _ = tokio::time::timeout(
                 Duration::from_secs(2),
-                self.sesion
-                    .disconnect(russh::Disconnect::ByApplication, "", "es"),
+                self.sesion.disconnect(russh::Disconnect::ByApplication, "", "es"),
             )
             .await;
             // El cierre se nota cuando la tarea de la sesión termina.
@@ -391,39 +345,22 @@ impl Conexion {
         let estado = self.estado();
         if let Some(contenedor) = &estado.contenedor {
             if estado.contenedor_perdido {
-                return Err(ErrorRemoto::ContenedorPerdido(mensaje_contenedor_perdido(
-                    contenedor,
-                )));
+                return Err(ErrorRemoto::ContenedorPerdido(mensaje_contenedor_perdido(contenedor)));
             }
-            return Ok(listo(destino(
-                Some(contenedor),
-                comando,
-                opciones.entrada,
-                opciones.como_root,
-            )));
+            return Ok(listo(destino(Some(contenedor), comando, opciones.entrada, opciones.como_root)));
         }
         if !opciones.como_root {
-            return Ok((
-                comando.to_owned(),
-                opciones.entrada.map(|e| Zeroizing::new(e.to_owned())),
-            ));
+            return Ok((comando.to_owned(), opciones.entrada.map(|e| Zeroizing::new(e.to_owned()))));
         }
         if !estado.es_root {
             return Err(ErrorRemoto::NecesitaRoot);
         }
-        Ok(listo(envolver_sudo(
-            comando,
-            estado.clave_sudo.as_ref().map(|c| c.as_str()),
-            opciones.entrada,
-        )))
+        Ok(listo(envolver_sudo(comando, estado.clave_sudo.as_ref().map(|c| c.as_str()), opciones.entrada)))
     }
 
     /// Lo que hay que mirar después de cada comando: una conexión caída se
     /// lleva la elevación, y un contenedor detenido deja de usarse.
-    fn revisar(
-        &self,
-        resultado: Result<ResultadoComando, ErrorRemoto>,
-    ) -> Result<ResultadoComando, ErrorRemoto> {
+    fn revisar(&self, resultado: Result<ResultadoComando, ErrorRemoto>) -> Result<ResultadoComando, ErrorRemoto> {
         match resultado {
             Err(ErrorRemoto::ConexionPerdida) => {
                 self.olvidar_elevacion();
@@ -444,10 +381,7 @@ impl Conexion {
         }
     }
 
-    fn sin_contenedor(
-        &self,
-        resultado: Result<ResultadoComando, ErrorRemoto>,
-    ) -> Result<ResultadoComando, ErrorRemoto> {
+    fn sin_contenedor(&self, resultado: Result<ResultadoComando, ErrorRemoto>) -> Result<ResultadoComando, ErrorRemoto> {
         if resultado == Err(ErrorRemoto::ConexionPerdida) {
             self.olvidar_elevacion();
         }
@@ -456,17 +390,9 @@ impl Conexion {
 
     /// Corre un comando donde se esté trabajando (el servidor, o el
     /// contenedor al que se entró) y devuelve salida, errores y estado.
-    pub fn correr(
-        &self,
-        comando: &str,
-        opciones: Opciones,
-    ) -> Result<ResultadoComando, ErrorRemoto> {
+    pub fn correr(&self, comando: &str, opciones: Opciones) -> Result<ResultadoComando, ErrorRemoto> {
         let (comando, entrada) = self.preparar(comando, &opciones)?;
-        self.revisar(self.ejecutar(
-            &comando,
-            entrada.as_ref().map(|e| e.as_str()),
-            opciones.tiempo,
-        ))
+        self.revisar(self.ejecutar(&comando, entrada.as_ref().map(|e| e.as_str()), opciones.tiempo))
     }
 
     /// Como `correr`, entregando la salida línea a línea mientras llega.
@@ -479,11 +405,7 @@ impl Conexion {
         al_llegar: &mut dyn FnMut(&str),
     ) -> Result<ResultadoComando, ErrorRemoto> {
         let (comando, entrada) = self.preparar(comando, &opciones)?;
-        let recordadas = if opciones.como_root {
-            LINEAS_RECORDADAS_ROOT
-        } else {
-            LINEAS_RECORDADAS
-        };
+        let recordadas = if opciones.como_root { LINEAS_RECORDADAS_ROOT } else { LINEAS_RECORDADAS };
         self.revisar(self.ejecutar_en_vivo(
             &comando,
             entrada.as_ref().map(|e| e.as_str()),
@@ -524,11 +446,7 @@ impl Conexion {
     /// contenedores). Dentro de un contenedor, root en el servidor se
     /// consigue con la contraseña de sudo que usa Docker; si Docker no
     /// necesita sudo no se tiene, y no hay que pedir `como_root`.
-    pub fn correr_en_servidor(
-        &self,
-        comando: &str,
-        opciones: Opciones,
-    ) -> Result<ResultadoComando, ErrorRemoto> {
+    pub fn correr_en_servidor(&self, comando: &str, opciones: Opciones) -> Result<ResultadoComando, ErrorRemoto> {
         let (comando, entrada) = {
             let estado = self.estado();
             match &estado.contenedor {
@@ -536,22 +454,13 @@ impl Conexion {
                     drop(estado);
                     return self.correr(comando, opciones);
                 }
-                Some(contenedor) if opciones.como_root => listo(envolver_sudo(
-                    comando,
-                    contenedor.clave.as_deref(),
-                    opciones.entrada,
-                )),
-                Some(_) => (
-                    comando.to_owned(),
-                    opciones.entrada.map(|e| Zeroizing::new(e.to_owned())),
-                ),
+                Some(contenedor) if opciones.como_root => {
+                    listo(envolver_sudo(comando, contenedor.clave.as_deref(), opciones.entrada))
+                }
+                Some(_) => (comando.to_owned(), opciones.entrada.map(|e| Zeroizing::new(e.to_owned()))),
             }
         };
-        self.sin_contenedor(self.ejecutar(
-            &comando,
-            entrada.as_ref().map(|e| e.as_str()),
-            opciones.tiempo,
-        ))
+        self.sin_contenedor(self.ejecutar(&comando, entrada.as_ref().map(|e| e.as_str()), opciones.tiempo))
     }
 
     // ---- Elevación ----
@@ -565,11 +474,7 @@ impl Conexion {
     /// Se comprueba antes de lanzar una tarea: desde su hilo ya no se le
     /// puede pedir la contraseña a nadie.
     pub fn exigir_root(&self) -> Result<(), ErrorRemoto> {
-        if self.es_root() {
-            Ok(())
-        } else {
-            Err(ErrorRemoto::NecesitaRoot)
-        }
+        if self.es_root() { Ok(()) } else { Err(ErrorRemoto::NecesitaRoot) }
     }
 
     /// Si el usuario puede usar sudo sin que le pidan la contraseña.
@@ -583,19 +488,10 @@ impl Conexion {
         if self.es_root() {
             return Ok(true);
         }
-        let clave = clave
-            .filter(|c| !c.is_empty())
-            .map(|c| Zeroizing::new(c.to_owned()));
-        let (comando, entrada) = listo(envolver_sudo(
-            "id -un",
-            clave.as_ref().map(|c| c.as_str()),
-            None,
-        ));
-        let resultado = self.sin_contenedor(self.ejecutar(
-            &comando,
-            entrada.as_ref().map(|e| e.as_str()),
-            Some(TIEMPO_COMANDO),
-        ))?;
+        let clave = clave.filter(|c| !c.is_empty()).map(|c| Zeroizing::new(c.to_owned()));
+        let (comando, entrada) = listo(envolver_sudo("id -un", clave.as_ref().map(|c| c.as_str()), None));
+        let resultado =
+            self.sin_contenedor(self.ejecutar(&comando, entrada.as_ref().map(|e| e.as_str()), Some(TIEMPO_COMANDO)))?;
         if !(resultado.ok() && resultado.stdout.trim() == "root") {
             return Ok(false);
         }

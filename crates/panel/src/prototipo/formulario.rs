@@ -36,13 +36,7 @@ pub fn validar(valores: &Valores) -> Result<(), &'static str> {
 
 /// Los valores como texto, uno por línea. La contraseña nunca se muestra.
 pub fn resumen(valores: &Valores) -> String {
-    let o_vacio = |texto: &str| {
-        if texto.is_empty() {
-            "(vacío)".to_string()
-        } else {
-            texto.to_string()
-        }
-    };
+    let o_vacio = |texto: &str| if texto.is_empty() { "(vacío)".to_string() } else { texto.to_string() };
     format!(
         "Nombre: {}\nContraseña: {} caracteres\nShell: {}\nGrupo principal: {}\n\
          Crear carpeta personal: {}\nTipo de cuenta: {}\nDías de validez: {}\n\
@@ -76,16 +70,7 @@ const R_ELEVAR: &str = "Solicitar e&levación de privilegios…";
 
 /// Todos los rótulos con tecla de acceso de la sección.
 pub const ROTULOS: &[&str] = &[
-    R_NOMBRE,
-    R_CLAVE,
-    R_SHELL,
-    R_GRUPO,
-    R_DIAS,
-    R_COMENTARIO,
-    R_CARPETA,
-    R_DESCRIPCION,
-    R_EXTRA,
-    R_VALIDAR,
+    R_NOMBRE, R_CLAVE, R_SHELL, R_GRUPO, R_DIAS, R_COMENTARIO, R_CARPETA, R_DESCRIPCION, R_EXTRA, R_VALIDAR,
     R_ELEVAR,
 ];
 
@@ -94,12 +79,7 @@ pub const ROTULOS: &[&str] = &[
 /// El rótulo se crea primero: los tres sistemas toman el nombre accesible de
 /// un control del texto que se creó justo antes que él, y la tecla de acceso
 /// del rótulo lleva al control que le sigue.
-fn fila<C: WxWidget>(
-    rejilla: &FlexGridSizer,
-    padre: &Panel,
-    rotulo: &str,
-    crear: impl FnOnce() -> C,
-) -> C {
+fn fila<C: WxWidget>(rejilla: &FlexGridSizer, padre: &Panel, rotulo: &str, crear: impl FnOnce() -> C) -> C {
     let etiqueta = StaticText::builder(padre).with_label(rotulo).build();
     let control = crear();
     rejilla.add(&etiqueta, 0, SizerFlag::AlignCenterVertical, 0);
@@ -110,67 +90,38 @@ fn fila<C: WxWidget>(
 pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     let panel = Panel::builder(padre).build();
     let caja = BoxSizer::builder(Orientation::Vertical).build();
-    let rejilla = FlexGridSizer::builder(0, 2)
-        .with_vgap(estilo::SEPARACION)
-        .with_hgap(estilo::SEPARACION)
-        .build();
+    let rejilla = FlexGridSizer::builder(0, 2).with_vgap(estilo::SEPARACION).with_hgap(estilo::SEPARACION).build();
     rejilla.add_growable_col(1, 1);
 
     // El orden de creación es el orden de tabulación.
-    let nombre = fila(&rejilla, &panel, R_NOMBRE, || {
-        TextCtrl::builder(&panel).build()
-    });
+    let nombre = fila(&rejilla, &panel, R_NOMBRE, || TextCtrl::builder(&panel).build());
     let clave = fila(&rejilla, &panel, R_CLAVE, || {
-        TextCtrl::builder(&panel)
-            .with_style(TextCtrlStyle::Password)
-            .build()
+        TextCtrl::builder(&panel).with_style(TextCtrlStyle::Password).build()
     });
-    let shell = fila(&rejilla, &panel, R_SHELL, || {
-        Choice::builder(&panel).build()
-    });
+    let shell = fila(&rejilla, &panel, R_SHELL, || Choice::builder(&panel).build());
     for opcion in ["/bin/bash", "/bin/sh", "/usr/sbin/nologin"] {
         shell.append(opcion);
     }
     shell.set_selection(0);
     let grupo = fila(&rejilla, &panel, R_GRUPO, || {
-        ComboBox::builder(&panel)
-            .with_string_choices(&["users", "www-data", "sudo"])
-            .build()
+        ComboBox::builder(&panel).with_string_choices(&["users", "www-data", "sudo"]).build()
     });
     let dias = fila(&rejilla, &panel, R_DIAS, || {
-        SpinCtrl::builder(&panel)
-            .with_range(0, 3650)
-            .with_initial_value(30)
-            .build()
+        SpinCtrl::builder(&panel).with_range(0, 3650).with_initial_value(30).build()
     });
     let comentario = fila(&rejilla, &panel, R_COMENTARIO, || {
-        TextCtrl::builder(&panel)
-            .with_style(TextCtrlStyle::MultiLine)
-            .with_size(Size::new(-1, 70))
-            .build()
+        TextCtrl::builder(&panel).with_style(TextCtrlStyle::MultiLine).with_size(Size::new(-1, 70)).build()
     });
-    caja.add_sizer(
-        &rejilla,
-        0,
-        SizerFlag::Expand | SizerFlag::Bottom,
-        estilo::SEPARACION,
-    );
+    caja.add_sizer(&rejilla, 0, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION);
 
-    let crear_carpeta = CheckBox::builder(&panel)
-        .with_label(R_CARPETA)
-        .with_value(true)
-        .build();
+    let crear_carpeta = CheckBox::builder(&panel).with_label(R_CARPETA).with_value(true).build();
     caja.add(&crear_carpeta, 0, SizerFlag::Bottom, estilo::SEPARACION);
 
     // Un grupo con título: el lector de pantalla dice a qué pertenece cada
     // opción.
-    let grupo_tipo =
-        StaticBoxSizerBuilder::new_with_label(Orientation::Horizontal, &panel, "Tipo de cuenta")
-            .build();
+    let grupo_tipo = StaticBoxSizerBuilder::new_with_label(Orientation::Horizontal, &panel, "Tipo de cuenta").build();
     // Las opciones son hijas del recuadro, como pide wxWidgets.
-    let caja_tipo = grupo_tipo
-        .get_static_box()
-        .expect("el grupo tiene su recuadro");
+    let caja_tipo = grupo_tipo.get_static_box().expect("el grupo tiene su recuadro");
     let mut tipos = Vec::new();
     for (i, texto) in TIPOS.iter().enumerate() {
         let mut constructor = RadioButton::builder(&caja_tipo).with_label(texto);
@@ -182,12 +133,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         tipos.push(opcion);
     }
     tipos[0].set_value(true);
-    caja.add_sizer(
-        &grupo_tipo,
-        0,
-        SizerFlag::Expand | SizerFlag::Bottom,
-        estilo::SEPARACION,
-    );
+    caja.add_sizer(&grupo_tipo, 0, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION);
 
     // Pestañas, como las de la configuración del correo.
     let pestanas = Notebook::builder(&panel).build();
@@ -205,22 +151,12 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
             SizerFlag::AlignCenterVertical | SizerFlag::All,
             estilo::SEPARACION,
         );
-        caja_pagina.add(
-            &campo,
-            1,
-            SizerFlag::AlignCenterVertical | SizerFlag::All,
-            estilo::SEPARACION,
-        );
+        caja_pagina.add(&campo, 1, SizerFlag::AlignCenterVertical | SizerFlag::All, estilo::SEPARACION);
         pagina.set_sizer(caja_pagina, true);
         pestanas.add_page(&pagina, titulo, campos_pestana.is_empty(), None);
         campos_pestana.push(campo);
     }
-    caja.add(
-        &pestanas,
-        0,
-        SizerFlag::Expand | SizerFlag::Bottom,
-        estilo::SEPARACION,
-    );
+    caja.add(&pestanas, 0, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION);
 
     let fila_botones = BoxSizer::builder(Orientation::Horizontal).build();
     let validar_boton = Button::builder(&panel).with_label(R_VALIDAR).build();
@@ -269,14 +205,8 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     // El pedido de contraseña que usará la elevación con sudo.
     let ctx = contexto.clone();
     let al_elevar: Rc<dyn Fn()> = Rc::new(move || {
-        match dialogos::pedir_clave(
-            &ctx.marco,
-            "Elevación de privilegios",
-            "Contraseña de sudo:",
-        ) {
-            Some(clave) if !clave.is_empty() => ctx
-                .anunciador
-                .anunciar("Privilegios de administrador obtenidos"),
+        match dialogos::pedir_clave(&ctx.marco, "Elevación de privilegios", "Contraseña de sudo:") {
+            Some(clave) if !clave.is_empty() => ctx.anunciador.anunciar("Privilegios de administrador obtenidos"),
             Some(_) => ctx.anunciador.anunciar_urgente("La contraseña está vacía"),
             None => {}
         }
@@ -303,14 +233,9 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     let anunciador = contexto.anunciador.clone();
     let prueba: Prueba = Box::new(move || {
         for (rotulo, anterior) in &rotulados {
-            let hallado = anterior
-                .as_ref()
-                .and_then(|v| v.get_label())
-                .unwrap_or_default();
+            let hallado = anterior.as_ref().and_then(|v| v.get_label()).unwrap_or_default();
             if hallado != *rotulo {
-                return Err(format!(
-                    "el control de «{rotulo}» tiene delante «{hallado}»"
-                ));
+                return Err(format!("el control de «{rotulo}» tiene delante «{hallado}»"));
             }
         }
         nombre.set_value("");
@@ -323,24 +248,15 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         dialogos::anotados();
         f();
         match dialogos::anotados().as_slice() {
-            [(titulo, texto)] if titulo == "Formulario" && texto.starts_with("Nombre: ana\n") => {
-                Ok(true)
-            }
-            otros => Err(format!(
-                "validar con nombre no mostró el resumen: {otros:?}"
-            )),
+            [(titulo, texto)] if titulo == "Formulario" && texto.starts_with("Nombre: ana\n") => Ok(true),
+            otros => Err(format!("validar con nombre no mostró el resumen: {otros:?}")),
         }
     });
 
     SeccionCreada {
         panel,
         acciones: vec![
-            Accion {
-                etiqueta: R_VALIDAR,
-                atajo: Some("Ctrl+Enter"),
-                tecla_local: None,
-                ejecutar: al_validar,
-            },
+            Accion { etiqueta: R_VALIDAR, atajo: Some("Ctrl+Enter"), tecla_local: None, ejecutar: al_validar },
             Accion {
                 etiqueta: R_ELEVAR,
                 atajo: Some("Ctrl+L"),

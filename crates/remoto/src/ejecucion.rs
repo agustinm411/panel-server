@@ -67,13 +67,7 @@ impl Conexion {
         al_recibir: &mut AlRecibir<'_>,
         al_enviar: &dyn Fn(u64),
     ) -> Result<i32, Corte> {
-        let Pedido {
-            comando,
-            previo,
-            entrada,
-            tiempo,
-            cancelacion,
-        } = pedido;
+        let Pedido { comando, previo, entrada, tiempo, cancelacion } = pedido;
         let tiempo = tiempo.map(Duration::from_secs);
         let canal = tokio::select! {
             biased;
@@ -220,9 +214,7 @@ impl Conexion {
                     } else if mensaje.starts_with("Fallo al ") {
                         Err(ErrorRemoto::Otro(mensaje))
                     } else {
-                        Err(ErrorRemoto::Otro(format!(
-                            "Fallo al ejecutar el comando: {mensaje}"
-                        )))
+                        Err(ErrorRemoto::Otro(format!("Fallo al ejecutar el comando: {mensaje}")))
                     }
                 }
             }
@@ -240,13 +232,7 @@ impl Conexion {
         let mut salida: Vec<u8> = Vec::new();
         let mut errores: Vec<u8> = Vec::new();
         let estado = self.correr_canal(
-            Pedido {
-                comando,
-                previo: entrada,
-                entrada: None,
-                tiempo,
-                cancelacion: None,
-            },
+            Pedido { comando, previo: entrada, entrada: None, tiempo, cancelacion: None },
             |t| format!("El comando superó el tiempo límite de {t}s"),
             &mut |flujo, datos| {
                 match flujo {
@@ -279,13 +265,7 @@ impl Conexion {
     ) -> Result<ResultadoComando, ErrorRemoto> {
         let mut corte = CorteLineas::nuevo(recordadas);
         let resultado = self.correr_canal(
-            Pedido {
-                comando,
-                previo: entrada,
-                entrada: None,
-                tiempo,
-                cancelacion,
-            },
+            Pedido { comando, previo: entrada, entrada: None, tiempo, cancelacion },
             |t| format!("El comando estuvo {t}s sin dar señales de vida"),
             &mut |_, datos| {
                 for linea in corte.agregar(datos) {
@@ -299,11 +279,7 @@ impl Conexion {
         if let Some(linea) = corte.terminar() {
             al_llegar(&linea);
         }
-        Ok(ResultadoComando {
-            stdout: corte.ultimas(),
-            stderr: String::new(),
-            estado,
-        })
+        Ok(ResultadoComando { stdout: corte.ultimas(), stderr: String::new(), estado })
     }
 
     /// Corre un comando pasando datos sin convertirlos a texto: `previo`
@@ -330,13 +306,7 @@ impl Conexion {
         };
         let mut errores: Vec<u8> = Vec::new();
         let estado = self.correr_canal(
-            Pedido {
-                comando,
-                previo,
-                entrada,
-                tiempo,
-                cancelacion,
-            },
+            Pedido { comando, previo, entrada, tiempo, cancelacion },
             |t| format!("El comando estuvo {t}s sin dar señales de vida"),
             &mut |flujo, datos| {
                 match flujo {
@@ -353,15 +323,9 @@ impl Conexion {
             &sumar,
         )?;
         if let Some(salida) = salida.as_mut() {
-            salida
-                .flush()
-                .map_err(|e| ErrorRemoto::Otro(e.to_string()))?;
+            salida.flush().map_err(|e| ErrorRemoto::Otro(e.to_string()))?;
         }
-        Ok(ResultadoComando {
-            stdout: String::new(),
-            stderr: String::from_utf8_lossy(&errores).into_owned(),
-            estado,
-        })
+        Ok(ResultadoComando { stdout: String::new(), stderr: String::from_utf8_lossy(&errores).into_owned(), estado })
     }
 }
 
@@ -401,14 +365,6 @@ impl Conexion {
         cancelacion: Option<&Cancelacion>,
         al_avanzar: &mut dyn FnMut(u64),
     ) -> Result<ResultadoComando, ErrorRemoto> {
-        self.ejecutar_binario(
-            comando,
-            previo,
-            entrada,
-            salida,
-            tiempo,
-            cancelacion,
-            al_avanzar,
-        )
+        self.ejecutar_binario(comando, previo, entrada, salida, tiempo, cancelacion, al_avanzar)
     }
 }

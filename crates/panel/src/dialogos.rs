@@ -36,11 +36,7 @@ pub fn automatizar(confirmar: bool) {
 
 /// Los diálogos anotados desde la última vez que se preguntó.
 pub fn anotados() -> Vec<(String, String)> {
-    AUTOMATICO.with_borrow_mut(|a| {
-        a.as_mut()
-            .map(|a| std::mem::take(&mut a.mostrados))
-            .unwrap_or_default()
-    })
+    AUTOMATICO.with_borrow_mut(|a| a.as_mut().map(|a| std::mem::take(&mut a.mostrados)).unwrap_or_default())
 }
 
 /// Si los diálogos están automatizados, anota este y devuelve la respuesta.
@@ -93,24 +89,13 @@ pub fn confirmar(padre: &dyn WxWidget, titulo: &str, texto: &str, etiqueta_si: &
 }
 
 /// Pide un texto. `None` si se canceló.
-pub fn pedir_texto(
-    padre: &dyn WxWidget,
-    titulo: &str,
-    etiqueta: &str,
-    inicial: &str,
-) -> Option<String> {
+pub fn pedir_texto(padre: &dyn WxWidget, titulo: &str, etiqueta: &str, inicial: &str) -> Option<String> {
     if automatico(titulo, etiqueta).is_some() {
         return None;
     }
-    let dialogo = TextEntryDialog::builder(padre, etiqueta, titulo)
-        .with_default_value(inicial)
-        .build();
+    let dialogo = TextEntryDialog::builder(padre, etiqueta, titulo).with_default_value(inicial).build();
     let _pausa = hilo::Pausa::nueva();
-    if dialogo.show_modal() == ID_OK {
-        dialogo.get_value()
-    } else {
-        None
-    }
+    if dialogo.show_modal() == ID_OK { dialogo.get_value() } else { None }
 }
 
 /// Pide una contraseña, que no se ve al escribirla. `None` si se canceló.
@@ -118,15 +103,9 @@ pub fn pedir_clave(padre: &dyn WxWidget, titulo: &str, etiqueta: &str) -> Option
     if automatico(titulo, etiqueta).is_some() {
         return None;
     }
-    let dialogo = TextEntryDialog::builder(padre, etiqueta, titulo)
-        .password()
-        .build();
+    let dialogo = TextEntryDialog::builder(padre, etiqueta, titulo).password().build();
     let _pausa = hilo::Pausa::nueva();
-    if dialogo.show_modal() == ID_OK {
-        dialogo.get_value()
-    } else {
-        None
-    }
+    if dialogo.show_modal() == ID_OK { dialogo.get_value() } else { None }
 }
 
 /// Pide elegir un archivo que ya exista, con el diálogo del sistema.
@@ -140,11 +119,7 @@ pub fn elegir_archivo(padre: &dyn WxWidget, titulo: &str) -> Option<String> {
         .with_style(FileDialogStyle::Open | FileDialogStyle::FileMustExist)
         .build();
     let _pausa = hilo::Pausa::nueva();
-    if dialogo.show_modal() == ID_OK {
-        dialogo.get_path()
-    } else {
-        None
-    }
+    if dialogo.show_modal() == ID_OK { dialogo.get_path() } else { None }
 }
 
 /// Muestra un texto de varias líneas en un cuadro de solo lectura, que el
@@ -162,12 +137,7 @@ pub fn texto_largo(padre: &dyn WxWidget, titulo: &str, encabezado: &str, texto: 
     let caja = BoxSizer::builder(Orientation::Vertical).build();
 
     let rotulo = StaticText::builder(&dialogo).with_label(encabezado).build();
-    caja.add(
-        &rotulo,
-        0,
-        SizerFlag::All | SizerFlag::Expand,
-        estilo::MARGEN,
-    );
+    caja.add(&rotulo, 0, SizerFlag::All | SizerFlag::Expand, estilo::MARGEN);
 
     let cuadro = TextCtrl::builder(&dialogo)
         .with_value(texto)
@@ -180,17 +150,9 @@ pub fn texto_largo(padre: &dyn WxWidget, titulo: &str, encabezado: &str, texto: 
         estilo::MARGEN,
     );
 
-    let cerrar = Button::builder(&dialogo)
-        .with_id(ID_CANCEL)
-        .with_label("Cerrar")
-        .build();
+    let cerrar = Button::builder(&dialogo).with_id(ID_CANCEL).with_label("Cerrar").build();
     cerrar.set_default();
-    caja.add(
-        &cerrar,
-        0,
-        SizerFlag::All | SizerFlag::AlignRight,
-        estilo::MARGEN,
-    );
+    caja.add(&cerrar, 0, SizerFlag::All | SizerFlag::AlignRight, estilo::MARGEN);
 
     dialogo.set_sizer(caja, true);
     dialogo.set_escape_id(ID_CANCEL);

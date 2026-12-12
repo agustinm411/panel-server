@@ -22,10 +22,7 @@ const DESCRIPCION: &str = "Credenciales de cliente-ssh";
 pub struct Dpapi;
 
 fn entrada(datos: &[u8]) -> CRYPT_INTEGER_BLOB {
-    CRYPT_INTEGER_BLOB {
-        cbData: datos.len() as u32,
-        pbData: datos.as_ptr() as *mut u8,
-    }
+    CRYPT_INTEGER_BLOB { cbData: datos.len() as u32, pbData: datos.as_ptr() as *mut u8 }
 }
 
 /// Copia lo que devolvió DPAPI y libera su memoria.
@@ -45,15 +42,9 @@ fn tomar(salida: CRYPT_INTEGER_BLOB) -> Zeroizing<Vec<u8>> {
 
 /// Cifra una contraseña. Devuelve el dato protegido.
 fn proteger(texto: &str) -> Result<Vec<u8>, String> {
-    let descripcion: Vec<u16> = DESCRIPCION
-        .encode_utf16()
-        .chain(std::iter::once(0))
-        .collect();
+    let descripcion: Vec<u16> = DESCRIPCION.encode_utf16().chain(std::iter::once(0)).collect();
     let dentro = entrada(texto.as_bytes());
-    let mut salida = CRYPT_INTEGER_BLOB {
-        cbData: 0,
-        pbData: ptr::null_mut(),
-    };
+    let mut salida = CRYPT_INTEGER_BLOB { cbData: 0, pbData: ptr::null_mut() };
     // SAFETY: los punteros valen durante la llamada; sin interfaz, porque
     // aquí no hay nadie esperando un diálogo de confirmación.
     let hecho = unsafe {
@@ -76,10 +67,7 @@ fn proteger(texto: &str) -> Result<Vec<u8>, String> {
 /// Descifra un dato protegido. Falla si viene de otra cuenta o está roto.
 fn desproteger(datos: &[u8]) -> Result<String, String> {
     let dentro = entrada(datos);
-    let mut salida = CRYPT_INTEGER_BLOB {
-        cbData: 0,
-        pbData: ptr::null_mut(),
-    };
+    let mut salida = CRYPT_INTEGER_BLOB { cbData: 0, pbData: ptr::null_mut() };
     // SAFETY: como en `proteger`.
     let hecho = unsafe {
         CryptUnprotectData(
@@ -126,10 +114,7 @@ mod pruebas {
     fn dpapi_ida_y_vuelta() {
         let secreto = Dpapi.guardar("ana@srv", "s3creta-ñ").unwrap();
         assert!(!secreto.contains("s3creta"));
-        assert_eq!(
-            Dpapi.leer("ana@srv", &secreto),
-            Ok(Some("s3creta-ñ".to_owned()))
-        );
+        assert_eq!(Dpapi.leer("ana@srv", &secreto), Ok(Some("s3creta-ñ".to_owned())));
     }
 
     #[test]

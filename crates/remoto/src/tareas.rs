@@ -159,10 +159,7 @@ impl Tarea {
     pub fn lineas_desde(&self, desde: usize) -> (Vec<String>, usize) {
         let interno = self.interno();
         let saltar = desde.max(interno.primera) - interno.primera;
-        (
-            interno.lineas.iter().skip(saltar).cloned().collect(),
-            interno.siguiente,
-        )
+        (interno.lineas.iter().skip(saltar).cloned().collect(), interno.siguiente)
     }
 
     pub fn resultado(&self) -> Option<Value> {
@@ -250,9 +247,7 @@ impl Tareas {
             let mut mapa = self.mapa();
             Self::olvidar_viejas(&mut mapa, Instant::now());
             if let Some(en_curso) = Self::en_curso_de(&mapa, grupo) {
-                return Err(TareaOcupada {
-                    titulo: en_curso.titulo.clone(),
-                });
+                return Err(TareaOcupada { titulo: en_curso.titulo.clone() });
             }
             let tarea = Arc::new(Tarea {
                 id: self.proximo_id.fetch_add(1, Ordering::SeqCst),
@@ -285,9 +280,7 @@ impl Tareas {
             del_hilo.terminar(salida);
         });
         if let Err(e) = arranque {
-            tarea.terminar(Err(ErrorTarea::Otro(format!(
-                "No se pudo iniciar la operación: {e}"
-            ))));
+            tarea.terminar(Err(ErrorTarea::Otro(format!("No se pudo iniciar la operación: {e}"))));
         }
         Ok(tarea)
     }
@@ -298,11 +291,7 @@ impl Tareas {
 
     /// La tarea más reciente del grupo, o `None`.
     pub fn del_grupo(&self, grupo: &str) -> Option<Arc<Tarea>> {
-        self.mapa()
-            .values()
-            .filter(|t| t.grupo == grupo)
-            .max_by_key(|t| t.id)
-            .cloned()
+        self.mapa().values().filter(|t| t.grupo == grupo).max_by_key(|t| t.id).cloned()
     }
 
     pub fn hay_en_curso(&self) -> bool {
@@ -311,12 +300,8 @@ impl Tareas {
 
     /// Las tareas que están corriendo, de la más vieja a la más nueva.
     pub fn en_curso(&self) -> Vec<Arc<Tarea>> {
-        let mut corriendo: Vec<_> = self
-            .mapa()
-            .values()
-            .filter(|t| t.estado() == Estado::Corriendo)
-            .cloned()
-            .collect();
+        let mut corriendo: Vec<_> =
+            self.mapa().values().filter(|t| t.estado() == Estado::Corriendo).cloned().collect();
         corriendo.sort_by_key(|t| t.id);
         corriendo
     }
@@ -324,9 +309,7 @@ impl Tareas {
     /// Falla si hay una tarea en curso en el grupo.
     pub fn exigir_libre(&self, grupo: &str) -> Result<(), TareaOcupada> {
         match Self::en_curso_de(&self.mapa(), grupo) {
-            Some(tarea) => Err(TareaOcupada {
-                titulo: tarea.titulo.clone(),
-            }),
+            Some(tarea) => Err(TareaOcupada { titulo: tarea.titulo.clone() }),
             None => Ok(()),
         }
     }
@@ -338,8 +321,7 @@ impl Tareas {
     }
 
     fn en_curso_de<'a>(mapa: &'a HashMap<u64, Arc<Tarea>>, grupo: &str) -> Option<&'a Arc<Tarea>> {
-        mapa.values()
-            .find(|t| t.grupo == grupo && t.estado() == Estado::Corriendo)
+        mapa.values().find(|t| t.grupo == grupo && t.estado() == Estado::Corriendo)
     }
 
     fn olvidar_viejas(mapa: &mut HashMap<u64, Arc<Tarea>>, ahora: Instant) {
@@ -383,9 +365,7 @@ mod tests {
     #[test]
     fn termina_y_guarda_el_resultado() {
         let ts = tareas();
-        let t = ts
-            .lanzar("g", "Copia", false, |_| Ok(json!({"n": 3})))
-            .unwrap();
+        let t = ts.lanzar("g", "Copia", false, |_| Ok(json!({"n": 3}))).unwrap();
         esperar(&t);
         assert_eq!(t.estado(), Estado::Terminada);
         assert_eq!(t.resultado(), Some(json!({"n": 3})));
@@ -396,9 +376,7 @@ mod tests {
     #[test]
     fn un_error_la_deja_fallida() {
         let ts = tareas();
-        let t = ts
-            .lanzar("g", "t", false, |_| Err(ErrorTarea::Otro("x".into())))
-            .unwrap();
+        let t = ts.lanzar("g", "t", false, |_| Err(ErrorTarea::Otro("x".into()))).unwrap();
         esperar(&t);
         assert_eq!(t.estado(), Estado::Fallida);
         assert_eq!(t.error().as_deref(), Some("x"));
@@ -409,9 +387,7 @@ mod tests {
     fn conexion_perdida_queda_marcada() {
         let ts = tareas();
         let t = ts
-            .lanzar("g", "t", false, |_| {
-                Err(ErrorTarea::ConexionPerdida("se cortó".into()))
-            })
+            .lanzar("g", "t", false, |_| Err(ErrorTarea::ConexionPerdida("se cortó".into())))
             .unwrap();
         esperar(&t);
         assert_eq!(t.estado(), Estado::Fallida);
@@ -422,9 +398,7 @@ mod tests {
     #[test]
     fn cancelada_no_es_fallida() {
         let ts = tareas();
-        let t = ts
-            .lanzar("g", "t", true, |_| Err(ErrorTarea::Cancelada("c".into())))
-            .unwrap();
+        let t = ts.lanzar("g", "t", true, |_| Err(ErrorTarea::Cancelada("c".into()))).unwrap();
         esperar(&t);
         assert_eq!(t.estado(), Estado::Cancelada);
         assert_eq!(t.error().as_deref(), Some("c"));
@@ -440,31 +414,20 @@ mod tests {
                 Ok(json!(null))
             })
             .unwrap();
-        let ocupada = ts
-            .lanzar("paquetes", "otra", false, |_| Ok(json!(null)))
-            .err()
-            .unwrap();
-        assert_eq!(
-            ocupada.to_string(),
-            "Hay una operación en curso: Instalar nginx"
-        );
+        let ocupada = ts.lanzar("paquetes", "otra", false, |_| Ok(json!(null))).err().unwrap();
+        assert_eq!(ocupada.to_string(), "Hay una operación en curso: Instalar nginx");
         assert!(ts.exigir_libre("paquetes").is_err());
         assert!(ts.exigir_libre("discos").is_ok());
         assert!(ts.hay_en_curso());
         assert_eq!(ts.en_curso().len(), 1);
 
-        let otra = ts
-            .lanzar("discos", "Formatear", false, |_| Ok(json!(null)))
-            .unwrap();
+        let otra = ts.lanzar("discos", "Formatear", false, |_| Ok(json!(null))).unwrap();
         esperar(&otra);
 
         soltar.send(()).unwrap();
         esperar(&t);
         assert!(!ts.hay_en_curso());
-        assert!(
-            ts.lanzar("paquetes", "de nuevo", false, |_| Ok(json!(null)))
-                .is_ok()
-        );
+        assert!(ts.lanzar("paquetes", "de nuevo", false, |_| Ok(json!(null))).is_ok());
     }
 
     #[test]
@@ -520,10 +483,7 @@ mod tests {
         assert_eq!((l.len(), sig), (MAXIMO_LINEAS, 5003));
         assert_eq!(l[0], "l3");
         let (l, sig) = t.lineas_desde(5001);
-        assert_eq!(
-            (l, sig),
-            (vec!["l5001".to_string(), "l5002".to_string()], 5003)
-        );
+        assert_eq!((l, sig), (vec!["l5001".to_string(), "l5002".to_string()], 5003));
         assert!(t.lineas_desde(9999).0.is_empty());
         assert!(t.lineas_desde(5003).0.is_empty());
     }
@@ -539,10 +499,7 @@ mod tests {
             .lanzar("g", "t", false, |tarea| {
                 tarea.agregar("a");
                 tarea.agregar("b");
-                tarea.fijar_progreso(Progreso {
-                    porcentaje: Some(50.0),
-                    detalle: "mitad".into(),
-                });
+                tarea.fijar_progreso(Progreso { porcentaje: Some(50.0), detalle: "mitad".into() });
                 Ok(json!(null))
             })
             .unwrap();
@@ -556,10 +513,7 @@ mod tests {
         assert_eq!(avisos.load(Ordering::SeqCst), 4);
         assert_eq!(
             t.progreso(),
-            Some(Progreso {
-                porcentaje: Some(50.0),
-                detalle: "mitad".into()
-            })
+            Some(Progreso { porcentaje: Some(50.0), detalle: "mitad".into() })
         );
     }
 
@@ -583,8 +537,7 @@ mod tests {
         }));
         *ts2.lock().unwrap() = Some(gestor.clone());
         gestor.lanzar("g", "t", false, |_| Ok(json!(null))).unwrap();
-        rx.recv_timeout(Duration::from_secs(5))
-            .expect("no llegó el aviso final");
+        rx.recv_timeout(Duration::from_secs(5)).expect("no llegó el aviso final");
         assert_eq!(visto.lock().unwrap().last(), Some(&Estado::Terminada));
     }
 
@@ -592,12 +545,9 @@ mod tests {
     fn un_panico_la_deja_fallida_y_no_colgada() {
         let ts = tareas();
         let t = ts
-            .lanzar(
-                "g",
-                "t",
-                false,
-                |_| -> Result<serde_json::Value, ErrorTarea> { panic!("se rompió") },
-            )
+            .lanzar("g", "t", false, |_| -> Result<serde_json::Value, ErrorTarea> {
+                panic!("se rompió")
+            })
             .unwrap();
         esperar(&t);
         assert_eq!(t.estado(), Estado::Fallida);
@@ -609,13 +559,9 @@ mod tests {
     fn del_grupo_da_la_mas_reciente() {
         let ts = tareas();
         assert!(ts.del_grupo("g").is_none());
-        let a = ts
-            .lanzar("g", "primera", false, |_| Ok(json!(null)))
-            .unwrap();
+        let a = ts.lanzar("g", "primera", false, |_| Ok(json!(null))).unwrap();
         esperar(&a);
-        let b = ts
-            .lanzar("g", "segunda", false, |_| Ok(json!(null)))
-            .unwrap();
+        let b = ts.lanzar("g", "segunda", false, |_| Ok(json!(null))).unwrap();
         esperar(&b);
         assert_eq!(ts.del_grupo("g").unwrap().titulo(), "segunda");
         assert_eq!(ts.obtener(a.id()).unwrap().titulo(), "primera");

@@ -69,13 +69,7 @@ impl Anunciador {
                 let _ = unsafe { ::anuncio::anunciar(marco.get_handle(), &texto, urgente) };
             }
         });
-        Self {
-            barra: *barra,
-            campo,
-            ultimo: Rc::default(),
-            cola,
-            espera,
-        }
+        Self { barra: *barra, campo, ultimo: Rc::default(), cola, espera }
     }
 
     /// Anuncia `texto` cuando el lector termine lo que esté diciendo.
@@ -115,10 +109,7 @@ pub struct Limitador {
 
 impl Limitador {
     pub fn nuevo(intervalo: Duration) -> Self {
-        Self {
-            intervalo,
-            ultimo: None,
-        }
+        Self { intervalo, ultimo: None }
     }
 
     /// True si `texto` debe anunciarse en el momento `ahora`; en ese caso
@@ -145,15 +136,9 @@ mod tests {
     #[test]
     fn los_anuncios_esperan_en_orden() {
         let mut cola = Cola::default();
-        assert!(
-            cola.agregar("uno", false),
-            "el primero pone en marcha la espera"
-        );
+        assert!(cola.agregar("uno", false), "el primero pone en marcha la espera");
         assert!(!cola.agregar("dos", false));
-        assert_eq!(
-            cola.vaciar(),
-            vec![("uno".to_string(), false), ("dos".to_string(), false)]
-        );
+        assert_eq!(cola.vaciar(), vec![("uno".to_string(), false), ("dos".to_string(), false)]);
         assert!(cola.vaciar().is_empty());
         assert!(cola.agregar("tres", false));
     }
@@ -165,10 +150,7 @@ mod tests {
         cola.agregar("uno", false);
         cola.agregar("error", true);
         cola.agregar("dos", false);
-        assert_eq!(
-            cola.vaciar(),
-            vec![("error".to_string(), true), ("dos".to_string(), false)]
-        );
+        assert_eq!(cola.vaciar(), vec![("error".to_string(), true), ("dos".to_string(), false)]);
     }
 
     #[test]
