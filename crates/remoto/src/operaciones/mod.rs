@@ -15,6 +15,7 @@ pub mod discos;
 #[cfg(test)]
 pub(crate) mod doble;
 pub mod editor;
+pub mod programas;
 pub mod servidor;
 pub mod usuarios;
 
