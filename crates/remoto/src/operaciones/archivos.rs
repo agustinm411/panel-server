@@ -123,7 +123,7 @@ pub fn listar(r: &dyn Remoto, ruta: &str, como_root: bool) -> Result<Listado, Er
     let como_root = como_root || r.es_root();
     let ruta = if ruta.is_empty() { "." } else { ruta };
     let resultado = ejecutar(r, &listado::comando_listar(ruta), como_root, "No se pudo abrir la carpeta")?;
-    let Some((destino, registros)) = resultado.stdout.split_once('\n') else {
+    let Some((destino, registros)) = listado::separar_ruta(&resultado.stdout) else {
         let mensaje = match resultado.mensaje() {
             mensaje if mensaje.is_empty() => format!("No se pudo abrir '{ruta}' (código {})", resultado.estado),
             mensaje => mensaje,
@@ -131,7 +131,7 @@ pub fn listar(r: &dyn Remoto, ruta: &str, como_root: bool) -> Result<Listado, Er
         return Err(ErrorOperacion::fallo(mensaje));
     };
     Ok(Listado {
-        ruta: if destino.trim().is_empty() { "/".to_owned() } else { destino.trim().to_owned() },
+        ruta: if destino.is_empty() { "/".to_owned() } else { destino.to_owned() },
         entradas: listado::parsear(registros),
         aviso: if resultado.ok() { String::new() } else { resultado.stderr.trim().to_owned() },
         como_root,
