@@ -1,2 +1,5 @@
 //! La conexión con el servidor: ejecución de comandos, transferencias y
 //! tareas en segundo plano.
+
+pub mod cancelacion;
+pub mod tareas;
