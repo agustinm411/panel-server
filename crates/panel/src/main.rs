@@ -11,6 +11,7 @@ mod panel_tarea;
 mod pantalla_conexion;
 mod prototipo;
 mod seccion_conexion;
+mod seccion_info;
 mod sesion;
 mod ventana;
 

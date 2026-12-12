@@ -13,6 +13,7 @@ use nucleo::comando::CONEXION_PERDIDA;
 use nucleo::conexion::ELEVACION_FALLIDA;
 use remoto::conexion::Conexion;
 use remoto::error::ErrorRemoto;
+use remoto::operaciones::ErrorOperacion;
 use wxdragon::prelude::*;
 use zeroize::Zeroizing;
 
@@ -157,6 +158,19 @@ struct Interior {
     /// Los de la ventana: quedan siempre.
     fijos: Oyentes,
     al_desconectar: RefCell<Option<Rc<dyn Fn()>>>,
+}
+
+/// Aparta el fallo de la conexión, que la sesión atiende (perder la
+/// conexión, elevar), del de la operación, que solo se le dice a la persona.
+fn separar<T>(resultado: Result<T, ErrorOperacion>) -> Result<Result<T, ErrorOperacion>, ErrorRemoto> {
+    match resultado {
+        Err(ErrorOperacion::Remoto(error)) => Err(error),
+        otro => Ok(otro),
+    }
+}
+
+fn juntar<T>(resultado: Result<Result<T, ErrorOperacion>, ErrorRemoto>) -> Result<T, ErrorOperacion> {
+    resultado.unwrap_or_else(|error| Err(error.into()))
 }
 
 /// La sesión con el servidor, vista desde la interfaz. Se copia; todas
@@ -413,6 +427,38 @@ impl Sesion {
         );
     }
 
+    /// Como `en_fondo`, para las operaciones de `remoto::operaciones`.
+    pub fn operar<T: Send + 'static>(
+        &self,
+        trabajo: impl FnOnce(&Conexion) -> Result<T, ErrorOperacion> + Send + 'static,
+        al_volver: impl FnOnce(Result<T, ErrorOperacion>) + 'static,
+    ) {
+        self.en_fondo(move |conexion| separar(trabajo(conexion)), move |resultado| al_volver(juntar(resultado)));
+    }
+
+    /// Como `como_root`, para las operaciones de `remoto::operaciones`.
+    /// Lo usa la sección de discos.
+    #[allow(dead_code)]
+    pub fn operar_como_root<T: Send + 'static>(
+        &self,
+        trabajo: impl Fn(&Conexion) -> Result<T, ErrorOperacion> + Send + Sync + 'static,
+        al_volver: impl FnOnce(Option<Result<T, ErrorOperacion>>) + 'static,
+    ) {
+        self.como_root(move |conexion| separar(trabajo(conexion)), move |resultado| al_volver(resultado.map(juntar)));
+    }
+
+    /// Dice por qué no se hizo una operación. Si el servidor respondió
+    /// algo, se muestra entero, para leerlo con calma.
+    pub fn mostrar_fallo(&self, titulo: &str, error: &ErrorOperacion) {
+        match error {
+            ErrorOperacion::Remoto(error) => self.mostrar_error(titulo, error),
+            ErrorOperacion::Fallo { mensaje, salida } if !salida.is_empty() => {
+                dialogos::texto_largo(&self.0.marco, titulo, mensaje, salida)
+            }
+            otro => dialogos::error(&self.0.marco, titulo, &otro.to_string()),
+        }
+    }
+
     /// Registra algo que se llama al conectar, elevar, perder la conexión
     /// y entrar o salir de un contenedor. Se olvida al desconectar.
     pub fn al_cambiar(&self, oyente: impl Fn() + 'static) {
@@ -456,6 +502,17 @@ impl Sesion {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn un_fallo_de_la_conexion_se_separa_del_fallo_de_la_operacion() {
+        let de_conexion: Result<u8, ErrorOperacion> = Err(ErrorOperacion::Remoto(ErrorRemoto::NecesitaRoot));
+        assert_eq!(separar(de_conexion.clone()), Err(ErrorRemoto::NecesitaRoot));
+        assert_eq!(juntar(separar(de_conexion.clone())), de_conexion);
+        let de_operacion: Result<u8, ErrorOperacion> = Err(ErrorOperacion::Validacion("no".into()));
+        assert_eq!(separar(de_operacion.clone()), Ok(de_operacion.clone()));
+        assert_eq!(juntar(separar(de_operacion.clone())), de_operacion);
+        assert_eq!(juntar(separar(Ok::<u8, ErrorOperacion>(7))), Ok(7));
+    }
 
     #[test]
     fn la_barra_dice_a_quien_se_esta_conectado_y_como() {

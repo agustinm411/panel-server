@@ -12,7 +12,7 @@ use wxdragon::prelude::*;
 
 use crate::anuncio::Anunciador;
 use crate::sesion::{self, Sesion};
-use crate::{dialogos, estilo, hilo, pantalla_conexion, seccion_conexion};
+use crate::{dialogos, estilo, hilo, pantalla_conexion, seccion_conexion, seccion_info};
 
 pub const NOMBRE_PROGRAMA: &str = "Panel de Administración";
 
@@ -250,6 +250,12 @@ impl Estado {
     /// vista principal, con el foco en la lista de secciones.
     fn al_conectar(&self, conexion: Arc<Conexion>) {
         self.contexto.sesion.poner(conexion);
+        self.mostrar_principal();
+        self.lista.set_focus();
+    }
+
+    /// Crea las secciones y pasa de la vista de conexión a la principal.
+    fn mostrar_principal(&self) {
         self.crear_secciones();
         self.en_conexion.set(false);
         if let Some(vista) = &self.conexion {
@@ -258,7 +264,6 @@ impl Estado {
         self.divisor.show(true);
         self.raiz.layout();
         self.mostrar(0, false);
-        self.lista.set_focus();
     }
 
     /// Lo pedido con «Desconectar»: confirma si hay algo en curso y deja
@@ -441,10 +446,16 @@ pub const ROTULOS_PROGRAMA: &[&str] = &[
 
 /// Las secciones del programa.
 fn secciones_del_programa() -> Vec<Seccion> {
-    vec![Seccion {
-        nombre: seccion_conexion::NOMBRE,
-        crear: seccion_conexion::crear,
-    }]
+    vec![
+        Seccion {
+            nombre: seccion_conexion::NOMBRE,
+            crear: seccion_conexion::crear,
+        },
+        Seccion {
+            nombre: seccion_info::NOMBRE,
+            crear: seccion_info::crear,
+        },
+    ]
 }
 
 /// La tecla de acceso de un rótulo: la letra que sigue a «&».
@@ -825,13 +836,25 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
     }
 }
 
+/// Por dónde va la prueba de las secciones del programa, que se crean sin
+/// conexión, se recorren, corren sus pruebas y se destruyen.
+enum SinConexion {
+    Pendiente,
+    Recorriendo(usize),
+    Probando(Vec<(usize, Prueba)>, usize),
+    Hecha,
+}
+
 /// Recorre la ventana sola para comprobar que arma y responde.
 struct Autoprueba {
     estado: Rc<Estado>,
     tareas: Arc<Tareas>,
     pruebas: Vec<(Option<usize>, Prueba)>,
     paso: usize,
+    /// Cuántas secciones se recorrieron al empezar (las del prototipo).
+    recorridas: usize,
     vista_revisada: bool,
+    sin_conexion: SinConexion,
     inicio: Instant,
     ultima_vuelta: Instant,
     mayor_pausa: Duration,
@@ -859,7 +882,9 @@ impl Autoprueba {
             tareas,
             pruebas,
             paso: 0,
+            recorridas: 0,
             vista_revisada: false,
+            sin_conexion: SinConexion::Pendiente,
             inicio: ahora,
             ultima_vuelta: ahora,
             mayor_pausa: Duration::ZERO,
@@ -891,63 +916,20 @@ impl Autoprueba {
         let secciones = self.estado.creadas.borrow().len();
 
         // Primero se recorren todas las secciones.
-        if self.paso < secciones {
-            let indice = self.paso;
-            let nombre = self.estado.nombres.borrow()[indice];
-            let rotulos: Vec<&str> = self
-                .estado
-                .rotulos()
-                .iter()
-                .chain(&self.estado.creadas.borrow()[indice].rotulos)
-                .copied()
-                .collect();
-            let repetidas = teclas_repetidas(&rotulos);
-            if !repetidas.is_empty() {
-                return Err(format!(
-                    "en «{nombre}» se repiten las teclas de acceso {repetidas:?}"
-                ));
-            }
-            // Con el foco en el contenido, cambiar de sección lo deja en el
-            // primer control de la nueva, no en uno que ya no se ve.
-            let anterior = self.estado.actual.get();
-            let foco_anterior = self.estado.creadas.borrow()[anterior].foco.clone();
-            foco_anterior.set_focus();
-            let habia_foco = foco_anterior.has_focus();
-            self.estado.mostrar(indice, true);
-            // Donde el primer control no acepta el foco, alcanza con que
-            // no se haya quedado en la sección anterior.
-            let (nuevo, panel) = {
-                let creadas = self.estado.creadas.borrow();
-                (creadas[indice].foco.clone(), creadas[indice].panel)
-            };
-            let quedo_bien = if nuevo.can_accept_focus() {
-                nuevo.has_focus()
-            } else {
-                !foco_anterior.has_focus()
-            };
-            if habia_foco && indice != anterior && !quedo_bien {
-                return Err(format!(
-                    "al pasar a «{nombre}» el foco no quedó en su primer control"
-                ));
-            }
-            let esperado = format!("{nombre} — {NOMBRE_PROGRAMA}");
-            if self.estado.marco.get_title() != esperado {
-                return Err(format!("el título no cambió a «{esperado}»"));
-            }
-            if !panel.is_shown() {
-                return Err(format!("la sección «{nombre}» no se mostró"));
-            }
+        if self.paso < secciones && matches!(self.sin_conexion, SinConexion::Pendiente) {
+            self.recorrer(self.paso)?;
+            self.recorridas = self.paso + 1;
             self.paso += 1;
             return Ok(());
         }
 
         // Luego las pruebas de la vista de conexión y de cada sección, en
         // orden.
-        if self.paso == secciones && !self.vista_revisada {
+        if !self.vista_revisada {
             self.vista_revisada = true;
             self.revisar_vista_conexion()?;
         }
-        if let Some((indice, prueba)) = self.pruebas.get_mut(self.paso - secciones) {
+        if let Some((indice, prueba)) = self.pruebas.get_mut(self.paso.saturating_sub(self.recorridas)) {
             if let Some(indice) = *indice
                 && self.estado.actual.get() != indice
             {
@@ -960,6 +942,9 @@ impl Autoprueba {
         }
 
         if self.estado.es_programa() {
+            if !self.probar_secciones_sin_conexion()? {
+                return Ok(());
+            }
             self.probar_sin_conexion()?;
         }
 
@@ -973,6 +958,98 @@ impl Autoprueba {
         }
         self.terminar(Ok(()));
         Ok(())
+    }
+
+    /// Pasa a una sección y comprueba teclas de acceso, foco y título.
+    fn recorrer(&self, indice: usize) -> Result<(), String> {
+        let nombre = self.estado.nombres.borrow()[indice];
+        let rotulos: Vec<&str> = self
+            .estado
+            .rotulos()
+            .iter()
+            .chain(&self.estado.creadas.borrow()[indice].rotulos)
+            .copied()
+            .collect();
+        let repetidas = teclas_repetidas(&rotulos);
+        if !repetidas.is_empty() {
+            return Err(format!(
+                "en «{nombre}» se repiten las teclas de acceso {repetidas:?}"
+            ));
+        }
+        // Con el foco en el contenido, cambiar de sección lo deja en el
+        // primer control de la nueva, no en uno que ya no se ve.
+        let anterior = self.estado.actual.get();
+        let foco_anterior = self.estado.creadas.borrow()[anterior].foco.clone();
+        foco_anterior.set_focus();
+        let habia_foco = foco_anterior.has_focus();
+        self.estado.mostrar(indice, true);
+        // Donde el primer control no acepta el foco, alcanza con que
+        // no se haya quedado en la sección anterior.
+        let (nuevo, panel) = {
+            let creadas = self.estado.creadas.borrow();
+            (creadas[indice].foco.clone(), creadas[indice].panel)
+        };
+        let quedo_bien = if nuevo.can_accept_focus() {
+            nuevo.has_focus()
+        } else {
+            !foco_anterior.has_focus()
+        };
+        if habia_foco && indice != anterior && !quedo_bien {
+            return Err(format!(
+                "al pasar a «{nombre}» el foco no quedó en su primer control"
+            ));
+        }
+        let esperado = format!("{nombre} — {NOMBRE_PROGRAMA}");
+        if self.estado.marco.get_title() != esperado {
+            return Err(format!("el título no cambió a «{esperado}»"));
+        }
+        if !panel.is_shown() {
+            return Err(format!("la sección «{nombre}» no se mostró"));
+        }
+        Ok(())
+    }
+
+    /// Las secciones del programa, sin conexión: se crean, se recorren,
+    /// corren sus pruebas y se destruyen. Devuelve si ya terminó.
+    fn probar_secciones_sin_conexion(&mut self) -> Result<bool, String> {
+        match std::mem::replace(&mut self.sin_conexion, SinConexion::Hecha) {
+            SinConexion::Pendiente => {
+                self.estado.mostrar_principal();
+                self.sin_conexion = SinConexion::Recorriendo(0);
+            }
+            SinConexion::Recorriendo(indice) => {
+                if indice < self.estado.creadas.borrow().len() {
+                    self.recorrer(indice)?;
+                    self.sin_conexion = SinConexion::Recorriendo(indice + 1);
+                } else {
+                    let mut pruebas = Vec::new();
+                    for (i, creada) in self.estado.creadas.borrow_mut().iter_mut().enumerate() {
+                        pruebas.extend(creada.pruebas.drain(..).map(|prueba| (i, prueba)));
+                    }
+                    self.sin_conexion = SinConexion::Probando(pruebas, 0);
+                }
+            }
+            SinConexion::Probando(mut pruebas, mut paso) => {
+                if let Some((indice, prueba)) = pruebas.get_mut(paso) {
+                    if self.estado.actual.get() != *indice {
+                        self.estado.mostrar(*indice, false);
+                    }
+                    if prueba()? {
+                        paso += 1;
+                    }
+                    self.sin_conexion = SinConexion::Probando(pruebas, paso);
+                } else {
+                    // Los oyentes de la sesión eran de las secciones.
+                    self.estado.contexto.sesion.quitar();
+                    self.estado.destruir_secciones();
+                    self.estado.mostrar_conexion();
+                    dialogos::anotados();
+                    return Ok(true);
+                }
+            }
+            SinConexion::Hecha => return Ok(true),
+        }
+        Ok(false)
     }
 
     /// La vista de conexión, si es la que se ve: título, teclas de acceso
