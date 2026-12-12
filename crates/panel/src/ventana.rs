@@ -1,0 +1,492 @@
+//! La ventana principal: lista de secciones, contenido, menús y estado.
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
+use remoto::tareas::Tareas;
+use wxdragon::prelude::*;
+
+use crate::anuncio::Anunciador;
+use crate::{dialogos, estilo, hilo};
+
+pub const NOMBRE_PROGRAMA: &str = "Panel de Administración";
+
+/// Cada cuánto se atienden los resultados de los hilos de trabajo y las
+/// novedades de las tareas, en milisegundos.
+const PERIODO_ATENCION: i32 = 50;
+
+const ID_SECCION: Id = ID_HIGHEST + 1;
+const ID_ALTERNAR_FOCO: Id = ID_HIGHEST + 50;
+const ID_ACCION: Id = ID_HIGHEST + 100;
+
+/// Posición del menú «Acciones» en la barra.
+const MENU_ACCIONES: usize = 2;
+
+/// Algo que se puede hacer en una sección. Figura en el menú «Acciones».
+#[derive(Clone)]
+pub struct Accion {
+    pub etiqueta: &'static str,
+    /// Atajo que vale en toda la ventana, con la sintaxis de wxWidgets
+    /// («F5», «Ctrl+U», «Alt+Enter»).
+    pub atajo: Option<&'static str>,
+    /// Tecla que solo vale con el foco en un control de la sección (Supr,
+    /// Insert…): la atiende ese control, y aquí solo se muestra. Una tecla
+    /// así no puede ser atajo de la ventana porque dejaría de funcionar al
+    /// escribir en un cuadro de texto.
+    pub tecla_local: Option<&'static str>,
+    pub ejecutar: Rc<dyn Fn()>,
+}
+
+/// Lo que una sección entrega al crearse.
+pub struct SeccionCreada {
+    pub panel: Panel,
+    pub acciones: Vec<Accion>,
+    /// Pone el foco en el primer control útil.
+    pub enfocar: Rc<dyn Fn()>,
+    /// Se llama cada vez que la sección pasa a ser la visible.
+    pub al_mostrar: Option<Rc<dyn Fn()>>,
+    /// Pasos de la autoprueba. Cada uno se llama en cada vuelta hasta que
+    /// devuelve `Ok(true)`; `Err` hace fallar la autoprueba.
+    pub pruebas: Vec<Box<dyn FnMut() -> Result<bool, String>>>,
+}
+
+pub struct Seccion {
+    pub nombre: &'static str,
+    pub crear: fn(&Panel, &Contexto) -> SeccionCreada,
+}
+
+/// Lo que cada sección recibe de la ventana.
+#[derive(Clone)]
+pub struct Contexto {
+    pub marco: Frame,
+    pub anunciador: Anunciador,
+    pub tareas: Arc<Tareas>,
+    oyentes_tareas: Rc<RefCell<Vec<Rc<dyn Fn()>>>>,
+}
+
+impl Contexto {
+    /// Registra algo que se llama, en el hilo de la interfaz, cuando alguna
+    /// tarea tuvo novedades (como mucho una vez por período de atención).
+    pub fn al_cambiar_tareas(&self, oyente: impl Fn() + 'static) {
+        self.oyentes_tareas.borrow_mut().push(Rc::new(oyente));
+    }
+}
+
+struct Estado {
+    marco: Frame,
+    lista: ListBox,
+    contenedor: Panel,
+    anunciador: Anunciador,
+    nombres: Vec<&'static str>,
+    creadas: Vec<SeccionCreada>,
+    actual: Cell<usize>,
+}
+
+impl Estado {
+    fn mostrar(&self, indice: usize, anunciar: bool) {
+        if indice >= self.creadas.len() {
+            return;
+        }
+        for (i, seccion) in self.creadas.iter().enumerate() {
+            seccion.panel.show(i == indice);
+        }
+        self.actual.set(indice);
+        self.contenedor.layout();
+        if self.lista.get_selection() != Some(indice as u32) {
+            self.lista.set_selection(indice as u32, true);
+        }
+        self.marco.set_title(&format!("{} — {NOMBRE_PROGRAMA}", self.nombres[indice]));
+        self.poner_menu_acciones(indice);
+        if anunciar {
+            self.anunciador.anunciar(self.nombres[indice]);
+        }
+        if let Some(al_mostrar) = &self.creadas[indice].al_mostrar {
+            al_mostrar();
+        }
+    }
+
+    fn poner_menu_acciones(&self, indice: usize) {
+        let Some(barra) = self.marco.get_menu_bar() else {
+            return;
+        };
+        let menu = Menu::builder().build();
+        let acciones = &self.creadas[indice].acciones;
+        for (i, accion) in acciones.iter().enumerate() {
+            menu.append(ID_ACCION + i as Id, &rotulo_de_menu(accion), "", ItemKind::Normal);
+        }
+        if acciones.is_empty() {
+            if let Some(item) = menu.append(ID_ACCION, "(Esta sección no tiene acciones)", "", ItemKind::Normal) {
+                item.enable(false);
+            }
+        }
+        if let Some(mut anterior) = barra.replace(MENU_ACCIONES, menu, "A&cciones") {
+            anterior.destroy_menu();
+        }
+    }
+
+    fn ejecutar_accion(&self, indice: usize) {
+        let accion = self.creadas[self.actual.get()].acciones.get(indice).map(|a| a.ejecutar.clone());
+        if let Some(ejecutar) = accion {
+            ejecutar();
+        }
+    }
+
+    fn alternar_foco(&self) {
+        if self.lista.has_focus() {
+            (self.creadas[self.actual.get()].enfocar)();
+        } else {
+            self.lista.set_focus();
+        }
+    }
+}
+
+/// El texto de una acción en el menú, con su atajo.
+pub fn rotulo_de_menu(accion: &Accion) -> String {
+    match (accion.atajo, accion.tecla_local) {
+        (Some(atajo), _) => format!("{}\t{atajo}", accion.etiqueta),
+        (None, Some(tecla)) => format!("{} ({tecla})", accion.etiqueta),
+        (None, None) => accion.etiqueta.to_string(),
+    }
+}
+
+/// Hay novedades de tareas sin atender. Lo marca el hilo de cada tarea.
+static TAREAS_CON_NOVEDADES: AtomicBool = AtomicBool::new(false);
+
+/// Abre la ventana principal con estas secciones. Con `autoprueba`, la
+/// ventana se recorre sola, informa el resultado por la salida y se cierra.
+pub fn abrir(secciones: Vec<Seccion>, autoprueba: bool) {
+    hilo::iniciar();
+    if autoprueba {
+        dialogos::automatizar(false);
+    }
+
+    let (ancho, alto) = estilo::TAMANO_INICIAL;
+    let marco = Frame::builder().with_title(NOMBRE_PROGRAMA).with_size(Size::new(ancho, alto)).build();
+    let (ancho_minimo, alto_minimo) = estilo::TAMANO_MINIMO;
+    marco.set_min_size(Size::new(ancho_minimo, alto_minimo));
+
+    let barra_estado = marco.create_status_bar(1, 0, ID_ANY as Id, "estado");
+    let anunciador = Anunciador::nuevo(&marco, &barra_estado);
+    let tareas = Arc::new(Tareas::nuevas(|_| TAREAS_CON_NOVEDADES.store(true, Ordering::SeqCst)));
+    let contexto = Contexto {
+        marco,
+        anunciador: anunciador.clone(),
+        tareas: tareas.clone(),
+        oyentes_tareas: Rc::new(RefCell::new(Vec::new())),
+    };
+
+    // --- Lista de secciones a la izquierda, contenido a la derecha -------
+    let divisor = SplitterWindow::builder(&marco).with_style(SplitterWindowStyle::LiveUpdate).build();
+    let lateral = Panel::builder(&divisor).build();
+    let caja_lateral = BoxSizer::builder(Orientation::Vertical).build();
+    let rotulo = StaticText::builder(&lateral).with_label("&Secciones").build();
+    let lista = ListBox::builder(&lateral).build();
+    lista.set_name("Secciones");
+    caja_lateral.add(
+        &rotulo,
+        0,
+        SizerFlag::Left | SizerFlag::Top | SizerFlag::Right,
+        estilo::MARGEN,
+    );
+    caja_lateral.add_spacer(estilo::SEPARACION);
+    caja_lateral.add(
+        &lista,
+        1,
+        SizerFlag::Left | SizerFlag::Bottom | SizerFlag::Expand,
+        estilo::MARGEN,
+    );
+    lateral.set_sizer(caja_lateral, true);
+
+    let contenedor = Panel::builder(&divisor).build();
+    let caja_contenido = BoxSizer::builder(Orientation::Vertical).build();
+    let mut creadas = Vec::new();
+    let mut nombres = Vec::new();
+    for seccion in &secciones {
+        let creada = (seccion.crear)(&contenedor, &contexto);
+        caja_contenido.add(&creada.panel, 1, SizerFlag::Expand | SizerFlag::All, estilo::MARGEN);
+        creada.panel.show(false);
+        lista.append(seccion.nombre);
+        nombres.push(seccion.nombre);
+        creadas.push(creada);
+    }
+    contenedor.set_sizer(caja_contenido, true);
+    divisor.split_vertically(&lateral, &contenedor, estilo::ANCHO_LISTA_SECCIONES);
+    divisor.set_minimum_pane_size(140);
+
+    // --- Menús -----------------------------------------------------------
+    let menu_archivo = Menu::builder().build();
+    menu_archivo.append(ID_EXIT, "&Salir\tCtrl+Q", "", ItemKind::Normal);
+    let menu_seccion = Menu::builder().build();
+    for (i, nombre) in nombres.iter().enumerate().take(9) {
+        menu_seccion.append(ID_SECCION + i as Id, &format!("{nombre}\tCtrl+{}", i + 1), "", ItemKind::Normal);
+    }
+    menu_seccion.append_separator();
+    menu_seccion.append(
+        ID_ALTERNAR_FOCO,
+        "Pasar de la lista de secciones al contenido\tF6",
+        "",
+        ItemKind::Normal,
+    );
+    let menu_ayuda = Menu::builder().build();
+    menu_ayuda.append(ID_ABOUT, "&Acerca de", "", ItemKind::Normal);
+    let barra_menus = MenuBar::builder()
+        .append(menu_archivo, "&Archivo")
+        .append(menu_seccion, "&Sección")
+        .append(Menu::builder().build(), "A&cciones")
+        .append(menu_ayuda, "A&yuda")
+        .build();
+    marco.set_menu_bar(barra_menus);
+
+    // Las pruebas de cada sección se sacan antes de compartir el estado.
+    let mut pruebas: Vec<(usize, Box<dyn FnMut() -> Result<bool, String>>)> = Vec::new();
+    for (i, creada) in creadas.iter_mut().enumerate() {
+        for prueba in creada.pruebas.drain(..) {
+            pruebas.push((i, prueba));
+        }
+    }
+
+    let cantidad = creadas.len();
+    let estado = Rc::new(Estado { marco, lista, contenedor, anunciador, nombres, creadas, actual: Cell::new(0) });
+
+    let e = estado.clone();
+    lista.on_selection_changed(move |evento| {
+        if let Some(indice) = evento.get_selection()
+            && indice >= 0
+            && indice as usize != e.actual.get()
+        {
+            e.mostrar(indice as usize, true);
+        }
+    });
+
+    let e = estado.clone();
+    marco.on_menu(move |evento| {
+        let id = evento.get_id();
+        if id == ID_EXIT {
+            e.marco.close(false);
+        } else if id == ID_ABOUT {
+            dialogos::mensaje(
+                &e.marco,
+                "Acerca de",
+                &format!(
+                    "{NOMBRE_PROGRAMA} {}\n\nSoftware propietario. Los avisos de las bibliotecas de \
+                     terceros están en el archivo TERCEROS.md que acompaña al programa.",
+                    env!("CARGO_PKG_VERSION")
+                ),
+            );
+        } else if id == ID_ALTERNAR_FOCO {
+            e.alternar_foco();
+        } else if (ID_SECCION..ID_SECCION + cantidad as Id).contains(&id) {
+            e.mostrar((id - ID_SECCION) as usize, true);
+        } else if id >= ID_ACCION {
+            e.ejecutar_accion((id - ID_ACCION) as usize);
+        }
+    });
+
+    // --- Cerrar con una tarea en curso ------------------------------------
+    let t = tareas.clone();
+    marco.on_close(move |datos| {
+        let WindowEventData::General(evento) = &datos else {
+            datos.skip(true);
+            return;
+        };
+        if evento.can_veto()
+            && let Some(tarea) = t.en_curso().first()
+        {
+            let texto = format!(
+                "Hay una operación en curso: {}. Si cierra el programa se interrumpe. \
+                 ¿Cerrar de todos modos?",
+                tarea.titulo()
+            );
+            if !dialogos::confirmar(&marco, "Cerrar", &texto, "Cerrar") {
+                evento.veto();
+                return;
+            }
+        }
+        datos.skip(true);
+    });
+
+    // --- Atención periódica: hilos de trabajo, tareas y autoprueba --------
+    let reloj = Rc::new(Timer::new(&marco));
+    let oyentes = contexto.oyentes_tareas.clone();
+    let mut prueba = autoprueba.then(|| Autoprueba::nueva(estado.clone(), tareas.clone(), pruebas));
+    let reloj_vivo = reloj.clone();
+    reloj.on_tick(move |_| {
+        let _ = &reloj_vivo;
+        hilo::atender();
+        if TAREAS_CON_NOVEDADES.swap(false, Ordering::SeqCst) {
+            let lista: Vec<_> = oyentes.borrow().clone();
+            for oyente in lista {
+                oyente();
+            }
+        }
+        if let Some(p) = prueba.as_mut() {
+            p.avanzar();
+        }
+    });
+    reloj.start(PERIODO_ATENCION, false);
+
+    estado.mostrar(0, false);
+    marco.show(true);
+    marco.centre();
+    estado.lista.set_focus();
+}
+
+/// Recorre la ventana sola para comprobar que arma y responde.
+struct Autoprueba {
+    estado: Rc<Estado>,
+    tareas: Arc<Tareas>,
+    pruebas: Vec<(usize, Box<dyn FnMut() -> Result<bool, String>>)>,
+    paso: usize,
+    inicio: Instant,
+    ultima_vuelta: Instant,
+    mayor_pausa: Duration,
+    terminada: bool,
+}
+
+/// Tiempo máximo que la interfaz puede pasar sin atender eventos.
+const PAUSA_MAXIMA: Duration = Duration::from_millis(500);
+
+/// Tiempo máximo de toda la autoprueba.
+const DURACION_MAXIMA: Duration = Duration::from_secs(120);
+
+impl Autoprueba {
+    fn nueva(
+        estado: Rc<Estado>,
+        tareas: Arc<Tareas>,
+        pruebas: Vec<(usize, Box<dyn FnMut() -> Result<bool, String>>)>,
+    ) -> Self {
+        let ahora = Instant::now();
+        Self {
+            estado,
+            tareas,
+            pruebas,
+            paso: 0,
+            inicio: ahora,
+            ultima_vuelta: ahora,
+            mayor_pausa: Duration::ZERO,
+            terminada: false,
+        }
+    }
+
+    fn avanzar(&mut self) {
+        if self.terminada {
+            return;
+        }
+        let ahora = Instant::now();
+        self.mayor_pausa = self.mayor_pausa.max(ahora - self.ultima_vuelta);
+        if let Err(motivo) = self.vuelta() {
+            self.terminar(Err(motivo));
+        }
+        // El tiempo de la propia prueba no cuenta como pausa de la interfaz.
+        self.ultima_vuelta = Instant::now();
+    }
+
+    fn vuelta(&mut self) -> Result<(), String> {
+        if self.inicio.elapsed() > DURACION_MAXIMA {
+            return Err(format!("no terminó en {} s (paso {})", DURACION_MAXIMA.as_secs(), self.paso));
+        }
+        let secciones = self.estado.creadas.len();
+
+        // Primero se recorren todas las secciones.
+        if self.paso < secciones {
+            let indice = self.paso;
+            self.estado.mostrar(indice, true);
+            let esperado = format!("{} — {NOMBRE_PROGRAMA}", self.estado.nombres[indice]);
+            if self.estado.marco.get_title() != esperado {
+                return Err(format!("el título no cambió a «{esperado}»"));
+            }
+            if !self.estado.creadas[indice].panel.is_shown() {
+                return Err(format!("la sección «{}» no se mostró", self.estado.nombres[indice]));
+            }
+            self.paso += 1;
+            return Ok(());
+        }
+
+        // Luego las pruebas de cada sección, en orden.
+        if let Some((indice, prueba)) = self.pruebas.get_mut(self.paso - secciones) {
+            if self.estado.actual.get() != *indice {
+                self.estado.mostrar(*indice, false);
+            }
+            if prueba()? {
+                self.paso += 1;
+            }
+            return Ok(());
+        }
+
+        // Por último, cerrar con una tarea corriendo tiene que preguntar.
+        self.probar_cierre()?;
+        if self.mayor_pausa > PAUSA_MAXIMA {
+            return Err(format!(
+                "la interfaz estuvo {} ms sin atender eventos",
+                self.mayor_pausa.as_millis()
+            ));
+        }
+        self.terminar(Ok(()));
+        Ok(())
+    }
+
+    fn probar_cierre(&mut self) -> Result<(), String> {
+        let tarea = self
+            .tareas
+            .lanzar("autoprueba", "Operación de prueba", true, |tarea| {
+                let cancelacion = tarea.cancelacion().expect("la tarea es cancelable");
+                while !cancelacion.cancelada() {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                Err(remoto::tareas::ErrorTarea::Cancelada("Operación cancelada".into()))
+            })
+            .map_err(|e| e.to_string())?;
+        dialogos::anotados();
+        dialogos::automatizar(false);
+        self.estado.marco.close(false);
+        let anotados = dialogos::anotados();
+        tarea.cancelar();
+        let esperado = "Hay una operación en curso: Operación de prueba. Si cierra el programa se \
+                        interrumpe. ¿Cerrar de todos modos?";
+        match anotados.as_slice() {
+            [(titulo, texto)] if titulo == "Cerrar" && texto == esperado => Ok(()),
+            otros => Err(format!("al cerrar con una tarea en curso no se pidió confirmación: {otros:?}")),
+        }
+    }
+
+    fn terminar(&mut self, resultado: Result<(), String>) {
+        self.terminada = true;
+        match resultado {
+            Ok(()) => {
+                println!("autoprueba ok");
+                self.estado.marco.close(true);
+            }
+            Err(motivo) => {
+                eprintln!("autoprueba falló: {motivo}");
+                std::process::exit(1);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn accion(atajo: Option<&'static str>, tecla_local: Option<&'static str>) -> Accion {
+        Accion { etiqueta: "Eliminar", atajo, tecla_local, ejecutar: Rc::new(|| {}) }
+    }
+
+    #[test]
+    fn el_atajo_de_ventana_va_tras_un_tabulador() {
+        assert_eq!(rotulo_de_menu(&accion(Some("F5"), None)), "Eliminar\tF5");
+    }
+
+    #[test]
+    fn la_tecla_local_va_entre_parentesis() {
+        assert_eq!(rotulo_de_menu(&accion(None, Some("Supr"))), "Eliminar (Supr)");
+    }
+
+    #[test]
+    fn sin_atajo_queda_solo_la_etiqueta() {
+        assert_eq!(rotulo_de_menu(&accion(None, None)), "Eliminar");
+    }
+}
