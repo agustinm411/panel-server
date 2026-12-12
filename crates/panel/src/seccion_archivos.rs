@@ -23,12 +23,14 @@ use remoto::conexion::Conexion;
 use remoto::error::ErrorRemoto;
 use remoto::operaciones::ErrorOperacion;
 use remoto::operaciones::archivos::{self as operaciones, Listado};
+use remoto::operaciones::editor::{self as operaciones_editor, Abierto};
 use remoto::tareas::{ErrorTarea, Estado, Progreso, Tarea};
 use remoto::transferencia::{self, PlanSubida};
 use serde_json::{Value, json};
 use wxdragon::keycode::{WXK_BACK, WXK_DELETE};
 use wxdragon::prelude::*;
 
+use crate::editor::Editor;
 use crate::hilo::Vigencia;
 use crate::panel_tarea::{self, PanelTarea};
 use crate::ventana::{Accion, Contexto, Prueba, SeccionCreada};
@@ -91,6 +93,8 @@ const COLUMNAS: [(&str, i32); 7] = [
     ("Modificado", 150),
 ];
 
+const OCUPADO: &str = "Hay una operación en curso.";
+const EDITANDO: &str = "Hay un archivo abierto en el editor. Ciérrelo para volver a la lista.";
 const SIN_SELECCION: &str = "Seleccione al menos un archivo o carpeta";
 const TITULO_LISTA: &str = "No se pudo abrir la carpeta";
 const TITULO_SUBIR: &str = "Subir al servidor";
@@ -216,7 +220,7 @@ pub fn motivo(boton: Boton, situacion: Situacion) -> &'static str {
         return "";
     }
     if situacion.ocupado {
-        return "Hay una operación en curso.";
+        return OCUPADO;
     }
     if !situacion.listada {
         return "Todavía no se abrió ninguna carpeta.";
@@ -409,7 +413,11 @@ enum Origen {
 
 struct Archivos {
     contexto: Contexto,
+    /// Contiene las dos vistas: la lista y el editor.
+    exterior: Panel,
+    /// La vista de la lista.
     panel: Panel,
+    editor: Rc<Editor>,
     campo_ruta: TextCtrl,
     ir: Button,
     rotulo_tabla: StaticText,
@@ -695,8 +703,66 @@ impl Archivos {
         }
     }
 
+    /// Lee el archivo y pasa al editor. Si no es texto editable, se dice
+    /// por qué y se sigue en la lista.
     fn abrir_archivo(self: &Rc<Self>, ruta: &str) {
-        dialogos::mensaje(&self.contexto.marco, "Abrir archivo", &format!("Todavía no se puede editar {ruta}."));
+        const TITULO: &str = "Abrir archivo";
+        if self.ocupacion.get() > 0 {
+            return self.anunciar(OCUPADO);
+        }
+        self.ocupar(true);
+        self.anunciar("Abriendo el archivo…");
+        let (yo, ruta) = (self.clone(), ruta.to_owned());
+        self.contexto.sesion.operar(
+            move |conexion| {
+                let sftp = operaciones::abrir_sftp(conexion, TITULO)?;
+                operaciones_editor::abrir(conexion, &*sftp, &ruta)
+            },
+            move |resultado| {
+                yo.ocupar(false);
+                match resultado {
+                    Ok(abierto) => yo.mostrar_editor(abierto),
+                    Err(error) => {
+                        yo.anunciar("No se abrió el archivo.");
+                        yo.contexto.sesion.mostrar_fallo(TITULO, &error);
+                    }
+                }
+            },
+        );
+    }
+
+    fn mostrar_editor(&self, abierto: Abierto) {
+        self.panel.show(false);
+        self.editor.panel().show(true);
+        self.exterior.layout();
+        self.editor.poner(abierto);
+    }
+
+    /// Vuelve del editor a la lista. `enfocar` es falso cuando se está
+    /// saliendo de la sección: el foco va a otra parte.
+    fn mostrar_lista(self: &Rc<Self>, enfocar: bool) {
+        self.editor.panel().show(false);
+        self.panel.show(true);
+        self.exterior.layout();
+        if enfocar {
+            self.lista.set_focus();
+            // El archivo pudo cambiar de tamaño y de fecha.
+            self.recargar(None);
+        }
+    }
+
+    /// Antes de dejar la sección, desconectar o cerrar: con cambios sin
+    /// guardar se pregunta, y si se sale igual se descartan.
+    fn puede_salir(self: &Rc<Self>) -> bool {
+        if !self.editor.hay_cambios() {
+            return true;
+        }
+        if !self.editor.puede_salir() {
+            return false;
+        }
+        self.editor.olvidar();
+        self.mostrar_lista(false);
+        true
     }
 
     // --- Operaciones cortas ----------------------------------------------
@@ -1094,6 +1160,9 @@ impl Archivos {
     /// Lo pedido con un botón, una tecla o desde el menú «Acciones». Si no
     /// corresponde, se dice por qué.
     fn pedir(self: &Rc<Self>, boton: Boton) {
+        if self.editor.abierto() {
+            return self.anunciar(EDITANDO);
+        }
         let motivo = motivo(boton, self.situacion());
         if !motivo.is_empty() {
             return self.anunciar(motivo);
@@ -1117,7 +1186,7 @@ impl Archivos {
     /// personal) y se retoma la transferencia que siga corriendo.
     fn al_mostrar(self: &Rc<Self>) {
         self.actualizar_disponibilidad();
-        if !self.contexto.sesion.resumen().activa {
+        if !self.contexto.sesion.resumen().activa || self.editor.abierto() {
             return;
         }
         self.recargar(None);
@@ -1133,8 +1202,12 @@ impl Archivos {
     /// contenedor.
     fn al_cambiar_sesion(self: &Rc<Self>) {
         let resumen = self.contexto.sesion.resumen();
-        if resumen.activa && resumen.contenedor != *self.pedido_en.borrow() && self.panel.is_shown() {
+        if resumen.activa && resumen.contenedor != *self.pedido_en.borrow() && self.exterior.is_shown() {
             // Los archivos son de otra máquina: se empieza de nuevo.
+            if self.editor.abierto() {
+                self.editor.olvidar();
+                self.mostrar_lista(false);
+            }
             self.datos.borrow_mut().listada = false;
             self.portapapeles.replace(None);
             self.cargar(String::new(), None, None);
@@ -1145,7 +1218,8 @@ impl Archivos {
 }
 
 pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
-    let panel = Panel::builder(padre).build();
+    let exterior = Panel::builder(padre).build();
+    let panel = Panel::builder(&exterior).build();
     let caja = BoxSizer::builder(Orientation::Vertical).build();
 
     // --- La ruta ----------------------------------------------------------
@@ -1207,9 +1281,19 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     caja.add(&panel_tarea.panel(), 1, SizerFlag::Expand, 0);
     panel.set_sizer(caja, true);
 
+    // --- Las dos vistas ---------------------------------------------------
+    let editor = Editor::nuevo(&exterior, contexto);
+    editor.panel().show(false);
+    let vistas = BoxSizer::builder(Orientation::Vertical).build();
+    vistas.add(&panel, 1, SizerFlag::Expand, 0);
+    vistas.add(&editor.panel(), 1, SizerFlag::Expand, 0);
+    exterior.set_sizer(vistas, true);
+
     let archivos = Rc::new(Archivos {
         contexto: contexto.clone(),
+        exterior,
         panel,
+        editor,
         campo_ruta,
         ir,
         rotulo_tabla: rotulo,
@@ -1252,6 +1336,8 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         None => false,
     });
     let a = archivos.clone();
+    archivos.editor.al_cerrar(move || a.mostrar_lista(true));
+    let a = archivos.clone();
     contexto.al_cambiar_tareas(move || a.revisar_tarea());
     let a = archivos.clone();
     contexto.sesion.al_cambiar(move || a.al_cambiar_sesion());
@@ -1260,7 +1346,16 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         let a = archivos.clone();
         Accion { etiqueta, atajo, tecla_local, ejecutar: Rc::new(move || a.pedir(boton)) }
     };
-    let acciones = vec![
+    let e = archivos.editor.clone();
+    let guardar = Accion { etiqueta: "Guardar archivo", atajo: Some("Ctrl+S"), tecla_local: None, ejecutar: Rc::new(move || e.guardar()) };
+    let e = archivos.editor.clone();
+    let cerrar = Accion {
+        etiqueta: "Cerrar archivo",
+        atajo: None,
+        tecla_local: None,
+        ejecutar: Rc::new(move || if e.abierto() { e.pedir_cierre() } else { e.avisar_sin_archivo() }),
+    };
+    let mut acciones = vec![
         accion("Subir nivel", None, Some("Retroceso"), Boton::SubirNivel),
         accion("Actualizar", Some("F5"), None, Boton::Actualizar),
         accion("Subir archivos…", Some("Ctrl+U"), None, Boton::SubirArchivos),
@@ -1273,16 +1368,24 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         accion("Permisos…", None, None, Boton::Permisos),
         accion("Propietario…", None, None, Boton::Propietario),
     ];
+    acciones.push(guardar);
+    acciones.push(cerrar);
 
     let a = archivos.clone();
     let al_mostrar: Rc<dyn Fn()> = Rc::new(move || a.al_mostrar());
+    let a = archivos.clone();
+    let puede_salir: Rc<dyn Fn() -> bool> = Rc::new(move || a.puede_salir());
+    let e = archivos.editor.clone();
+    let enfocar: Rc<dyn Fn() -> bool> = Rc::new(move || e.enfocar());
 
     SeccionCreada {
-        panel,
+        panel: exterior,
         acciones,
         foco: Rc::new(lista),
         rotulos: ROTULOS.to_vec(),
         al_mostrar: Some(al_mostrar),
+        puede_salir: Some(puede_salir),
+        enfocar: Some(enfocar),
         pruebas: pruebas(&archivos),
     }
 }
@@ -1390,5 +1493,65 @@ fn pruebas(archivos: &Rc<Archivos>) -> Vec<Prueba> {
         Ok(true)
     });
 
-    vec![vacia, con_filas]
+    // El editor, con un archivo de ejemplo: nada va al servidor.
+    let a = archivos.clone();
+    let editor: Prueba = Box::new(move || {
+        let e = &a.editor;
+        if e.abierto() || e.panel().is_shown() {
+            return Err("el editor está a la vista sin haber abierto nada".into());
+        }
+        a.mostrar_editor(Abierto {
+            ruta: "/srv/sitio/a&b.txt".to_owned(),
+            nombre: "a&b.txt".to_owned(),
+            texto: "uno\ndos\n".to_owned(),
+            firma: None,
+            crlf: false,
+            bom: false,
+        });
+        if !e.panel().is_shown() || a.panel.is_shown() {
+            return Err("al abrir un archivo no se cambió la lista por el editor".into());
+        }
+        let esperado = ("Ruta: /srv/sitio/a&&b.txt".to_owned(), "Con&tenido de a&&b.txt:".to_owned(), "uno\ndos\n".to_owned());
+        if e.a_la_vista() != esperado {
+            return Err(format!("el editor muestra {:?}", e.a_la_vista()));
+        }
+        let dicho = a.contexto.anunciador.ultimo();
+        if dicho != "Se abrió 'a&b.txt'. Control+S guarda en el servidor." {
+            return Err(format!("al abrir el archivo se anunció «{dicho}»"));
+        }
+        // Con el editor abierto la lista no se toca.
+        a.pedir(Boton::Eliminar);
+        if a.contexto.anunciador.ultimo() != EDITANDO {
+            return Err("con el editor abierto se pudo pedir «Eliminar»".into());
+        }
+        // Sin cambios se sale sin preguntar, y el archivo sigue abierto.
+        dialogos::anotados();
+        if !a.puede_salir() || !dialogos::anotados().is_empty() || !e.abierto() {
+            return Err("salir del editor sin cambios preguntó o cerró el archivo".into());
+        }
+        // Con cambios se pregunta; si se elige quedarse, no se pierde nada.
+        e.escribir("uno\ndos\ntres\n");
+        if !e.hay_cambios() {
+            return Err("escribir en el editor no contó como cambio".into());
+        }
+        let pregunta = ("Cambios sin guardar".to_owned(), crate::editor::pregunta_salir("a&b.txt"));
+        let salio = a.puede_salir();
+        let anotados = dialogos::anotados();
+        dialogos::automatizar(true);
+        if salio || anotados != [pregunta.clone()] || e.a_la_vista().2 != "uno\ndos\ntres\n" {
+            return Err(format!("salir con cambios sin guardar no preguntó bien: {anotados:?}"));
+        }
+        // Si se sale igual, se descartan y vuelve la lista.
+        let salio = a.puede_salir();
+        dialogos::automatizar(false);
+        if !salio || dialogos::anotados() != [pregunta] {
+            return Err("no se pudo salir del editor aceptando perder los cambios".into());
+        }
+        if e.abierto() || e.panel().is_shown() || !a.panel.is_shown() {
+            return Err("al salir del editor no volvió la lista".into());
+        }
+        Ok(true)
+    });
+
+    vec![vacia, con_filas, editor]
 }

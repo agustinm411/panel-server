@@ -63,6 +63,13 @@ pub struct SeccionCreada {
     pub rotulos: Vec<&'static str>,
     /// Se llama cada vez que la sección pasa a ser la visible.
     pub al_mostrar: Option<Rc<dyn Fn()>>,
+    /// Se consulta antes de dejar la sección, desconectar o cerrar la
+    /// ventana: `false` si el usuario prefiere quedarse (por ejemplo, con
+    /// cambios sin guardar).
+    pub puede_salir: Option<Rc<dyn Fn() -> bool>>,
+    /// Para las secciones con más de una vista: lleva el foco al control
+    /// que corresponde ahora y dice si lo hizo. Si no, vale `foco`.
+    pub enfocar: Option<Rc<dyn Fn() -> bool>>,
     /// Pasos de la autoprueba de esta sección, en orden.
     pub pruebas: Vec<Prueba>,
 }
@@ -174,6 +181,27 @@ impl Estado {
         self.poner_menu_seccion();
     }
 
+    /// Si ninguna sección tiene algo que retenga al usuario, o este
+    /// prefiere salir igual.
+    fn puede_salir(&self) -> bool {
+        // Se sacan antes de llamarlas: abren diálogos.
+        let consultas: Vec<_> = self.creadas.borrow().iter().filter_map(|s| s.puede_salir.clone()).collect();
+        consultas.iter().all(|consulta| consulta())
+    }
+
+    /// Cambia de sección por pedido del usuario, si la actual lo permite.
+    /// Si no, la lista vuelve a marcar la sección en la que se sigue.
+    fn cambiar_seccion(&self, indice: usize) {
+        if indice == self.actual.get() {
+            return;
+        }
+        if self.puede_salir() {
+            self.mostrar(indice, true);
+        } else if self.lista.get_selection() != Some(self.actual.get() as u32) {
+            self.lista.set_selection(self.actual.get() as u32, true);
+        }
+    }
+
     fn mostrar(&self, indice: usize, anunciar: bool) {
         // Lo que se necesita de la sección se saca antes de llamar a nada
         // suyo, que puede volver a entrar aquí.
@@ -218,10 +246,13 @@ impl Estado {
     /// no lo acepta (en macOS los botones solo lo aceptan con el acceso
     /// total por teclado activado), va al primero de la sección que sí.
     fn enfocar_contenido(&self, indice: usize) {
-        let (foco, panel) = match self.creadas.borrow().get(indice) {
-            Some(seccion) => (seccion.foco.clone(), seccion.panel),
+        let (foco, panel, enfocar) = match self.creadas.borrow().get(indice) {
+            Some(seccion) => (seccion.foco.clone(), seccion.panel, seccion.enfocar.clone()),
             None => return,
         };
+        if enfocar.is_some_and(|enfocar| enfocar()) {
+            return;
+        }
         foco.set_focus();
         if !foco.has_focus() {
             panel.set_focus();
@@ -272,7 +303,7 @@ impl Estado {
     /// el resto para después del evento, porque destruye la sección cuyo
     /// botón pudo haberlo pedido.
     fn pedir_desconexion(self: &Rc<Self>) {
-        if self.contexto.sesion.conexion().is_none() {
+        if self.contexto.sesion.conexion().is_none() || !self.puede_salir() {
             return;
         }
         let en_curso = self.contexto.tareas.en_curso();
@@ -706,9 +737,8 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
     lista.on_selection_changed(move |evento| {
         if let Some(indice) = evento.get_selection()
             && indice >= 0
-            && indice as usize != e.actual.get()
         {
-            e.mostrar(indice as usize, true);
+            e.cambiar_seccion(indice as usize);
         }
     });
 
@@ -751,7 +781,7 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
         } else if id == ID_DESCONECTAR {
             e.pedir_desconexion();
         } else if (ID_SECCION..ID_SECCION + e.creadas.borrow().len() as Id).contains(&id) {
-            e.mostrar((id - ID_SECCION) as usize, true);
+            e.cambiar_seccion((id - ID_SECCION) as usize);
         } else if id >= ID_ACCION {
             e.ejecutar_accion((id - ID_ACCION) as usize);
         }
@@ -760,11 +790,16 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
     // --- Cerrar con una tarea en curso ------------------------------------
     let t = tareas.clone();
     let sesion_al_cerrar = contexto.sesion.clone();
+    let e = estado.clone();
     marco.on_close(move |datos| {
         let WindowEventData::General(evento) = &datos else {
             datos.skip(true);
             return;
         };
+        if evento.can_veto() && !e.puede_salir() {
+            evento.veto();
+            return;
+        }
         if evento.can_veto()
             && let Some(tarea) = t.en_curso().first()
         {

@@ -113,6 +113,8 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         foco: Rc::new(estado),
         rotulos: ROTULOS.to_vec(),
         al_mostrar: Some(poner_al_dia),
+        puede_salir: None,
+        enfocar: None,
         pruebas,
     }
 }

@@ -203,6 +203,8 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         foco: Rc::new(ejemplo),
         rotulos: ROTULOS.iter().chain(crate::panel_tarea::ROTULOS).copied().collect(),
         al_mostrar: Some(al_mostrar),
+        puede_salir: None,
+        enfocar: None,
         pruebas: vec![prueba_rapida, prueba_falla, prueba_cancelar],
     }
 }

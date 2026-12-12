@@ -6,6 +6,7 @@
 mod anuncio;
 mod dialogos;
 mod dialogos_archivos;
+mod editor;
 mod dialogos_discos;
 mod estilo;
 mod hilo;
