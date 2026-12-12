@@ -28,6 +28,34 @@ thread_local! {
     static AUTOMATICO: RefCell<Option<Automatico>> = const { RefCell::new(None) };
 }
 
+thread_local! {
+    /// Los diálogos propios que están abiertos y desde los que se pueden
+    /// abrir otros, del más viejo al más nuevo.
+    static ENCIMA: RefCell<Vec<Dialog>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Mientras exista, los diálogos de este módulo se abren sobre `dialogo`
+/// y no sobre la ventana que se les pasa: así no quedan detrás de él. La
+/// toma un diálogo modal propio desde el que se trabaja con el servidor.
+pub struct Encima(());
+
+impl Encima {
+    pub fn nueva(dialogo: &Dialog) -> Self {
+        ENCIMA.with_borrow_mut(|e| e.push(*dialogo));
+        Self(())
+    }
+}
+
+impl Drop for Encima {
+    fn drop(&mut self) {
+        ENCIMA.with_borrow_mut(|e| e.pop());
+    }
+}
+
+fn encima() -> Option<Dialog> {
+    ENCIMA.with_borrow(|e| e.last().copied())
+}
+
 /// Deja de mostrar diálogos: se anotan y se contestan solos.
 pub fn automatizar(confirmar: bool) {
     AUTOMATICO.with_borrow_mut(|a| {
@@ -53,6 +81,8 @@ fn aviso(padre: &dyn WxWidget, titulo: &str, texto: &str, icono: MessageDialogSt
     if automatico(titulo, texto).is_some() {
         return;
     }
+    let encima = encima();
+    let padre = encima.as_ref().map_or(padre, |dialogo| dialogo as &dyn WxWidget);
     let _pausa = hilo::Pausa::nueva();
     MessageDialog::builder(padre, texto, titulo)
         .with_style(MessageDialogStyle::OK | icono)
@@ -76,6 +106,8 @@ pub fn confirmar(padre: &dyn WxWidget, titulo: &str, texto: &str, etiqueta_si: &
     if let Some(respuesta) = automatico(titulo, texto) {
         return respuesta;
     }
+    let encima = encima();
+    let padre = encima.as_ref().map_or(padre, |dialogo| dialogo as &dyn WxWidget);
     let dialogo = MessageDialog::builder(padre, texto, titulo)
         .with_style(
             MessageDialogStyle::OK
@@ -94,6 +126,8 @@ pub fn pedir_texto(padre: &dyn WxWidget, titulo: &str, etiqueta: &str, inicial: 
     if automatico(titulo, etiqueta).is_some() {
         return None;
     }
+    let encima = encima();
+    let padre = encima.as_ref().map_or(padre, |dialogo| dialogo as &dyn WxWidget);
     let dialogo = TextEntryDialog::builder(padre, etiqueta, titulo).with_default_value(inicial).build();
     let _pausa = hilo::Pausa::nueva();
     if dialogo.show_modal() == ID_OK { dialogo.get_value() } else { None }
@@ -104,6 +138,8 @@ pub fn pedir_clave(padre: &dyn WxWidget, titulo: &str, etiqueta: &str) -> Option
     if automatico(titulo, etiqueta).is_some() {
         return None;
     }
+    let encima = encima();
+    let padre = encima.as_ref().map_or(padre, |dialogo| dialogo as &dyn WxWidget);
     let dialogo = TextEntryDialog::builder(padre, etiqueta, titulo).password().build();
     let _pausa = hilo::Pausa::nueva();
     if dialogo.show_modal() == ID_OK { dialogo.get_value() } else { None }
@@ -169,6 +205,8 @@ pub fn confirmar_texto(padre: &dyn WxWidget, titulo: &str, encabezado: &str, tex
 /// El diálogo de [`texto_largo`] y [`confirmar_texto`]. Con `etiqueta_si`
 /// tiene dos botones y devuelve si se eligió ese.
 fn cuadro_de_texto(padre: &dyn WxWidget, titulo: &str, encabezado: &str, texto: &str, etiqueta_si: Option<&str>) -> bool {
+    let encima = encima();
+    let padre = encima.as_ref().map_or(padre, |dialogo| dialogo as &dyn WxWidget);
     let (ancho, alto) = estilo::TAMANO_DIALOGO_ANCHO;
     let dialogo = Dialog::builder(padre, titulo)
         .with_style(DialogStyle::DefaultDialogStyle | DialogStyle::ResizeBorder)

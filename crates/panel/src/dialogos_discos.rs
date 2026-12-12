@@ -8,9 +8,13 @@ use nucleo::discos::planes::{self, FORMATOS, Visto};
 use remoto::operaciones::discos::{DatosFormatear, DatosMontar};
 use wxdragon::prelude::*;
 
+use crate::selector::{self, Elegido, Modo};
+use crate::ventana::Contexto;
 use crate::{dialogos, estilo, hilo};
 
 const R_CARPETA: &str = "&Carpeta donde montar (si no existe, se crea):";
+const R_EXAMINAR: &str = "E&xaminar…";
+const TITULO_EXAMINAR: &str = "Elegir la carpeta donde montar";
 const R_SOLO_LECTURA: &str = "&Solo lectura";
 const R_AL_ARRANCAR: &str = "&Montar al arrancar (agregar a /etc/fstab)";
 const R_QUITAR_FSTAB: &str = "&Quitar también de /etc/fstab (no se volverá a montar al arrancar)";
@@ -107,7 +111,8 @@ fn aceptado(dialogo: &Dialog, caja: BoxSizer) -> bool {
 
 /// Pide dónde y cómo montar. `previo` es lo que se había escrito, cuando
 /// el diálogo se vuelve a abrir porque no servía.
-pub fn pedir_montar(padre: &dyn WxWidget, fila: &Fila, previo: Option<&DatosMontar>) -> Option<DatosMontar> {
+pub fn pedir_montar(contexto: &Contexto, fila: &Fila, previo: Option<&DatosMontar>) -> Option<DatosMontar> {
+    let padre = &contexto.marco;
     let titulo = format!("Montar {}", fila.ruta);
     let texto = texto_montar(fila);
     dialogos::automatico(&titulo, &texto).map_or(Some(()), |_| None)?;
@@ -115,6 +120,17 @@ pub fn pedir_montar(padre: &dyn WxWidget, fila: &Fila, previo: Option<&DatosMont
     let (dialogo, caja) = dialogo_con_texto(padre, &titulo, &[&texto]);
     let sugerido = planes::punto_sugerido(fila);
     let (_, punto) = campo(&dialogo, &caja, R_CARPETA, previo.map_or(sugerido.as_str(), |p| p.punto.as_str()));
+    let examinar = Button::builder(&dialogo).with_label(R_EXAMINAR).build();
+    caja.add(&examinar, 0, SizerFlag::Left | SizerFlag::Right | SizerFlag::Top, estilo::SEPARACION);
+    let (ctx, dlg) = (contexto.clone(), dialogo);
+    examinar.on_click(move |_| {
+        let desde = punto.get_value().trim().to_owned();
+        let elegido = selector::abrir(&dlg, &ctx, Modo::Carpeta, TITULO_EXAMINAR, &desde, "");
+        if let Some(Elegido::Ruta(ruta)) = elegido {
+            punto.set_value(&ruta);
+        }
+        punto.set_focus();
+    });
     let solo_lectura = CheckBox::builder(&dialogo).with_label(R_SOLO_LECTURA).build();
     let al_arrancar = CheckBox::builder(&dialogo).with_label(R_AL_ARRANCAR).build();
     caja.add(&solo_lectura, 0, SizerFlag::Left | SizerFlag::Right | SizerFlag::Top, estilo::MARGEN);
@@ -266,7 +282,7 @@ mod tests {
     #[test]
     fn las_teclas_de_acceso_de_cada_dialogo_no_se_repiten() {
         use crate::ventana::teclas_repetidas;
-        assert_eq!(teclas_repetidas(&[R_CARPETA, R_SOLO_LECTURA, R_AL_ARRANCAR]), Vec::<char>::new());
+        assert_eq!(teclas_repetidas(&[R_CARPETA, R_EXAMINAR, R_SOLO_LECTURA, R_AL_ARRANCAR]), Vec::<char>::new());
         let etiqueta = rotulo_etiqueta("ext4");
         let confirmar = rotulo_confirmar("sda2");
         assert_eq!(teclas_repetidas(&[R_SISTEMA, &etiqueta, &confirmar]), Vec::<char>::new());

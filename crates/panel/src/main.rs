@@ -13,6 +13,7 @@ mod hilo;
 mod panel_tarea;
 mod pantalla_conexion;
 mod prototipo;
+mod selector;
 mod seccion_conexion;
 mod seccion_archivos;
 mod seccion_discos;

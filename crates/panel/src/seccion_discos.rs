@@ -480,7 +480,7 @@ impl Discos {
         let Some(fila) = self.elegida() else {
             return;
         };
-        let Some(datos) = dialogos_discos::pedir_montar(&self.contexto.marco, &fila, previo.as_ref()) else {
+        let Some(datos) = dialogos_discos::pedir_montar(&self.contexto, &fila, previo.as_ref()) else {
             return;
         };
         let titulo = format!("Montar {}", fila.ruta);
