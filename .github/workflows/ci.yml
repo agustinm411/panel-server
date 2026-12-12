@@ -25,6 +25,13 @@ jobs:
         uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check licenses sources
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.9.3
+      - name: Avisos de terceros al día
+        run: |
+          bash empaquetar/terceros.sh
+          git diff --exit-code -- acerca/TERCEROS.md
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Pruebas

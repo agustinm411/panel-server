@@ -1,0 +1,22 @@
+# Avisos de bibliotecas de terceros
+
+Panel de Administración es software propietario. Incluye las bibliotecas
+siguientes, cada una bajo su propia licencia. Este archivo se genera con
+`empaquetar/terceros.sh`; no se edita a mano.
+
+## Bibliotecas de Rust
+
+{{#each licenses}}
+### {{name}}
+
+Usada por:
+
+{{#each used_by}}
+- {{crate.name}} {{crate.version}}
+{{/each}}
+
+```text
+{{{text}}}
+```
+
+{{/each}}

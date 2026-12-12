@@ -278,8 +278,11 @@ pub fn abrir(secciones: Vec<Seccion>, inicial: usize, autoprueba: bool) {
                 "Acerca de",
                 &format!(
                     "{NOMBRE_PROGRAMA} {}\n\nSoftware propietario. Los avisos de las bibliotecas de \
-                     terceros están en el archivo TERCEROS.md que acompaña al programa.",
-                    env!("CARGO_PKG_VERSION")
+                     terceros están en el archivo:\n{}",
+                    env!("CARGO_PKG_VERSION"),
+                    std::env::current_exe()
+                        .map(|exe| ruta_terceros(&exe).display().to_string())
+                        .unwrap_or_else(|_| "TERCEROS.md".to_string())
                 ),
             );
         } else if id == ID_ALTERNAR_FOCO {
@@ -480,12 +483,36 @@ impl Autoprueba {
     }
 }
 
+/// Dónde está el archivo de avisos de terceros: junto al ejecutable o, en
+/// una aplicación de macOS, en la carpeta de recursos.
+fn ruta_terceros(ejecutable: &std::path::Path) -> std::path::PathBuf {
+    let carpeta = ejecutable.parent().unwrap_or(std::path::Path::new("."));
+    if carpeta.ends_with("Contents/MacOS") {
+        carpeta.with_file_name("Resources").join("TERCEROS.md")
+    } else {
+        carpeta.join("TERCEROS.md")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn accion(atajo: Option<&'static str>, tecla_local: Option<&'static str>) -> Accion {
         Accion { etiqueta: "Eliminar", atajo, tecla_local, ejecutar: Rc::new(|| {}) }
+    }
+
+    #[test]
+    fn terceros_junto_al_ejecutable_o_en_recursos_de_la_app() {
+        use std::path::{Path, PathBuf};
+        assert_eq!(
+            ruta_terceros(Path::new("/opt/panel/panel-admin")),
+            PathBuf::from("/opt/panel/TERCEROS.md")
+        );
+        assert_eq!(
+            ruta_terceros(Path::new("/Applications/Panel.app/Contents/MacOS/panel-admin")),
+            PathBuf::from("/Applications/Panel.app/Contents/Resources/TERCEROS.md")
+        );
     }
 
     #[test]
