@@ -9,6 +9,7 @@ pub mod edicion;
 pub mod formularios_cuentas;
 pub mod listado;
 pub mod marcadores;
+pub mod paquetes;
 pub mod permisos;
 pub mod resultado;
 pub mod rutas;
