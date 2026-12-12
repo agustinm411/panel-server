@@ -14,5 +14,6 @@ pub mod resultado;
 pub mod rutas;
 pub mod servidor;
 pub mod shell;
+pub mod usuarios;
 
 pub use resultado::ResultadoComando;
