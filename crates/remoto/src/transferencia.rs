@@ -285,7 +285,12 @@ pub fn descargar(
             continue;
         }
         let destino = carpeta_local.join(nombre);
-        if sftp.stat(ruta)?.es_carpeta() {
+        let atributos = sftp.stat(ruta)?;
+        if !atributos.es_carpeta() && !atributos.es_archivo() {
+            omitidos.push(format!("{ruta}: {ESPECIAL}"));
+            continue;
+        }
+        if atributos.es_carpeta() {
             let mut ancestros = vec![sftp.normalizar(ruta)?];
             descargar_carpeta(sftp, ruta, &destino, cancelacion, progreso, &mut ancestros, &mut omitidos)?;
         } else {
@@ -294,6 +299,8 @@ pub fn descargar(
     }
     Ok(omitidos)
 }
+
+const ESPECIAL: &str = "no es un archivo ni una carpeta";
 
 fn descargar_archivo(
     sftp: &dyn Sftp,
@@ -337,10 +344,15 @@ fn descargar_carpeta(
         }
         let destino = local.join(&entrada.nombre);
         let mut es_carpeta = entrada.es_carpeta();
+        // Un dispositivo, una tubería o un zócalo: leerlo no termina o falla.
+        let mut es_especial = !es_carpeta && !entrada.es_archivo() && !entrada.es_enlace();
         let mut real = rutas::unir(ancestros.last().map_or("/", String::as_str), &entrada.nombre);
         if entrada.es_enlace() {
             es_carpeta = match sftp.stat(&origen) {
-                Ok(atributos) => atributos.es_carpeta(),
+                Ok(atributos) => {
+                    es_especial = !atributos.es_carpeta() && !atributos.es_archivo();
+                    atributos.es_carpeta()
+                }
                 Err(error @ (ErrorSftp::SinPermiso(_) | ErrorSftp::ConexionPerdida | ErrorSftp::Cancelada)) => {
                     return Err(error);
                 }
@@ -357,6 +369,10 @@ fn descargar_carpeta(
                     continue;
                 }
             }
+        }
+        if es_especial {
+            omitidos.push(format!("{origen}: {ESPECIAL}"));
+            continue;
         }
         if es_carpeta {
             ancestros.push(real);

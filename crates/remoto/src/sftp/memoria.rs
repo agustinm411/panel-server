@@ -16,6 +16,11 @@ pub enum Nodo {
     Carpeta,
     Archivo(Vec<u8>),
     Enlace(String),
+    /// Un dispositivo, una tubería o un zócalo: dice medir 0 y leerlo no
+    /// termina nunca.
+    Especial,
+    /// Un archivo común que dice medir 0 y no termina nunca.
+    SinFin,
 }
 
 #[derive(Default)]
@@ -29,6 +34,8 @@ pub struct EnMemoria {
     /// Cortar la transferencia después de tantos archivos.
     pub cancelar_tras: Option<(usize, Cancelacion)>,
     transferidos: RefCell<usize>,
+    /// Cuántos bytes se entregaron de lo que no termina nunca.
+    pub escritos: RefCell<u64>,
 }
 
 impl EnMemoria {
@@ -67,6 +74,8 @@ impl EnMemoria {
             Nodo::Carpeta => (0o040755, 0),
             Nodo::Archivo(datos) => (0o100644, datos.len() as u64),
             Nodo::Enlace(_) => (0o120777, 0),
+            Nodo::Especial => (0o020666, 0),
+            Nodo::SinFin => (0o100444, 0),
         };
         Atributos { modo, tamano, fecha, nombre: nombre.to_owned() }
     }
@@ -189,6 +198,15 @@ impl Sftp for EnMemoria {
             return Err(ErrorSftp::SinPermiso(format!("{remoto}: Permission denied")));
         }
         let nodo = self.arbol.borrow()[&real].clone();
+        if matches!(nodo, Nodo::Especial | Nodo::SinFin) {
+            // "Sin fin" para una prueba: mucho más de lo que nadie debería leer.
+            let bloque = [0u8; 32 * 1024];
+            for _ in 0..4096 {
+                destino.write_all(&bloque).map_err(|e| ErrorSftp::Otro(e.to_string()))?;
+                *self.escritos.borrow_mut() += bloque.len() as u64;
+            }
+            return Ok(());
+        }
         let Nodo::Archivo(datos) = nodo else {
             return Err(ErrorSftp::Otro("Failure".to_owned()));
         };

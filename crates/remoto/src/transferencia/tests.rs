@@ -313,3 +313,21 @@ fn una_subida_cancelada_se_corta() {
     assert_eq!(resultado, Err(ErrorSftp::Cancelada));
     assert!(sftp.contenido("/d/fotos/a.jpg").is_none());
 }
+
+#[test]
+fn lo_que_no_es_archivo_ni_carpeta_se_omite() {
+    let (archivos, omitidos) = bajar(&arbol(&[("cola", Nodo::Especial), ("a_cola", enlace("/srv/app/cola"))]));
+    assert_eq!(archivos, ["app/a.txt"]);
+    assert_eq!(
+        omitidos,
+        ["/srv/app/a_cola: no es un archivo ni una carpeta", "/srv/app/cola: no es un archivo ni una carpeta"]
+    );
+}
+
+#[test]
+fn un_especial_elegido_directamente_tambien_se_omite() {
+    let sftp = arbol(&[("cola", Nodo::Especial)]);
+    let (archivos, omitidos) = bajar_de(&sftp, &["/srv/app/cola"]).unwrap();
+    assert!(archivos.is_empty());
+    assert_eq!(omitidos, ["/srv/app/cola: no es un archivo ni una carpeta"]);
+}

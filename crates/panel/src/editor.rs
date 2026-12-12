@@ -199,7 +199,8 @@ impl Editor {
     }
 
     /// Muestra un archivo recién leído, con el cursor al principio.
-    pub fn poner(&self, abierto: Abierto) {
+    /// `enfocar` lleva el foco al texto: solo si el editor está a la vista.
+    pub fn poner(&self, abierto: Abierto, enfocar: bool) {
         self.apertura.set(self.apertura.get() + 1);
         self.guardando.set(false);
         self.ruta.set_label(&texto_ruta(&abierto.ruta).replace('&', "&&"));
@@ -217,7 +218,9 @@ impl Editor {
             como_root: false,
         }));
         self.panel.layout();
-        self.texto.set_focus();
+        if enfocar {
+            self.texto.set_focus();
+        }
         self.anunciar(&dicho);
     }
 

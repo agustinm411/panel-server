@@ -160,3 +160,27 @@ fn si_el_volcado_falla_el_temporal_se_quita_igual() {
     let r = Doble::nuevo().con("mktemp ", &[mal("", 1)]);
     assert_eq!(guardar(&r, &sftp, &guardado).unwrap_err().to_string(), "Guardar: no se pudo crear un temporal");
 }
+
+#[test]
+fn un_dispositivo_o_una_tuberia_no_se_abren() {
+    let r = Doble::nuevo();
+    let sftp = servidor(b"x");
+    sftp.poner("/etc/cola", Nodo::Especial);
+    assert_eq!(
+        validacion(abrir(&r, &sftp, "/etc/cola").unwrap_err()),
+        "'/etc/cola' no es un archivo común: no se puede editar."
+    );
+}
+
+#[test]
+fn un_archivo_que_trae_mas_de_lo_que_dijo_no_se_lee_entero() {
+    // Como los de /proc: dicen medir 0 y no terminan nunca.
+    let r = Doble::nuevo();
+    let sftp = servidor(b"x");
+    sftp.poner("/etc/sin_fin", Nodo::SinFin);
+    assert_eq!(
+        validacion(abrir(&r, &sftp, "/etc/sin_fin").unwrap_err()),
+        "El archivo es demasiado grande para editarlo aquí. Descárguelo."
+    );
+    assert!(*sftp.escritos.borrow() <= 2 * 1024 * 1024 + 64 * 1024, "se siguió leyendo después del límite");
+}

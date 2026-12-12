@@ -49,6 +49,28 @@ pub struct Guardado {
     pub firma: Option<Firma>,
 }
 
+/// Recibe lo que se lee para el editor y corta la lectura en cuanto pasa
+/// del máximo editable.
+struct Tope {
+    datos: Vec<u8>,
+    excedido: bool,
+}
+
+impl std::io::Write for Tope {
+    fn write(&mut self, parte: &[u8]) -> std::io::Result<usize> {
+        if (self.datos.len() + parte.len()) as u64 > edicion::MAXIMO_EDITABLE {
+            self.excedido = true;
+            return Err(std::io::Error::other(edicion::GRANDE));
+        }
+        self.datos.extend_from_slice(parte);
+        Ok(parte.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 fn validar(ruta: &str) -> Result<(), ErrorOperacion> {
     nucleo::archivos::validar_rutas(&[ruta.to_owned()]).map_err(ErrorOperacion::Validacion)
 }
@@ -72,11 +94,21 @@ pub fn abrir(_r: &dyn Remoto, sftp: &dyn Sftp, ruta: &str) -> Result<Abierto, Er
     if atributos.es_carpeta() {
         return Err(ErrorOperacion::Validacion(format!("'{ruta}' es una carpeta")));
     }
+    if !atributos.es_archivo() {
+        return Err(ErrorOperacion::Validacion(format!("'{ruta}' no es un archivo común: no se puede editar.")));
+    }
     if atributos.tamano > edicion::MAXIMO_EDITABLE {
         return Err(ErrorOperacion::Validacion(edicion::GRANDE.to_owned()));
     }
-    let mut datos = Vec::new();
-    sftp.bajar(ruta, &mut datos, None, &mut |_| {}).map_err(|e| error_sftp(e, TITULO))?;
+    // El tamaño declarado no alcanza: hay archivos (los de /proc) que
+    // dicen medir 0 y no terminan.
+    let mut tope = Tope { datos: Vec::new(), excedido: false };
+    let bajada = sftp.bajar(ruta, &mut tope, None, &mut |_| {});
+    if tope.excedido {
+        return Err(ErrorOperacion::Validacion(edicion::GRANDE.to_owned()));
+    }
+    bajada.map_err(|e| error_sftp(e, TITULO))?;
+    let datos = tope.datos;
     let firma = firma_remota(sftp, ruta).map_err(|e| error_sftp(e, TITULO))?;
     // El tamaño pudo cambiar entre el stat y la lectura.
     if datos.len() as u64 > edicion::MAXIMO_EDITABLE {

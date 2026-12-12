@@ -303,15 +303,16 @@ impl Estado {
     /// el resto para después del evento, porque destruye la sección cuyo
     /// botón pudo haberlo pedido.
     fn pedir_desconexion(self: &Rc<Self>) {
-        if self.contexto.sesion.conexion().is_none() || !self.puede_salir() {
+        if self.contexto.sesion.conexion().is_none() {
             return;
         }
         let en_curso = self.contexto.tareas.en_curso();
-        if let Some(tarea) = en_curso.first() {
-            let texto = sesion::pregunta_con_tareas(tarea.titulo(), "Desconectar");
-            if !dialogos::confirmar(&self.marco, "Desconectar", &texto, "Desconectar") {
-                return;
-            }
+        let interrumpir = |titulo: &str| {
+            let texto = sesion::pregunta_con_tareas(titulo, "Desconectar");
+            dialogos::confirmar(&self.marco, "Desconectar", &texto, "Desconectar")
+        };
+        if !confirmar_salida(en_curso.first().map(|t| t.titulo()), interrumpir, || self.puede_salir()) {
+            return;
         }
         for tarea in self.contexto.tareas.en_curso() {
             tarea.cancelar();
@@ -476,6 +477,17 @@ pub const ROTULOS_PROGRAMA: &[&str] = &[
     R_AYUDA,
     R_SECCIONES,
 ];
+
+/// Si se puede salir (cerrar o desconectar). Primero se pregunta por la
+/// operación en curso y recién después a las secciones: así, si se decide
+/// no salir, ninguna sección descartó cambios sin guardar.
+fn confirmar_salida(
+    tarea_en_curso: Option<&str>,
+    interrumpir: impl FnOnce(&str) -> bool,
+    secciones: impl FnOnce() -> bool,
+) -> bool {
+    tarea_en_curso.is_none_or(interrumpir) && secciones()
+}
 
 /// Las secciones del programa.
 fn secciones_del_programa() -> Vec<Seccion> {
@@ -796,15 +808,13 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
             datos.skip(true);
             return;
         };
-        if evento.can_veto() && !e.puede_salir() {
-            evento.veto();
-            return;
-        }
-        if evento.can_veto()
-            && let Some(tarea) = t.en_curso().first()
-        {
-            let texto = sesion::pregunta_con_tareas(tarea.titulo(), "Cerrar");
-            if !dialogos::confirmar(&marco, "Cerrar", &texto, "Cerrar") {
+        if evento.can_veto() {
+            let en_curso = t.en_curso();
+            let interrumpir = |titulo: &str| {
+                let texto = sesion::pregunta_con_tareas(titulo, "Cerrar");
+                dialogos::confirmar(&marco, "Cerrar", &texto, "Cerrar")
+            };
+            if !confirmar_salida(en_curso.first().map(|t| t.titulo()), interrumpir, || e.puede_salir()) {
                 evento.veto();
                 return;
             }
@@ -1254,6 +1264,27 @@ mod tests {
             tecla_local,
             ejecutar: Rc::new(|| {}),
         }
+    }
+
+    #[test]
+    fn al_salir_primero_se_pregunta_por_la_operacion_en_curso() {
+        // Si se decide no salir por la operación, a las secciones no se
+        // les pregunta nada: no llegan a descartar cambios sin guardar.
+        let consultadas = std::cell::Cell::new(0);
+        let secciones = || {
+            consultadas.set(consultadas.get() + 1);
+            true
+        };
+        assert!(!confirmar_salida(Some("Subir"), |tarea| {
+            assert_eq!(tarea, "Subir");
+            false
+        }, secciones));
+        assert_eq!(consultadas.get(), 0);
+        assert!(confirmar_salida(Some("Subir"), |_| true, secciones));
+        assert_eq!(consultadas.get(), 1);
+        // Sin operación en curso solo deciden las secciones.
+        assert!(confirmar_salida(None, |_| unreachable!(), secciones));
+        assert!(!confirmar_salida(None, |_| unreachable!(), || false));
     }
 
     #[test]

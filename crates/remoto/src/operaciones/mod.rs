@@ -89,7 +89,8 @@ impl Remoto for Conexion {
         cancelacion: Option<&Cancelacion>,
         al_avanzar: &mut dyn FnMut(u64),
     ) -> Result<ResultadoComando, ErrorRemoto> {
-        let opciones = Opciones { como_root, entrada: None, tiempo: None };
+        // Sin datos durante ese tiempo, la transferencia se da por colgada.
+        let opciones = Opciones { como_root, entrada: None, tiempo: Some(crate::sftp::TIEMPO_DATOS) };
         Conexion::correr_binario(self, comando, opciones, entrada, salida, cancelacion, al_avanzar)
     }
 

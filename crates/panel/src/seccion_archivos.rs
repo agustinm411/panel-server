@@ -41,6 +41,24 @@ mod tests;
 
 pub const NOMBRE: &str = "Archivos";
 
+/// Lo que deja una descarga como resultado de su tarea. Si faltó permiso
+/// a mitad de camino no es un error: queda anotado, para ofrecer repetirla
+/// como root cuando la tarea termina.
+pub fn resultado_descarga(resultado: Result<Vec<String>, ErrorOperacion>, exito: &str) -> Result<Value, ErrorTarea> {
+    match resultado {
+        Ok(omitidos) => Ok(json!({ "exito": exito, "omitidos": omitidos })),
+        Err(ErrorOperacion::FaltaPermiso { mensaje, pregunta }) => {
+            Ok(json!({ "pide_root": crate::sesion::texto_permiso(&mensaje, &pregunta) }))
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// La pregunta que dejó una descarga a la que le faltó permiso.
+pub fn pide_root(resultado: &Value) -> Option<&str> {
+    resultado["pide_root"].as_str()
+}
+
 /// Las transferencias comparten grupo: corre una sola a la vez.
 const GRUPO: &str = "archivos";
 
@@ -95,6 +113,7 @@ const COLUMNAS: [(&str, i32); 7] = [
 
 const OCUPADO: &str = "Hay una operación en curso.";
 const EDITANDO: &str = "Hay un archivo abierto en el editor. Ciérrelo para volver a la lista.";
+const NADA_DESCARGADO: &str = "No se descargó nada.";
 const SIN_SELECCION: &str = "Seleccione al menos un archivo o carpeta";
 const TITULO_LISTA: &str = "No se pudo abrir la carpeta";
 const TITULO_SUBIR: &str = "Subir al servidor";
@@ -437,6 +456,8 @@ struct Archivos {
     siguiendo: RefCell<Option<Arc<Tarea>>>,
     /// El contenedor (o ninguno) del que se pidió lo que se muestra.
     pedido_en: RefCell<Option<String>>,
+    /// Lo que pidió la última descarga, por si hay que repetirla como root.
+    descarga: RefCell<Option<(Vec<String>, PathBuf)>>,
 }
 
 impl Archivos {
@@ -735,7 +756,9 @@ impl Archivos {
         self.panel.show(false);
         self.editor.panel().show(true);
         self.exterior.layout();
-        self.editor.poner(abierto);
+        // Si mientras se leía se pasó a otra sección, el foco no se mueve:
+        // iría a un control que no se ve.
+        self.editor.poner(abierto, self.exterior.is_shown());
     }
 
     /// Vuelve del editor a la lista. `enfocar` es falso cuando se está
@@ -1070,33 +1093,48 @@ impl Archivos {
             },
             move |resultado| {
                 yo.ocupar(false);
-                let como_root = match resultado {
-                    None => return yo.anunciar("No se descargó nada."),
-                    Some(Err(error)) => return yo.contexto.sesion.mostrar_fallo(TITULO_DESCARGAR, &error),
-                    Some(Ok(como_root)) => como_root,
-                };
-                let lugar = carpeta.display().to_string();
-                let exito = operaciones::exito_descarga(rutas.len(), &lugar);
-                yo.lanzar(
-                    &format!("Descargar a {lugar}"),
-                    &format!("Descargando a {lugar}…"),
-                    move |conexion, tarea| {
-                        let sftp = operaciones::abrir_sftp(conexion, TITULO_DESCARGAR)?;
-                        let mut informar =
-                            |hechos: u64, total: u64, actual: &str| tarea.fijar_progreso(progreso_de(hechos, total, actual));
-                        let cancelacion = tarea.cancelacion();
-                        let omitidos = operaciones::descargar(
-                            conexion,
-                            &*sftp,
-                            &rutas,
-                            &carpeta,
-                            como_root,
-                            cancelacion.as_ref(),
-                            &mut informar,
-                        )?;
-                        Ok(json!({ "exito": exito, "omitidos": omitidos }))
-                    },
-                );
+                match resultado {
+                    None => yo.anunciar(NADA_DESCARGADO),
+                    Some(Err(error)) => yo.contexto.sesion.mostrar_fallo(TITULO_DESCARGAR, &error),
+                    Some(Ok(como_root)) => yo.lanzar_descarga(rutas, carpeta, como_root),
+                }
+            },
+        );
+    }
+
+    fn lanzar_descarga(self: &Rc<Self>, rutas: Vec<String>, carpeta: PathBuf, como_root: bool) {
+        let lugar = carpeta.display().to_string();
+        let exito = operaciones::exito_descarga(rutas.len(), &lugar);
+        // Por si falta permiso a mitad de camino y hay que repetirla.
+        self.descarga.replace(Some((rutas.clone(), carpeta.clone())));
+        self.lanzar(&format!("Descargar a {lugar}"), &format!("Descargando a {lugar}…"), move |conexion, tarea| {
+            let sftp = operaciones::abrir_sftp(conexion, TITULO_DESCARGAR)?;
+            let mut informar =
+                |hechos: u64, total: u64, actual: &str| tarea.fijar_progreso(progreso_de(hechos, total, actual));
+            let cancelacion = tarea.cancelacion();
+            let bajado =
+                operaciones::descargar(conexion, &*sftp, &rutas, &carpeta, como_root, cancelacion.as_ref(), &mut informar);
+            resultado_descarga(bajado, &exito)
+        });
+    }
+
+    /// A la descarga le faltó permiso a mitad de camino (la comprobación
+    /// previa no sigue los enlaces): se ofrece repetirla como root.
+    fn repetir_descarga_como_root(self: &Rc<Self>, pregunta: &str) {
+        let Some((rutas, carpeta)) = self.descarga.take() else {
+            return;
+        };
+        if !dialogos::confirmar(&self.contexto.marco, "Permiso denegado", pregunta, "Usar root") {
+            return self.anunciar(Clase::Descarga.incompleta());
+        }
+        let yo = self.clone();
+        self.contexto.sesion.operar_como_root(
+            |conexion| Ok(conexion.exigir_root()?),
+            move |resultado| match resultado {
+                Some(Ok(())) if yo.libre(TITULO_DESCARGAR) => yo.lanzar_descarga(rutas, carpeta, true),
+                Some(Ok(())) => {}
+                Some(Err(error)) => yo.contexto.sesion.mostrar_fallo(TITULO_DESCARGAR, &error),
+                None => yo.anunciar(Clase::Descarga.incompleta()),
             },
         );
     }
@@ -1143,6 +1181,9 @@ impl Archivos {
             };
         }
         let resultado = tarea.resultado().unwrap_or_default();
+        if let Some(pregunta) = pide_root(&resultado) {
+            return self.repetir_descarga_como_root(pregunta);
+        }
         let omitidos: Vec<&str> =
             resultado["omitidos"].as_array().map(|lista| lista.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
         let dicho = anuncio_final(resultado["exito"].as_str().unwrap_or_default(), omitidos.len());
@@ -1308,6 +1349,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         ocupacion: Cell::new(0),
         siguiendo: RefCell::default(),
         pedido_en: RefCell::default(),
+        descarga: RefCell::default(),
     });
     archivos.actualizar_disponibilidad();
 

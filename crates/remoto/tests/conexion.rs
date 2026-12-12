@@ -613,3 +613,17 @@ fn las_opciones_por_omision_son_las_del_original() {
     assert_eq!(al.entrada, None);
     assert_eq!(al.tiempo, Some(30));
 }
+
+#[test]
+fn una_transferencia_por_comandos_que_no_da_senales_se_corta() {
+    use remoto::operaciones::Remoto;
+    let (_servidor, c, _carpeta) = conectada();
+    let opciones = remoto::conexion::Opciones { como_root: false, entrada: None, tiempo: Some(1) };
+    let error = c.correr_binario("sleep 5", opciones, None, None, None, &mut |_| {}).unwrap_err();
+    assert_eq!(error, ErrorRemoto::Otro("El comando estuvo 1s sin dar señales de vida".into()));
+    // Con datos llegando no se corta, y lo que usan las transferencias pone el límite.
+    let mut salida = Vec::new();
+    let remoto: &dyn Remoto = &*c;
+    remoto.correr_binario("printf abc", false, None, Some(&mut salida), None, &mut |_| {}).unwrap();
+    assert_eq!(salida, b"abc");
+}

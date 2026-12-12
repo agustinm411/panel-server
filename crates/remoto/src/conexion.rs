@@ -459,8 +459,8 @@ impl Conexion {
 
     /// Como `correr`, pasando datos sin convertirlos a texto: `entrada`
     /// va al comando (después de `opciones.entrada`) y lo que devuelva se
-    /// escribe en `salida`. No tiene tiempo límite, como en el original:
-    /// `opciones.tiempo` no se usa.
+    /// escribe en `salida`. `opciones.tiempo` es cuánto se espera sin
+    /// que se mueva ningún dato; sin él no hay límite.
     pub fn correr_binario(
         &self,
         comando: &str,
@@ -476,7 +476,7 @@ impl Conexion {
             previo.as_ref().map(|e| e.as_str()),
             entrada,
             salida,
-            None,
+            opciones.tiempo,
             cancelacion,
             al_avanzar,
         ))
