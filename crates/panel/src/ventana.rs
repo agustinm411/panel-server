@@ -118,7 +118,18 @@ impl Estado {
             al_mostrar();
         }
         if seguir_en_contenido {
-            self.creadas[indice].foco.set_focus();
+            self.enfocar_contenido(indice);
+        }
+    }
+
+    /// Lleva el foco al primer control útil de la sección. Si ese control
+    /// no lo acepta (en macOS los botones solo lo aceptan con el acceso
+    /// total por teclado activado), va al primero de la sección que sí.
+    fn enfocar_contenido(&self, indice: usize) {
+        let seccion = &self.creadas[indice];
+        seccion.foco.set_focus();
+        if !seccion.foco.has_focus() {
+            seccion.panel.set_focus();
         }
     }
 
@@ -150,7 +161,7 @@ impl Estado {
 
     fn alternar_foco(&self) {
         if self.lista.has_focus() {
-            self.creadas[self.actual.get()].foco.set_focus();
+            self.enfocar_contenido(self.actual.get());
         } else {
             self.lista.set_focus();
         }
@@ -324,7 +335,7 @@ pub fn abrir(secciones: Vec<Seccion>, inicial: usize, autoprueba: bool) {
                 Some(wxdragon::keycode::WXK_RETURN | wxdragon::keycode::WXK_NUMPAD_ENTER)
             )
         {
-            e.creadas[e.actual.get()].foco.set_focus();
+            e.enfocar_contenido(e.actual.get());
             evento.skip(false);
         }
     });
@@ -496,7 +507,15 @@ impl Autoprueba {
             self.estado.creadas[anterior].foco.set_focus();
             let habia_foco = self.estado.creadas[anterior].foco.has_focus();
             self.estado.mostrar(indice, true);
-            if habia_foco && indice != anterior && !self.estado.creadas[indice].foco.has_focus() {
+            // Donde el primer control no acepta el foco, alcanza con que
+            // no se haya quedado en la sección anterior.
+            let nuevo = &self.estado.creadas[indice].foco;
+            let quedo_bien = if nuevo.can_accept_focus() {
+                nuevo.has_focus()
+            } else {
+                !self.estado.creadas[anterior].foco.has_focus()
+            };
+            if habia_foco && indice != anterior && !quedo_bien {
                 return Err(format!(
                     "al pasar a «{}» el foco no quedó en su primer control",
                     self.estado.nombres[indice]

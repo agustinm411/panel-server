@@ -42,6 +42,11 @@ Enter en la lista también pasa al contenido;
 Ctrl+1, Ctrl+2 y Ctrl+3 eligen sección; Ctrl+Q sale. En macOS, Cmd en lugar
 de Ctrl.
 
+En macOS, Tab solo se detiene en botones y casillas si está activada la
+«Navegación por teclado» (Ajustes del Sistema → Teclado). Sin ella, F6 en la
+sección «Tarea» lleva al cuadro de salida y no al primer botón; con
+VoiceOver los botones se alcanzan igual con VO+flechas.
+
 ## Lista de comprobación
 
 Repetir con cada lector: NVDA y JAWS en Windows, VoiceOver en macOS, Orca en
