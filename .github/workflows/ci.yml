@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencias del sistema
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libclang-dev pkg-config libgtk-3-dev libpng-dev libjpeg-dev \
+            libgl1-mesa-dev libglu1-mesa-dev libxkbcommon-dev libexpat1-dev libtiff-dev xvfb
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Licencias de las dependencias
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check licenses sources
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Pruebas
+        run: cargo test --workspace
+      - name: Compilar
+        run: cargo build --release -p panel
+      - name: Autoprueba de la interfaz
+        run: xvfb-run -a target/release/panel-admin --autoprueba
+      - uses: actions/upload-artifact@v4
+        with:
+          name: panel-admin-linux-x64
+          path: |
+            target/release/panel-admin
+            acerca/TERCEROS.md
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Pruebas
+        run: cargo test --workspace
+      - name: Compilar
+        run: cargo build --release -p panel
+      - uses: actions/upload-artifact@v4
+        with:
+          name: panel-admin-windows-x64
+          path: |
+            target/release/panel-admin.exe
+            acerca/TERCEROS.md
+
+  macos:
+    runs-on: macos-latest
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - name: Pruebas
+        run: cargo test --workspace
+      - name: Compilar para Apple Silicon e Intel
+        run: |
+          cargo build --release -p panel --target aarch64-apple-darwin
+          cargo build --release -p panel --target x86_64-apple-darwin
+      - name: Armar la aplicación universal
+        run: bash empaquetar/macos.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: panel-admin-macos-universal
+          path: target/Panel-de-Administracion-macos.zip

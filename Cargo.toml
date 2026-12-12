@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/nucleo", "crates/remoto", "crates/panel"]
+members = ["crates/anuncio", "crates/nucleo", "crates/remoto", "crates/panel"]
 
 [workspace.package]
 version = "0.1.0"
@@ -9,6 +9,7 @@ license = "LicenseRef-Propietaria"
 publish = false
 
 [workspace.dependencies]
+anuncio = { path = "crates/anuncio" }
 nucleo = { path = "crates/nucleo" }
 remoto = { path = "crates/remoto" }
 serde_json = "1"
