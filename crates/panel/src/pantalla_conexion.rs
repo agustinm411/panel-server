@@ -745,11 +745,13 @@ fn pruebas(pantalla: &Rc<Pantalla>, al_eliminar: &Rc<dyn Fn()>) -> Vec<Prueba> {
                 if nombres != [NINGUNA, "ana@alfa", "root@zeta:2222"] {
                     return Err(format!("la lista de credenciales guardadas trae {nombres:?}"));
                 }
-                // Sin perfil elegido, eliminar pide elegir uno.
+                // Sin perfil elegido, eliminar pide elegir uno. (En macOS la lista
+                // solo toma el foco con el acceso total por teclado.)
                 p.perfiles.set_selection(0);
                 p.al_elegir();
                 eliminar();
-                if p.anunciador.ultimo() != AVISO_ELEGIR || !p.perfiles.has_focus() {
+                if p.anunciador.ultimo() != AVISO_ELEGIR
+                    || (p.perfiles.can_accept_focus() && !p.perfiles.has_focus()) {
                     return Err("eliminar sin perfil elegido no pidió elegir uno".into());
                 }
                 p.perfiles.set_selection(2);
