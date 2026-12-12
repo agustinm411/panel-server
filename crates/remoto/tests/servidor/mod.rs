@@ -245,7 +245,51 @@ impl server::Handler for Cliente {
         datos: &[u8],
         sesion: &mut Session,
     ) -> Result<(), Self::Error> {
-        let comando = String::from_utf8_lossy(datos).into_owned();
+        self.lanzar(canal, String::from_utf8_lossy(datos).into_owned(), sesion)
+    }
+
+    /// El subsistema `sftp` es el `sftp-server` del sistema, si está.
+    async fn subsystem_request(
+        &mut self,
+        canal: ChannelId,
+        nombre: &str,
+        sesion: &mut Session,
+    ) -> Result<(), Self::Error> {
+        match (nombre, sftp_server()) {
+            ("sftp", Some(programa)) => self.lanzar(canal, format!("exec {programa}"), sesion),
+            _ => {
+                sesion.channel_failure(canal)?;
+                Ok(())
+            }
+        }
+    }
+    async fn data(&mut self, canal: ChannelId, datos: &[u8], _sesion: &mut Session) -> Result<(), Self::Error> {
+        if let Some(Some(entrada)) = self.canales.get(&canal).map(|c| &c.entrada) {
+            let _ = entrada.send(datos.to_vec());
+        }
+        Ok(())
+    }
+
+    async fn channel_eof(&mut self, canal: ChannelId, _sesion: &mut Session) -> Result<(), Self::Error> {
+        if let Some(c) = self.canales.get_mut(&canal) {
+            c.entrada = None;
+        }
+        Ok(())
+    }
+
+    async fn channel_close(&mut self, canal: ChannelId, _sesion: &mut Session) -> Result<(), Self::Error> {
+        if let Some(c) = self.canales.remove(&canal)
+            && let Some(proceso) = c.proceso
+        {
+            proceso.abort();
+        }
+        Ok(())
+    }
+}
+
+impl Cliente {
+    /// Corre `comando` con `sh` y lo conecta al canal.
+    fn lanzar(&mut self, canal: ChannelId, comando: String, sesion: &mut Session) -> Result<(), russh::Error> {
         let (envio, mut recibo) = mpsc::unbounded_channel::<Vec<u8>>();
         let asa = sesion.handle();
         let ruta_extra = self.ruta_extra.clone();
@@ -315,29 +359,13 @@ impl server::Handler for Cliente {
         }
         Ok(())
     }
+}
 
-    async fn data(&mut self, canal: ChannelId, datos: &[u8], _sesion: &mut Session) -> Result<(), Self::Error> {
-        if let Some(Some(entrada)) = self.canales.get(&canal).map(|c| &c.entrada) {
-            let _ = entrada.send(datos.to_vec());
-        }
-        Ok(())
-    }
-
-    async fn channel_eof(&mut self, canal: ChannelId, _sesion: &mut Session) -> Result<(), Self::Error> {
-        if let Some(c) = self.canales.get_mut(&canal) {
-            c.entrada = None;
-        }
-        Ok(())
-    }
-
-    async fn channel_close(&mut self, canal: ChannelId, _sesion: &mut Session) -> Result<(), Self::Error> {
-        if let Some(c) = self.canales.remove(&canal)
-            && let Some(proceso) = c.proceso
-        {
-            proceso.abort();
-        }
-        Ok(())
-    }
+/// Dónde está el servidor de SFTP de OpenSSH en este sistema.
+pub fn sftp_server() -> Option<&'static str> {
+    ["/usr/lib/openssh/sftp-server", "/usr/libexec/sftp-server", "/usr/libexec/openssh/sftp-server", "/usr/lib/ssh/sftp-server"]
+        .into_iter()
+        .find(|ruta| std::path::Path::new(ruta).exists())
 }
 
 impl Drop for Cliente {

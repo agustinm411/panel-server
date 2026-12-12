@@ -475,6 +475,22 @@ fn si_la_conexion_se_cae_se_dice() {
         ) -> Result<ResultadoComando, ErrorRemoto> {
             Err(ErrorRemoto::ConexionPerdida)
         }
+        fn correr_binario(
+            &self,
+            _: &str,
+            _: bool,
+            _: Option<&mut dyn std::io::Read>,
+            _: Option<&mut dyn std::io::Write>,
+            _: Option<&crate::cancelacion::Cancelacion>,
+            _: &mut dyn FnMut(u64),
+        ) -> Result<ResultadoComando, ErrorRemoto> {
+            Err(ErrorRemoto::ConexionPerdida)
+        }
+
+        fn es_root(&self) -> bool {
+            true
+        }
+
         fn exigir_root(&self) -> Result<(), ErrorRemoto> {
             Ok(())
         }

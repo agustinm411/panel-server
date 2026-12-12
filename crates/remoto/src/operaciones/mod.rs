@@ -2,9 +2,11 @@
 //! orden. Los comandos y la lectura de sus salidas son de `nucleo`.
 
 use std::fmt;
+use std::io::{Read, Write};
 
 use nucleo::ResultadoComando;
 
+use crate::cancelacion::Cancelacion;
 use crate::conexion::{Conexion, Opciones};
 use crate::error::ErrorRemoto;
 
@@ -33,7 +35,23 @@ pub trait Remoto {
         al_llegar: &mut dyn FnMut(&str),
     ) -> Result<ResultadoComando, ErrorRemoto>;
 
+    /// Como `correr`, pasando datos sin convertirlos a texto: `entrada` va
+    /// al comando y lo que devuelva se escribe en `salida`. `al_avanzar`
+    /// recibe los bytes pasados hasta el momento.
+    fn correr_binario(
+        &self,
+        comando: &str,
+        como_root: bool,
+        entrada: Option<&mut dyn Read>,
+        salida: Option<&mut dyn Write>,
+        cancelacion: Option<&Cancelacion>,
+        al_avanzar: &mut dyn FnMut(u64),
+    ) -> Result<ResultadoComando, ErrorRemoto>;
+
     fn exigir_root(&self) -> Result<(), ErrorRemoto>;
+
+    /// La sesión ya tiene privilegios de root.
+    fn es_root(&self) -> bool;
 
     /// El contenedor dentro del cual se está trabajando, si hay.
     fn nombre_contenedor(&self) -> Option<String>;
@@ -60,8 +78,25 @@ impl Remoto for Conexion {
         Conexion::correr_en_vivo(self, comando, Opciones { como_root, entrada: None, tiempo: Some(tiempo) }, None, al_llegar)
     }
 
+    fn correr_binario(
+        &self,
+        comando: &str,
+        como_root: bool,
+        entrada: Option<&mut dyn Read>,
+        salida: Option<&mut dyn Write>,
+        cancelacion: Option<&Cancelacion>,
+        al_avanzar: &mut dyn FnMut(u64),
+    ) -> Result<ResultadoComando, ErrorRemoto> {
+        let opciones = Opciones { como_root, entrada: None, tiempo: None };
+        Conexion::correr_binario(self, comando, opciones, entrada, salida, cancelacion, al_avanzar)
+    }
+
     fn exigir_root(&self) -> Result<(), ErrorRemoto> {
         Conexion::exigir_root(self)
+    }
+
+    fn es_root(&self) -> bool {
+        Conexion::es_root(self)
     }
 
     fn nombre_contenedor(&self) -> Option<String> {

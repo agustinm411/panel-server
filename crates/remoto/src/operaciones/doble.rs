@@ -2,10 +2,12 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
+use std::io::{Read, Write};
 
 use nucleo::ResultadoComando;
 
 use super::Remoto;
+use crate::cancelacion::Cancelacion;
 use crate::error::ErrorRemoto;
 
 /// Lo que se le pidió al servidor.
@@ -15,11 +17,15 @@ pub struct Pedido {
     pub como_root: bool,
     pub entrada: Option<String>,
     pub tiempo: u64,
+    /// Los datos que recibió un comando binario por su entrada.
+    pub recibido: Option<Vec<u8>>,
 }
 
 pub struct Doble {
     /// Respuestas por comienzo de comando; la última de cada lista se repite.
     reglas: RefCell<Vec<(String, VecDeque<ResultadoComando>)>>,
+    /// Lo que devuelven por su salida los comandos binarios.
+    datos: RefCell<Vec<(String, Vec<u8>)>>,
     pub pedidos: RefCell<Vec<Pedido>>,
     pub root: Cell<bool>,
     pub contenedor: Option<String>,
@@ -27,13 +33,19 @@ pub struct Doble {
 
 impl Doble {
     pub fn nuevo() -> Self {
-        Doble { reglas: RefCell::new(Vec::new()), pedidos: RefCell::new(Vec::new()), root: Cell::new(true), contenedor: None }
+        Doble { reglas: RefCell::new(Vec::new()), datos: RefCell::new(Vec::new()), pedidos: RefCell::new(Vec::new()), root: Cell::new(true), contenedor: None }
     }
 
     /// A los comandos que empiezan con `comienzo` se les responde, en orden,
     /// con `respuestas`.
     pub fn con(self, comienzo: &str, respuestas: &[ResultadoComando]) -> Self {
         self.reglas.borrow_mut().push((comienzo.to_owned(), respuestas.iter().cloned().collect()));
+        self
+    }
+
+    /// Los comandos binarios que empiezan con `comienzo` devuelven `datos`.
+    pub fn con_datos(self, comienzo: &str, datos: &[u8]) -> Self {
+        self.datos.borrow_mut().push((comienzo.to_owned(), datos.to_vec()));
         self
     }
 
@@ -77,7 +89,40 @@ impl Remoto for Doble {
         if como_root && !self.root.get() {
             return Err(ErrorRemoto::NecesitaRoot);
         }
-        Ok(self.responder(Pedido { comando: comando.to_owned(), como_root, entrada: entrada.map(str::to_owned), tiempo }))
+        Ok(self.responder(Pedido { comando: comando.to_owned(), como_root, entrada: entrada.map(str::to_owned), tiempo, recibido: None }))
+    }
+
+    fn correr_binario(
+        &self,
+        comando: &str,
+        como_root: bool,
+        entrada: Option<&mut dyn Read>,
+        salida: Option<&mut dyn Write>,
+        _cancelacion: Option<&Cancelacion>,
+        al_avanzar: &mut dyn FnMut(u64),
+    ) -> Result<ResultadoComando, ErrorRemoto> {
+        if como_root && !self.root.get() {
+            return Err(ErrorRemoto::NecesitaRoot);
+        }
+        let mut recibido = None;
+        if let Some(entrada) = entrada {
+            let mut datos = Vec::new();
+            entrada.read_to_end(&mut datos).map_err(|e| ErrorRemoto::Otro(e.to_string()))?;
+            al_avanzar(datos.len() as u64);
+            recibido = Some(datos);
+        }
+        let respuesta =
+            self.responder(Pedido { comando: comando.to_owned(), como_root, entrada: None, tiempo: 0, recibido });
+        if let Some(salida) = salida
+            && respuesta.ok()
+        {
+            let datos = self.datos.borrow();
+            if let Some((_, datos)) = datos.iter().find(|(comienzo, _)| comando.starts_with(comienzo.as_str())) {
+                salida.write_all(datos).map_err(|e| ErrorRemoto::Otro(e.to_string()))?;
+                al_avanzar(datos.len() as u64);
+            }
+        }
+        Ok(respuesta)
     }
 
     fn correr_en_vivo(
@@ -94,6 +139,10 @@ impl Remoto for Doble {
 
     fn exigir_root(&self) -> Result<(), ErrorRemoto> {
         if self.root.get() { Ok(()) } else { Err(ErrorRemoto::NecesitaRoot) }
+    }
+
+    fn es_root(&self) -> bool {
+        self.root.get()
     }
 
     fn nombre_contenedor(&self) -> Option<String> {

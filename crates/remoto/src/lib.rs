@@ -11,3 +11,4 @@ mod ejecucion;
 pub mod error;
 pub mod hosts;
 pub mod operaciones;
+pub mod sftp;
