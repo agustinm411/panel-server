@@ -11,6 +11,7 @@ pub mod listado;
 pub mod marcadores;
 pub mod paquetes;
 pub mod permisos;
+pub mod programas;
 pub mod resultado;
 pub mod rutas;
 pub mod servidor;
