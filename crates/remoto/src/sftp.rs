@@ -13,6 +13,8 @@ use crate::cancelacion::Cancelacion;
 use crate::conexion::Conexion;
 
 mod comandos;
+#[cfg(test)]
+pub(crate) mod memoria;
 mod real;
 
 pub use comandos::PorComandos;
