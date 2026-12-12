@@ -3,7 +3,9 @@
 
 pub mod cancelacion;
 pub mod tareas;
+pub mod almacen;
 pub mod conexion;
+pub mod credenciales;
 pub mod datos;
 mod ejecucion;
 pub mod error;
