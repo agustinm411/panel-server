@@ -426,3 +426,178 @@ fn los_errores_tienen_el_texto_del_original() {
     );
     assert_eq!(ErrorTarea::from(ErrorRemoto::NecesitaRoot), ErrorTarea::Otro("Se necesitan privilegios de root".into()));
 }
+
+// ---- Punto único de ejecución: sudo, elevación y contenedor ----
+
+use nucleo::comando::{Contenedor, mensaje_contenedor_perdido};
+use remoto::conexion::Opciones as Al;
+
+fn con_sudo(clave_sudo: &str) -> (Servidor, Arc<Conexion>, tempfile::TempDir) {
+    let carpeta = tempfile::tempdir().unwrap();
+    let srv = Servidor::iniciar(Opciones {
+        clave: Some("s3creta".into()),
+        sudo: Some(clave_sudo.into()),
+        ..Default::default()
+    });
+    let conexion = Conexion::conectar(&con_clave(srv.puerto(), "s3creta"), &hosts(&carpeta), None).unwrap();
+    (srv, conexion, carpeta)
+}
+
+fn root() -> Al<'static> {
+    Al { como_root: true, ..Default::default() }
+}
+
+#[test]
+fn sin_elevar_lo_de_root_pide_elevar() {
+    let (_srv, c, _d) = con_sudo("s3creta");
+    assert!(!c.es_root());
+    assert_eq!(c.correr("true", root()).unwrap_err(), ErrorRemoto::NecesitaRoot);
+    assert_eq!(c.exigir_root().unwrap_err(), ErrorRemoto::NecesitaRoot);
+    assert_eq!(c.correr_en_vivo("true", root(), None, &mut |_| {}).unwrap_err(), ErrorRemoto::NecesitaRoot);
+    assert_eq!(
+        c.correr_binario("true", root(), None, None, None, &mut |_| {}).unwrap_err(),
+        ErrorRemoto::NecesitaRoot
+    );
+    // Sin root se puede seguir trabajando.
+    assert_eq!(c.correr("echo hola", Al::default()).unwrap().stdout, "hola\n");
+}
+
+#[test]
+fn eleva_con_la_clave_correcta() {
+    let (_srv, c, _d) = con_sudo("s3creta");
+    assert_eq!(c.sudo_sin_clave(), Ok(false));
+    assert_eq!(c.elevar(Some("s3creta")), Ok(true));
+    assert!(c.es_root());
+    assert_eq!(c.exigir_root(), Ok(()));
+    assert_eq!(c.correr("echo $PANEL_FALSO_ROOT", root()).unwrap().stdout, "1\n");
+    assert_eq!(c.correr("echo $PANEL_FALSO_ROOT", Al::default()).unwrap().stdout, "\n");
+    let r = c.correr("cat", Al { como_root: true, entrada: Some("datos"), ..Default::default() }).unwrap();
+    assert_eq!(r.stdout, "datos");
+
+    let mut lineas = Vec::new();
+    let r = c.correr_en_vivo("echo $PANEL_FALSO_ROOT; echo fin", root(), None, &mut |l| lineas.push(l.to_owned()));
+    assert_eq!(r.unwrap().estado, 0);
+    assert_eq!(lineas, ["1", "fin"]);
+
+    let mut entrada = std::io::Cursor::new(b"\x00\xFFbin".to_vec());
+    let mut salida = Vec::new();
+    c.correr_binario("cat", root(), Some(&mut entrada), Some(&mut salida), None, &mut |_| {}).unwrap();
+    assert_eq!(salida, b"\x00\xFFbin");
+
+    c.olvidar_elevacion();
+    assert!(!c.es_root());
+    assert_eq!(c.correr("true", root()).unwrap_err(), ErrorRemoto::NecesitaRoot);
+}
+
+#[test]
+fn clave_de_sudo_equivocada() {
+    let (_srv, c, _d) = con_sudo("s3creta");
+    let inicio = Instant::now();
+    assert_eq!(c.elevar(Some("mala")), Ok(false));
+    assert!(inicio.elapsed() < Duration::from_secs(5));
+    assert!(!c.es_root());
+    assert_eq!(c.elevar(None), Ok(false));
+    assert!(!c.es_root());
+}
+
+#[test]
+fn sudo_sin_clave_eleva_sin_pedirla() {
+    let (_srv, c, _d) = con_sudo("");
+    assert_eq!(c.sudo_sin_clave(), Ok(true));
+    assert_eq!(c.elevar(None), Ok(true));
+    assert!(c.es_root());
+    assert_eq!(c.correr("echo $PANEL_FALSO_ROOT", root()).unwrap().stdout, "1\n");
+}
+
+#[test]
+fn al_perder_la_conexion_olvida_la_elevacion() {
+    let (srv, c, _d) = con_sudo("s3creta");
+    assert_eq!(c.elevar(Some("s3creta")), Ok(true));
+    srv.cortar();
+    assert_eq!(c.correr("echo x", root()).unwrap_err(), ErrorRemoto::ConexionPerdida);
+    assert!(!c.es_root());
+}
+
+fn guion(carpeta: &Path, nombre: &str, texto: &str) -> String {
+    use std::os::unix::fs::PermissionsExt;
+    let ruta = carpeta.join(nombre);
+    std::fs::write(&ruta, texto).unwrap();
+    std::fs::set_permissions(&ruta, std::fs::Permissions::from_mode(0o755)).unwrap();
+    ruta.to_string_lossy().into_owned()
+}
+
+fn contenedor(docker: String) -> Contenedor {
+    Contenedor {
+        id: "abc123".into(),
+        nombre: "web".into(),
+        imagen: "nginx:1.27".into(),
+        docker,
+        sudo: false,
+        clave: None,
+        usuario: "root".into(),
+    }
+}
+
+#[test]
+fn dentro_de_un_contenedor_todo_va_por_docker_exec() {
+    let (_srv, c, d) = conectada();
+    let docker = guion(d.path(), "docker", "#!/bin/sh\necho \"$@\"\n");
+    assert_eq!(c.contenedor(), None);
+    c.entrar_contenedor(contenedor(docker.clone()));
+    assert_eq!(c.contenedor(), Some(contenedor(docker)));
+    assert!(c.es_root(), "dentro de un contenedor lo de root va con -u 0");
+    assert_eq!(c.correr("ls", root()).unwrap().stdout, "exec -i -u 0 abc123 sh -c ls\n");
+    assert_eq!(c.correr("ls", Al::default()).unwrap().stdout, "exec -i abc123 sh -c ls\n");
+    assert_eq!(c.correr_en_servidor("echo fuera", Al::default()).unwrap().stdout, "fuera\n");
+    c.salir_contenedor();
+    assert_eq!(c.contenedor(), None);
+    assert!(!c.es_root());
+    assert_eq!(c.correr("echo fuera", Al::default()).unwrap().stdout, "fuera\n");
+}
+
+#[test]
+fn si_el_contenedor_se_detuvo_no_se_mandan_mas_comandos() {
+    let (_srv, c, d) = conectada();
+    let cuenta = d.path().join("llamadas");
+    let docker = guion(
+        d.path(),
+        "docker",
+        &format!(
+            "#!/bin/sh\necho x >> '{}'\necho 'Error response from daemon: container abc123 is not running' >&2\nexit 1\n",
+            cuenta.display()
+        ),
+    );
+    let dentro = contenedor(docker);
+    let esperado = ErrorRemoto::ContenedorPerdido(mensaje_contenedor_perdido(&dentro));
+    c.entrar_contenedor(dentro);
+    assert!(!c.contenedor_perdido());
+    assert_eq!(c.correr("ls", Al::default()).unwrap_err(), esperado);
+    assert!(c.contenedor_perdido());
+    let llamadas = || std::fs::read_to_string(&cuenta).unwrap_or_default().lines().count();
+    assert_eq!(llamadas(), 1);
+    assert_eq!(c.correr("ls", Al::default()).unwrap_err(), esperado);
+    assert_eq!(c.correr_en_vivo("ls", Al::default(), None, &mut |_| {}).unwrap_err(), esperado);
+    assert_eq!(llamadas(), 1, "no se le mandó nada más al contenedor");
+    // El servidor sigue a mano, y salir lo arregla.
+    assert_eq!(c.correr_en_servidor("echo fuera", Al::default()).unwrap().stdout, "fuera\n");
+    c.salir_contenedor();
+    assert!(!c.contenedor_perdido());
+    assert_eq!(c.correr("echo ya", Al::default()).unwrap().stdout, "ya\n");
+}
+
+#[test]
+fn la_cache_es_de_la_conexion() {
+    let (_srv, a, _d) = conectada();
+    let (_srv2, b, _d2) = conectada();
+    a.cache().insert("paquetes".into(), serde_json::json!(["vim"]));
+    assert_eq!(a.cache().get("paquetes"), Some(&serde_json::json!(["vim"])));
+    assert!(b.cache().is_empty());
+}
+
+#[test]
+fn las_opciones_por_omision_son_las_del_original() {
+    let al = Al::default();
+    assert!(!al.como_root);
+    assert_eq!(al.entrada, None);
+    assert_eq!(al.tiempo, Some(30));
+}

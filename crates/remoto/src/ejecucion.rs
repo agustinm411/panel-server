@@ -40,12 +40,12 @@ enum Corte {
     Local(String),
 }
 
-struct Pedido<'a> {
+struct Pedido<'a, 'b> {
     comando: &'a str,
     /// Texto que va primero por la entrada del comando.
     previo: Option<&'a str>,
     /// Datos que van después del texto.
-    entrada: Option<&'a mut (dyn Read + 'a)>,
+    entrada: Option<&'a mut (dyn Read + 'b)>,
     tiempo: Option<u64>,
     cancelacion: Option<&'a Cancelacion>,
 }
@@ -63,7 +63,7 @@ impl Conexion {
     /// mandaron con cada bloque. Devuelve el código de salida.
     async fn canal(
         &self,
-        pedido: Pedido<'_>,
+        pedido: Pedido<'_, '_>,
         al_recibir: &mut AlRecibir<'_>,
         al_enviar: &dyn Fn(u64),
     ) -> Result<i32, Corte> {
@@ -183,7 +183,7 @@ impl Conexion {
     /// cuando se pasa el tiempo.
     fn correr_canal(
         &self,
-        pedido: Pedido<'_>,
+        pedido: Pedido<'_, '_>,
         sin_respuesta: fn(u64) -> String,
         al_recibir: &mut AlRecibir<'_>,
         al_enviar: &dyn Fn(u64),
@@ -287,14 +287,14 @@ impl Conexion {
     /// `salida`. `al_avanzar` recibe los bytes movidos hasta el momento
     /// (enviados más recibidos). El resultado trae solo los errores.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn ejecutar_binario<'a>(
-        &'a self,
-        comando: &'a str,
-        previo: Option<&'a str>,
-        entrada: Option<&'a mut (dyn Read + 'a)>,
+    pub(crate) fn ejecutar_binario(
+        &self,
+        comando: &str,
+        previo: Option<&str>,
+        entrada: Option<&mut (dyn Read + '_)>,
         mut salida: Option<&mut dyn Write>,
         tiempo: Option<u64>,
-        cancelacion: Option<&'a Cancelacion>,
+        cancelacion: Option<&Cancelacion>,
         al_avanzar: &mut dyn FnMut(u64),
     ) -> Result<ResultadoComando, ErrorRemoto> {
         let avance = RefCell::new((0u64, al_avanzar));
@@ -355,14 +355,14 @@ impl Conexion {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub fn prueba_ejecutar_binario<'a>(
-        &'a self,
-        comando: &'a str,
-        previo: Option<&'a str>,
-        entrada: Option<&'a mut (dyn Read + 'a)>,
+    pub fn prueba_ejecutar_binario(
+        &self,
+        comando: &str,
+        previo: Option<&str>,
+        entrada: Option<&mut (dyn Read + '_)>,
         salida: Option<&mut dyn Write>,
         tiempo: Option<u64>,
-        cancelacion: Option<&'a Cancelacion>,
+        cancelacion: Option<&Cancelacion>,
         al_avanzar: &mut dyn FnMut(u64),
     ) -> Result<ResultadoComando, ErrorRemoto> {
         self.ejecutar_binario(comando, previo, entrada, salida, tiempo, cancelacion, al_avanzar)

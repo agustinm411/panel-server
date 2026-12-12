@@ -2,20 +2,24 @@
 //! detrás de una interfaz bloqueante: cada llamada corre en el hilo de
 //! quien llama, que nunca es el de la interfaz.
 
-use std::io;
+use std::collections::HashMap;
+use std::io::{self, Read, Write};
 use std::net::SocketAddr;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
+use nucleo::ResultadoComando;
+use nucleo::comando::{Contenedor, TIEMPO_COMANDO, destino, envolver_sudo, mensaje_contenedor_perdido};
 use nucleo::conexion::{
     Autenticacion, DatosConexion, FalloConexion, LLAVE_FRASE_INCORRECTA, LLAVE_NO_RECONOCIDA, LLAVE_PROTEGIDA,
     nombre_perfil,
 };
 use russh::client::{self, Handle};
 use russh::keys::{HashAlg, PrivateKey, PrivateKeyWithHashAlg, PublicKeyOrCertificate};
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, Zeroizing};
 
-use crate::error::ErrorConexion;
+use crate::cancelacion::Cancelacion;
+use crate::error::{ErrorConexion, ErrorRemoto};
 use crate::hosts::Hosts;
 
 /// Tiempo máximo para conectar y autenticarse.
@@ -67,6 +71,59 @@ pub struct Conexion {
     pub(crate) sesion: Handle<Manejador>,
     descripcion: String,
     usuario: String,
+    estado: Mutex<Estado>,
+    cache: Mutex<HashMap<String, serde_json::Value>>,
+}
+
+/// Lo que cambia mientras la conexión vive.
+#[derive(Default)]
+struct Estado {
+    es_root: bool,
+    /// La contraseña de sudo: solo en memoria, y se borra al olvidarla.
+    clave_sudo: Option<Zeroizing<String>>,
+    contenedor: Option<Contenedor>,
+    /// Docker dijo que el contenedor ya no está en marcha.
+    contenedor_perdido: bool,
+}
+
+impl Estado {
+    fn soltar_contenedor(&mut self) {
+        if let Some(mut contenedor) = self.contenedor.take()
+            && let Some(clave) = contenedor.clave.as_mut()
+        {
+            clave.zeroize();
+        }
+        self.contenedor_perdido = false;
+    }
+}
+
+/// Cómo correr un comando.
+#[derive(Debug, Clone, Copy)]
+pub struct Opciones<'a> {
+    /// Como root: con sudo en el servidor, con `-u 0` en un contenedor.
+    pub como_root: bool,
+    /// Texto que recibe el comando por su entrada.
+    pub entrada: Option<&'a str>,
+    /// Segundos que el comando puede estar sin dar nada; `None`, sin límite.
+    pub tiempo: Option<u64>,
+}
+
+impl Default for Opciones<'_> {
+    fn default() -> Self {
+        Opciones { como_root: false, entrada: None, tiempo: Some(TIEMPO_COMANDO) }
+    }
+}
+
+/// Líneas que se recuerdan de un comando en vivo, para explicar un fallo.
+const LINEAS_RECORDADAS: usize = 400;
+const LINEAS_RECORDADAS_ROOT: usize = 40;
+
+/// El comando y su entrada, listos para mandar. La entrada puede llevar
+/// la contraseña de sudo: se borra de la memoria al soltarla.
+type Listo = (String, Option<Zeroizing<String>>);
+
+fn listo((comando, entrada): (String, Option<String>)) -> Listo {
+    (comando, entrada.map(Zeroizing::new))
 }
 
 fn fallo_de_red(error: &io::Error) -> FalloConexion {
@@ -218,7 +275,14 @@ impl Conexion {
             // motivo para negar la conexión.
             let _ = hosts.recordar(&servidor, puerto, &huella);
         }
-        Ok(Arc::new(Conexion { runtime, sesion, descripcion: nombre_perfil(&usuario, &servidor, puerto), usuario }))
+        Ok(Arc::new(Conexion {
+            runtime,
+            sesion,
+            descripcion: nombre_perfil(&usuario, &servidor, puerto),
+            usuario,
+            estado: Mutex::default(),
+            cache: Mutex::default(),
+        }))
     }
 
     /// `usuario@servidor:puerto`, como el nombre del perfil.
@@ -236,8 +300,10 @@ impl Conexion {
         !self.sesion.is_closed()
     }
 
-    /// Cierra la conexión. Se puede llamar más de una vez.
+    /// Cierra la conexión y olvida la elevación. Se puede llamar más de
+    /// una vez.
     pub fn cerrar(&self) {
+        self.olvidar_elevacion();
         if self.sesion.is_closed() {
             return;
         }
@@ -261,5 +327,215 @@ impl Conexion {
 impl Drop for Conexion {
     fn drop(&mut self) {
         self.cerrar();
+        self.estado().soltar_contenedor();
+    }
+}
+
+// ---- Punto único de ejecución remota ----
+
+impl Conexion {
+    fn estado(&self) -> MutexGuard<'_, Estado> {
+        self.estado.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Arma el comando según dónde se esté trabajando. Si hace falta root
+    /// y la sesión no está elevada no pregunta: devuelve `NecesitaRoot`, y
+    /// quien pregunta es la interfaz.
+    fn preparar(&self, comando: &str, opciones: &Opciones) -> Result<Listo, ErrorRemoto> {
+        let estado = self.estado();
+        if let Some(contenedor) = &estado.contenedor {
+            if estado.contenedor_perdido {
+                return Err(ErrorRemoto::ContenedorPerdido(mensaje_contenedor_perdido(contenedor)));
+            }
+            return Ok(listo(destino(Some(contenedor), comando, opciones.entrada, opciones.como_root)));
+        }
+        if !opciones.como_root {
+            return Ok((comando.to_owned(), opciones.entrada.map(|e| Zeroizing::new(e.to_owned()))));
+        }
+        if !estado.es_root {
+            return Err(ErrorRemoto::NecesitaRoot);
+        }
+        Ok(listo(envolver_sudo(comando, estado.clave_sudo.as_ref().map(|c| c.as_str()), opciones.entrada)))
+    }
+
+    /// Lo que hay que mirar después de cada comando: una conexión caída se
+    /// lleva la elevación, y un contenedor detenido deja de usarse.
+    fn revisar(&self, resultado: Result<ResultadoComando, ErrorRemoto>) -> Result<ResultadoComando, ErrorRemoto> {
+        match resultado {
+            Err(ErrorRemoto::ConexionPerdida) => {
+                self.olvidar_elevacion();
+                Err(ErrorRemoto::ConexionPerdida)
+            }
+            Ok(resultado) => {
+                let mut estado = self.estado();
+                if let Some(contenedor) = &estado.contenedor
+                    && nucleo::comando::contenedor_perdido(&resultado)
+                {
+                    let mensaje = mensaje_contenedor_perdido(contenedor);
+                    estado.contenedor_perdido = true;
+                    return Err(ErrorRemoto::ContenedorPerdido(mensaje));
+                }
+                Ok(resultado)
+            }
+            otro => otro,
+        }
+    }
+
+    fn sin_contenedor(&self, resultado: Result<ResultadoComando, ErrorRemoto>) -> Result<ResultadoComando, ErrorRemoto> {
+        if resultado == Err(ErrorRemoto::ConexionPerdida) {
+            self.olvidar_elevacion();
+        }
+        resultado
+    }
+
+    /// Corre un comando donde se esté trabajando (el servidor, o el
+    /// contenedor al que se entró) y devuelve salida, errores y estado.
+    pub fn correr(&self, comando: &str, opciones: Opciones) -> Result<ResultadoComando, ErrorRemoto> {
+        let (comando, entrada) = self.preparar(comando, &opciones)?;
+        self.revisar(self.ejecutar(&comando, entrada.as_ref().map(|e| e.as_str()), opciones.tiempo))
+    }
+
+    /// Como `correr`, entregando la salida línea a línea mientras llega.
+    /// `opciones.tiempo` es el máximo sin recibir nada, no la duración.
+    pub fn correr_en_vivo(
+        &self,
+        comando: &str,
+        opciones: Opciones,
+        cancelacion: Option<&Cancelacion>,
+        al_llegar: &mut dyn FnMut(&str),
+    ) -> Result<ResultadoComando, ErrorRemoto> {
+        let (comando, entrada) = self.preparar(comando, &opciones)?;
+        let recordadas = if opciones.como_root { LINEAS_RECORDADAS_ROOT } else { LINEAS_RECORDADAS };
+        self.revisar(self.ejecutar_en_vivo(
+            &comando,
+            entrada.as_ref().map(|e| e.as_str()),
+            opciones.tiempo,
+            recordadas,
+            cancelacion,
+            al_llegar,
+        ))
+    }
+
+    /// Como `correr`, pasando datos sin convertirlos a texto: `entrada`
+    /// va al comando (después de `opciones.entrada`) y lo que devuelva se
+    /// escribe en `salida`. No tiene tiempo límite, como en el original:
+    /// `opciones.tiempo` no se usa.
+    pub fn correr_binario(
+        &self,
+        comando: &str,
+        opciones: Opciones,
+        entrada: Option<&mut (dyn Read + '_)>,
+        salida: Option<&mut dyn Write>,
+        cancelacion: Option<&Cancelacion>,
+        al_avanzar: &mut dyn FnMut(u64),
+    ) -> Result<ResultadoComando, ErrorRemoto> {
+        let (comando, previo) = self.preparar(comando, &opciones)?;
+        self.revisar(self.ejecutar_binario(
+            &comando,
+            previo.as_ref().map(|e| e.as_str()),
+            entrada,
+            salida,
+            None,
+            cancelacion,
+            al_avanzar,
+        ))
+    }
+
+    /// Corre en el servidor aunque se haya entrado a un contenedor: hay
+    /// cosas que solo existen fuera (quién ocupa un puerto, los otros
+    /// contenedores). Dentro de un contenedor, root en el servidor se
+    /// consigue con la contraseña de sudo que usa Docker; si Docker no
+    /// necesita sudo no se tiene, y no hay que pedir `como_root`.
+    pub fn correr_en_servidor(&self, comando: &str, opciones: Opciones) -> Result<ResultadoComando, ErrorRemoto> {
+        let (comando, entrada) = {
+            let estado = self.estado();
+            match &estado.contenedor {
+                None => {
+                    drop(estado);
+                    return self.correr(comando, opciones);
+                }
+                Some(contenedor) if opciones.como_root => {
+                    listo(envolver_sudo(comando, contenedor.clave.as_deref(), opciones.entrada))
+                }
+                Some(_) => (comando.to_owned(), opciones.entrada.map(|e| Zeroizing::new(e.to_owned()))),
+            }
+        };
+        self.sin_contenedor(self.ejecutar(&comando, entrada.as_ref().map(|e| e.as_str()), opciones.tiempo))
+    }
+
+    // ---- Elevación ----
+
+    /// Dentro de un contenedor lo que pide root va con `docker exec -u 0`.
+    pub fn es_root(&self) -> bool {
+        let estado = self.estado();
+        estado.es_root || estado.contenedor.is_some()
+    }
+
+    /// Se comprueba antes de lanzar una tarea: desde su hilo ya no se le
+    /// puede pedir la contraseña a nadie.
+    pub fn exigir_root(&self) -> Result<(), ErrorRemoto> {
+        if self.es_root() { Ok(()) } else { Err(ErrorRemoto::NecesitaRoot) }
+    }
+
+    /// Si el usuario puede usar sudo sin que le pidan la contraseña.
+    pub fn sudo_sin_clave(&self) -> Result<bool, ErrorRemoto> {
+        Ok(self.correr("sudo -n -v", Opciones::default())?.ok())
+    }
+
+    /// Comprueba que sudo funciona preguntando quién somos y, si funciona,
+    /// deja la sesión elevada. Devuelve si quedó elevada.
+    pub fn elevar(&self, clave: Option<&str>) -> Result<bool, ErrorRemoto> {
+        if self.es_root() {
+            return Ok(true);
+        }
+        let clave = clave.filter(|c| !c.is_empty()).map(|c| Zeroizing::new(c.to_owned()));
+        let (comando, entrada) = listo(envolver_sudo("id -un", clave.as_ref().map(|c| c.as_str()), None));
+        let resultado =
+            self.sin_contenedor(self.ejecutar(&comando, entrada.as_ref().map(|e| e.as_str()), Some(TIEMPO_COMANDO)))?;
+        if !(resultado.ok() && resultado.stdout.trim() == "root") {
+            return Ok(false);
+        }
+        let mut estado = self.estado();
+        estado.clave_sudo = clave;
+        estado.es_root = true;
+        Ok(true)
+    }
+
+    /// Deja la sesión sin elevar y borra la contraseña de sudo.
+    pub fn olvidar_elevacion(&self) {
+        let mut estado = self.estado();
+        estado.es_root = false;
+        estado.clave_sudo = None;
+    }
+
+    // ---- Contenedor ----
+
+    /// El contenedor dentro del cual se está trabajando, si hay.
+    pub fn contenedor(&self) -> Option<Contenedor> {
+        self.estado().contenedor.clone()
+    }
+
+    /// A partir de ahora los comandos corren dentro de ese contenedor.
+    pub fn entrar_contenedor(&self, contenedor: Contenedor) {
+        let mut estado = self.estado();
+        estado.soltar_contenedor();
+        estado.contenedor = Some(contenedor);
+    }
+
+    /// Vuelve a trabajar en el servidor.
+    pub fn salir_contenedor(&self) {
+        self.estado().soltar_contenedor();
+    }
+
+    /// Docker dijo que el contenedor ya no está en marcha: no se le mandan
+    /// más comandos hasta salir de él.
+    pub fn contenedor_perdido(&self) -> bool {
+        self.estado().contenedor_perdido
+    }
+
+    /// Lo que conviene no volver a pedirle al servidor cada vez, como la
+    /// lista de paquetes. Es de esta conexión: una nueva empieza vacía.
+    pub fn cache(&self) -> MutexGuard<'_, HashMap<String, serde_json::Value>> {
+        self.cache.lock().unwrap_or_else(|e| e.into_inner())
     }
 }

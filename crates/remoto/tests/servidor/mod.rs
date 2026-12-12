@@ -16,6 +16,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::mpsc;
 use tokio::task::AbortHandle;
 
+
 #[derive(Clone, Default)]
 pub struct Opciones {
     /// Contraseña que se acepta; `None` rechaza toda contraseña.
@@ -26,12 +27,59 @@ pub struct Opciones {
     pub mudo: bool,
     /// De ella sale la llave del servidor: otra semilla, otra huella.
     pub semilla_llave: u8,
+    /// Si está, los comandos ven un `sudo` de mentira que acepta esta
+    /// contraseña (vacía: no pide ninguna).
+    pub sudo: Option<String>,
 }
 
 pub struct Servidor {
     runtime: Option<tokio::runtime::Runtime>,
     puerto: u16,
     conexiones: Arc<Mutex<Vec<std::net::TcpStream>>>,
+    _caja: Option<tempfile::TempDir>,
+}
+
+const SUDO_FALSO: &str = r#"#!/bin/sh
+# sudo de mentira para las pruebas: -n -v | [-k] -S -p '' -- comando...
+aqui=$(dirname "$0")
+clave=$(cat "$aqui/clave")
+if [ "$1" = "-n" ]; then
+    [ -z "$clave" ] && exit 0
+    echo "sudo: a password is required" >&2
+    exit 1
+fi
+[ "$1" = "-k" ] && shift
+shift 4
+if [ -n "$clave" ]; then
+    IFS= read -r dada
+    if [ "$dada" != "$clave" ]; then
+        echo "Sorry, try again." >&2
+        exit 1
+    fi
+fi
+PANEL_FALSO_ROOT=1
+export PANEL_FALSO_ROOT
+exec "$@"
+"#;
+
+const ID_FALSO: &str = r#"#!/bin/sh
+if [ "$1" = "-un" ]; then
+    if [ -n "$PANEL_FALSO_ROOT" ]; then echo root; else echo ana; fi
+    exit 0
+fi
+exec /usr/bin/id "$@"
+"#;
+
+fn caja_de_sudo(clave: &str) -> tempfile::TempDir {
+    use std::os::unix::fs::PermissionsExt;
+    let caja = tempfile::tempdir().expect("carpeta del sudo de mentira");
+    std::fs::write(caja.path().join("clave"), clave).expect("clave");
+    for (nombre, texto) in [("sudo", SUDO_FALSO), ("id", ID_FALSO)] {
+        let ruta = caja.path().join(nombre);
+        std::fs::write(&ruta, texto).expect("guion");
+        std::fs::set_permissions(&ruta, std::fs::Permissions::from_mode(0o755)).expect("permisos");
+    }
+    caja
 }
 
 impl Servidor {
@@ -60,6 +108,8 @@ impl Servidor {
             keys: vec![llave],
             ..Default::default()
         });
+        let caja = opciones.sudo.as_deref().map(caja_de_sudo);
+        let ruta_extra: Option<std::path::PathBuf> = caja.as_ref().map(|c| c.path().to_owned());
         let conexiones: Arc<Mutex<Vec<std::net::TcpStream>>> = Arc::default();
         let lista = conexiones.clone();
         let opciones = Arc::new(opciones);
@@ -75,20 +125,21 @@ impl Servidor {
                 let Ok(flujo) = tokio::net::TcpStream::from_std(flujo) else { continue };
                 let config = config.clone();
                 let opciones = opciones.clone();
+                let ruta_extra = ruta_extra.clone();
                 tokio::spawn(async move {
                     if opciones.mudo {
                         let _flujo = flujo;
                         std::future::pending::<()>().await;
                         return;
                     }
-                    let cliente = Cliente { opciones, canales: HashMap::new() };
+                    let cliente = Cliente { opciones, ruta_extra, canales: HashMap::new() };
                     if let Ok(sesion) = server::run_stream(config, flujo, cliente).await {
                         let _ = sesion.await;
                     }
                 });
             }
         });
-        Servidor { runtime: Some(runtime), puerto, conexiones }
+        Servidor { runtime: Some(runtime), puerto, conexiones, _caja: caja }
     }
 
     pub fn puerto(&self) -> u16 {
@@ -118,6 +169,8 @@ struct Canal {
 
 struct Cliente {
     opciones: Arc<Opciones>,
+    /// Carpeta que va delante del PATH de los comandos.
+    ruta_extra: Option<std::path::PathBuf>,
     canales: HashMap<ChannelId, Canal>,
 }
 
@@ -169,9 +222,15 @@ impl server::Handler for Cliente {
         let comando = String::from_utf8_lossy(datos).into_owned();
         let (envio, mut recibo) = mpsc::unbounded_channel::<Vec<u8>>();
         let asa = sesion.handle();
+        let ruta_extra = self.ruta_extra.clone();
         sesion.channel_success(canal)?;
         let tarea = tokio::spawn(async move {
-            let hijo = tokio::process::Command::new("sh")
+            let mut orden = tokio::process::Command::new("sh");
+            if let Some(extra) = ruta_extra {
+                let actual = std::env::var("PATH").unwrap_or_default();
+                orden.env("PATH", format!("{}:{actual}", extra.display()));
+            }
+            let hijo = orden
                 .arg("-c")
                 .arg(&comando)
                 .stdin(Stdio::piped())
