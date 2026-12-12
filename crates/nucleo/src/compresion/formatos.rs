@@ -298,7 +298,7 @@ impl Formato {
     }
 
     /// El zip se hace con 7-Zip: porque no hay `zip` o porque va cifrado.
-    fn zip_con_7z(entorno: &Entorno, propio: &str, cifrado: bool) -> bool {
+    pub(super) fn zip_con_7z(entorno: &Entorno, propio: &str, cifrado: bool) -> bool {
         !entorno.tiene(&[propio]) || (cifrado && binario_7z(entorno).is_some())
     }
 
@@ -409,8 +409,12 @@ impl Formato {
     /// todo salió como esperaba». En tar es el de los archivos que
     /// cambiaron mientras se los leía; en 7-Zip y rar, el de los que
     /// quedaron afuera. El archivo quedó hecho y sirve.
+    /// En un archivo suelto no hay avisos: con 1 el compresor no creó nada.
     pub fn codigos_aviso(self) -> &'static [i32] {
-        &[1]
+        match self {
+            Self::Flujo(_) => &[],
+            _ => &[1],
+        }
     }
 
     /// Texto del error, o `None` si los parámetros sirven.

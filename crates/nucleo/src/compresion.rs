@@ -5,9 +5,11 @@
 //! Las contraseñas de los archivos cifrados nunca forman parte de un
 //! comando: cada herramienta la pide y la lee de su entrada.
 
+pub mod avance;
 pub mod compresores;
 pub mod entorno;
 pub mod formatos;
+pub mod operacion;
 pub mod parametros;
 
 /// Entornos y valores de ejemplo para las pruebas de este módulo.
