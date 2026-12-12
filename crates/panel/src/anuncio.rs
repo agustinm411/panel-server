@@ -4,6 +4,8 @@
 //! pasa por aquí: queda escrito en la barra de estado, para quien ve, y se
 //! entrega al lector de pantalla, para quien no.
 
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use wxdragon::prelude::*;
@@ -14,11 +16,12 @@ use wxdragon::prelude::*;
 pub struct Anunciador {
     marco: Frame,
     barra: StatusBar,
+    ultimo: Rc<RefCell<String>>,
 }
 
 impl Anunciador {
     pub fn nuevo(marco: &Frame, barra: &StatusBar) -> Self {
-        Self { marco: *marco, barra: *barra }
+        Self { marco: *marco, barra: *barra, ultimo: Rc::default() }
     }
 
     /// Anuncia `texto` cuando el lector termine lo que esté diciendo.
@@ -31,10 +34,16 @@ impl Anunciador {
         self.decir(texto, true);
     }
 
+    /// Lo último que se anunció.
+    pub fn ultimo(&self) -> String {
+        self.ultimo.borrow().clone()
+    }
+
     fn decir(&self, texto: &str, urgente: bool) {
         // La barra de estado tiene un solo renglón.
         let renglon = texto.split_whitespace().collect::<Vec<_>>().join(" ");
         self.barra.set_status_text(&renglon, 0);
+        self.ultimo.replace(renglon.clone());
         // Si el sistema no acepta el anuncio no hay nada que hacer: el
         // texto ya está en la barra de estado.
         // SAFETY: el marco vive mientras vive la aplicación y esto corre en

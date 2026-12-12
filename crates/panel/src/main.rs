@@ -7,28 +7,19 @@ mod anuncio;
 mod dialogos;
 mod estilo;
 mod hilo;
+mod prototipo;
 mod ventana;
 
-use wxdragon::prelude::*;
-
-use ventana::{Seccion, SeccionCreada};
-
-fn inicio(padre: &Panel, _contexto: &ventana::Contexto) -> SeccionCreada {
-    let panel = Panel::builder(padre).build();
-    let foco = panel;
-    SeccionCreada {
-        panel,
-        acciones: Vec::new(),
-        enfocar: std::rc::Rc::new(move || foco.set_focus()),
-        al_mostrar: None,
-        pruebas: Vec::new(),
-    }
-}
-
 fn main() {
-    let autoprueba = std::env::args().any(|a| a == "--autoprueba");
+    let argumentos: Vec<String> = std::env::args().skip(1).collect();
+    let autoprueba = argumentos.iter().any(|a| a == "--autoprueba");
+    // `--seccion=N` abre directamente la sección número N (desde 1).
+    let inicial = argumentos
+        .iter()
+        .find_map(|a| a.strip_prefix("--seccion=")?.parse::<usize>().ok())
+        .map_or(0, |n| n.saturating_sub(1));
     let resultado = wxdragon::main(move |_| {
-        ventana::abrir(vec![Seccion { nombre: "Inicio", crear: inicio }], autoprueba);
+        ventana::abrir(prototipo::secciones(), inicial, autoprueba);
     });
     if let Err(e) = resultado {
         eprintln!("No se pudo iniciar la interfaz: {e}");

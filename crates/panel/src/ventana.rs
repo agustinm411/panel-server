@@ -155,9 +155,10 @@ pub fn rotulo_de_menu(accion: &Accion) -> String {
 /// Hay novedades de tareas sin atender. Lo marca el hilo de cada tarea.
 static TAREAS_CON_NOVEDADES: AtomicBool = AtomicBool::new(false);
 
-/// Abre la ventana principal con estas secciones. Con `autoprueba`, la
+/// Abre la ventana principal con estas secciones, mostrando la de índice
+/// `inicial`. Con `autoprueba`, la
 /// ventana se recorre sola, informa el resultado por la salida y se cierra.
-pub fn abrir(secciones: Vec<Seccion>, autoprueba: bool) {
+pub fn abrir(secciones: Vec<Seccion>, inicial: usize, autoprueba: bool) {
     hilo::iniciar();
     if autoprueba {
         dialogos::automatizar(false);
@@ -328,7 +329,7 @@ pub fn abrir(secciones: Vec<Seccion>, autoprueba: bool) {
     });
     reloj.start(PERIODO_ATENCION, false);
 
-    estado.mostrar(0, false);
+    estado.mostrar(inicial.min(cantidad.saturating_sub(1)), false);
     marco.show(true);
     marco.centre();
     estado.lista.set_focus();
