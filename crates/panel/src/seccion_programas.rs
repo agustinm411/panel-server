@@ -22,6 +22,7 @@ use wxdragon::prelude::*;
 
 use crate::hilo::Vigencia;
 use crate::panel_tarea::{self, PanelTarea};
+use crate::sesion::Resumen;
 use crate::ventana::{Accion, Contexto, Prueba, SeccionCreada};
 use crate::{dialogos, estilo, teclas};
 
@@ -113,6 +114,16 @@ pub fn texto_gestor(lista: Option<&Lista>) -> String {
     format!("{} La columna «Origen» es {origen}.", rotulo_gestor(Some(lista)))
 }
 
+/// En qué máquina se está trabajando, a los efectos de la lista: si hay
+/// conexión y dentro de qué contenedor. Elevar la sesión no la cambia.
+pub fn maquina(resumen: &Resumen) -> (bool, Option<String>) {
+    (resumen.activa, resumen.contenedor.clone())
+}
+
+pub fn texto_agregados(nuevas: usize, leyenda: &str) -> String {
+    if nuevas == 1 { format!("Se agregó 1 paquete. {leyenda}") } else { format!("Se agregaron {nuevas} paquetes. {leyenda}") }
+}
+
 struct Programas {
     contexto: Contexto,
     panel: Panel,
@@ -148,8 +159,8 @@ struct Programas {
     epoca_carga: Cell<u64>,
     /// Solo vale la respuesta del último detalle pedido.
     vigencia: Vigencia,
-    espera_detalle: Timer<Frame>,
-    espera_anuncio: Timer<Frame>,
+    espera_detalle: Timer<Panel>,
+    espera_anuncio: Timer<Panel>,
 }
 
 impl Programas {
@@ -179,6 +190,7 @@ impl Programas {
     /// Agrega a la tabla el tramo que sigue. Devuelve cuántas filas puso.
     fn agregar_tramo(&self) -> usize {
         let Some(lista) = self.lista.borrow().clone() else {
+            self.ajustar_mas(false);
             return 0;
         };
         let visibles = self.visibles.borrow();
@@ -194,6 +206,12 @@ impl Programas {
         self.mostrados.set(desde + cantidad);
         let quedan = self.mostrados.get() < visibles.len();
         drop(visibles);
+        self.ajustar_mas(quedan);
+        cantidad
+    }
+
+    /// Muestra u oculta «Mostrar más» según queden filas, y pone la leyenda.
+    fn ajustar_mas(&self, quedan: bool) {
         if !quedan && self.mas.has_focus() {
             self.tabla.set_focus();
         }
@@ -202,7 +220,14 @@ impl Programas {
             self.panel.layout();
         }
         self.leyenda.set_label(&self.texto_leyenda());
-        cantidad
+    }
+
+    /// Dice cuántos paquetes se encontraron, si hay lista.
+    fn anunciar_leyenda(&self) {
+        let leyenda = self.texto_leyenda();
+        if !leyenda.is_empty() {
+            self.anunciar(&leyenda);
+        }
     }
 
     /// Rehace la tabla con lo que pasa el filtro. El paquete elegido sigue
@@ -255,7 +280,9 @@ impl Programas {
             self.tabla.set_item_state(desde as i64, estado, estado);
             self.tabla.ensure_visible(desde as i64);
         }
-        self.anunciar(&format!("Se agregaron {nuevas} paquetes. {}", self.texto_leyenda()));
+        if self.lista.borrow().is_some() {
+            self.anunciar(&texto_agregados(nuevas, &self.texto_leyenda()));
+        }
     }
 
     /// Cambió la fila elegida: los detalles se piden cuando la selección
@@ -415,7 +442,7 @@ impl Programas {
     /// eleva la sesión si hace falta.
     fn lanzar(self: &Rc<Self>, operacion: Operacion, nombre: String) {
         let Some(lista) = self.lista.borrow().clone() else {
-            return;
+            return dialogos::mensaje(&self.contexto.marco, operacion.titulo(), SIN_LISTA);
         };
         self.ocupado.set(true);
         let yo = self.clone();
@@ -616,8 +643,9 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         epoca: Cell::new(0),
         epoca_carga: Cell::new(0),
         vigencia: Vigencia::default(),
-        espera_detalle: Timer::new(&contexto.marco),
-        espera_anuncio: Timer::new(&contexto.marco),
+        // Del panel y no de la ventana: se van con la sección.
+        espera_detalle: Timer::new(&panel),
+        espera_anuncio: Timer::new(&panel),
     });
 
     for (boton, control) in botones {
@@ -637,12 +665,12 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         let es_intro = tecla.codigo == WXK_RETURN || tecla.codigo == WXK_NUMPAD_ENTER;
         if es_intro {
             s.espera_anuncio.stop();
-            s.anunciar(&s.texto_leyenda());
+            s.anunciar_leyenda();
         }
         es_intro
     });
     let s = seccion.clone();
-    seccion.espera_anuncio.on_tick(move |_| s.anunciar(&s.texto_leyenda()));
+    seccion.espera_anuncio.on_tick(move |_| s.anunciar_leyenda());
     let s = seccion.clone();
     seccion.espera_detalle.on_tick(move |_| s.pedir_detalle());
 
@@ -673,10 +701,10 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     // Al desconectar, o al entrar o salir de un contenedor, los paquetes
     // son los de otra máquina.
     let s = seccion.clone();
-    let visto = RefCell::new((false, None::<String>));
+    // La sección se crea ya conectada: se parte de la máquina actual.
+    let visto = RefCell::new(maquina(&contexto.sesion.resumen()));
     contexto.sesion.al_cambiar(move || {
-        let resumen = s.contexto.sesion.resumen();
-        let ahora = (resumen.activa, resumen.contenedor);
+        let ahora = maquina(&s.contexto.sesion.resumen());
         if *visto.borrow() == ahora {
             return;
         }

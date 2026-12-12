@@ -7,6 +7,7 @@ use nucleo::paquetes::{self, Gestor, Paquete};
 use nucleo::programas::{self as logica, Accion, Simulacion};
 
 use super::{ErrorOperacion, Remoto};
+use crate::error::ErrorRemoto;
 
 #[cfg(test)]
 mod tests;
@@ -57,6 +58,12 @@ fn primera_salida(r: &dyn Remoto, comandos: &[String]) -> Result<String, ErrorOp
     }))
 }
 
+/// Si con este error no tiene sentido seguir: no hay con quién hablar. Un
+/// comando que no respondió a tiempo no es eso.
+fn corta(error: &ErrorRemoto) -> bool {
+    !matches!(error, ErrorRemoto::Otro(_))
+}
+
 /// Lee la lista entera. `decir` recibe lo que se va haciendo.
 pub fn cargar(r: &dyn Remoto, decir: &mut dyn FnMut(&str)) -> Result<Lista, ErrorOperacion> {
     decir("Identificando el gestor de paquetes del servidor...");
@@ -72,7 +79,7 @@ pub fn cargar(r: &dyn Remoto, decir: &mut dyn FnMut(&str)) -> Result<Lista, Erro
     // desinstalar. Se avisa y se sigue.
     let (disponibles, aviso) = match primera_salida(r, &gestor.cmds_disponibles()) {
         Ok(salida) => (gestor.leer_disponibles(&salida), String::new()),
-        Err(error @ ErrorOperacion::Remoto(_)) => return Err(error),
+        Err(ErrorOperacion::Remoto(error)) if corta(&error) => return Err(error.into()),
         Err(error) => (Vec::new(), format!("  No se pudo leer el repositorio: {error}")),
     };
 

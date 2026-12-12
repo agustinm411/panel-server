@@ -51,7 +51,7 @@ jobs:
       - name: Juntar lo que se entrega
         run: |
           mkdir entrega
-          cp target/release/panel-admin acerca/TERCEROS.md entrega/
+          cp target/release/panel-admin acerca/TERCEROS.md LICENSE entrega/
       - uses: actions/upload-artifact@v4
         with:
           name: panel-admin-linux-x64
@@ -74,7 +74,7 @@ jobs:
         shell: bash
         run: |
           mkdir entrega
-          cp target/release/panel-admin.exe acerca/TERCEROS.md entrega/
+          cp target/release/panel-admin.exe acerca/TERCEROS.md LICENSE entrega/
       - uses: actions/upload-artifact@v4
         with:
           name: panel-admin-windows-x64

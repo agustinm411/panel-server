@@ -75,12 +75,23 @@ fn si_el_repositorio_no_se_puede_leer_queda_lo_instalado() {
     let r = Doble::nuevo().con("cat /etc/os-release", &[bien(DEBIAN)]).con("LC_ALL=C dpkg-query -W", &[mal("", 2)]);
     assert_eq!(cargar(&r, &mut |_| {}).unwrap_err(), ErrorOperacion::fallo("el comando devolvió el código 2"));
 
-    // Un corte de conexión no es un aviso.
+    // Un comando que no responde a tiempo también es un aviso.
     let r = Doble::nuevo()
         .con("cat /etc/os-release", &[bien(DEBIAN)])
         .con("LC_ALL=C dpkg-query -W", &[bien(DPKG)])
-        .con_error("LC_ALL=C apt-cache pkgnames", "se cortó");
-    assert!(matches!(cargar(&r, &mut |_| {}).unwrap_err(), ErrorOperacion::Remoto(_)));
+        .con_error("LC_ALL=C apt-cache pkgnames", "El comando superó el tiempo límite de 300s");
+    let lista = cargar(&r, &mut |_| {}).unwrap();
+    assert_eq!(lista.paquetes.len(), 3);
+    assert_eq!(lista.aviso, "  No se pudo leer el repositorio: El comando superó el tiempo límite de 300s");
+}
+
+#[test]
+fn un_corte_de_conexion_no_es_un_aviso() {
+    for error in [ErrorRemoto::ConexionPerdida, ErrorRemoto::SinSesion, ErrorRemoto::Cancelada] {
+        assert!(corta(&error), "{error:?}");
+    }
+    assert!(corta(&ErrorRemoto::ContenedorPerdido("ya no está".into())));
+    assert!(!corta(&ErrorRemoto::Otro("tiempo".into())));
 }
 
 #[test]

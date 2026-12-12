@@ -14,7 +14,7 @@ lipo -create -output "$APP/Contents/MacOS/panel-admin" \
     target/aarch64-apple-darwin/release/panel-admin \
     target/x86_64-apple-darwin/release/panel-admin
 
-cp acerca/TERCEROS.md "$APP/Contents/Resources/"
+cp acerca/TERCEROS.md LICENSE "$APP/Contents/Resources/"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

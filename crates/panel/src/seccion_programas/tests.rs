@@ -71,3 +71,20 @@ fn titulos_de_los_botones() {
     assert_eq!(titulo(Boton::Operar(Operacion::Instalar)), "Instalar");
     assert_eq!(titulo(Boton::Operar(Operacion::Purgar)), "Purgar configuración");
 }
+
+#[test]
+fn elevar_la_sesion_no_es_cambiar_de_maquina() {
+    use crate::sesion::Resumen;
+    let conectado = Resumen { activa: true, ..Resumen::default() };
+    let elevado = Resumen { root: true, ..conectado.clone() };
+    assert_eq!(maquina(&conectado), maquina(&elevado));
+    let en_contenedor = Resumen { contenedor: Some("web".into()), ..elevado.clone() };
+    assert_ne!(maquina(&elevado), maquina(&en_contenedor));
+    assert_ne!(maquina(&elevado), maquina(&Resumen::default()));
+}
+
+#[test]
+fn lo_que_se_dice_al_agregar_filas() {
+    assert_eq!(texto_agregados(200, "x"), "Se agregaron 200 paquetes. x");
+    assert_eq!(texto_agregados(1, "x"), "Se agregó 1 paquete. x");
+}
