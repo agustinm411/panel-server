@@ -4,6 +4,7 @@
 pub mod archivos;
 pub mod comando;
 pub mod conexion;
+pub mod discos;
 pub mod listado;
 pub mod marcadores;
 pub mod resultado;
