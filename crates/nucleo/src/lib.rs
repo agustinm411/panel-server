@@ -5,7 +5,9 @@ pub mod archivos;
 pub mod comando;
 pub mod conexion;
 pub mod listado;
+pub mod marcadores;
 pub mod resultado;
+pub mod servidor;
 pub mod shell;
 
 pub use resultado::ResultadoComando;

@@ -107,16 +107,21 @@ pub fn descripcion_tipo(entrada: &Entrada) -> &'static str {
 /// Un tamaño en bytes con la unidad que mejor se lee. Lo que no es un
 /// número se devuelve tal cual.
 pub fn tamano_legible(bytes: &str) -> String {
-    let Ok(mut valor) = bytes.trim().parse::<f64>() else {
-        return bytes.to_string();
-    };
+    match bytes.trim().parse::<f64>() {
+        Ok(valor) => tamano(valor),
+        Err(_) => bytes.to_string(),
+    }
+}
+
+/// Lo mismo, para un número de bytes.
+pub fn tamano_bytes(bytes: u64) -> String {
+    tamano(bytes as f64)
+}
+
+fn tamano(mut valor: f64) -> String {
     for unidad in ["B", "KB", "MB", "GB"] {
         if valor < 1024.0 {
-            return if unidad == "B" {
-                format!("{valor:.0} {unidad}")
-            } else {
-                format!("{valor:.1} {unidad}")
-            };
+            return if unidad == "B" { format!("{valor:.0} {unidad}") } else { format!("{valor:.1} {unidad}") };
         }
         valor /= 1024.0;
     }
@@ -356,5 +361,14 @@ mod tests {
         assert!(falta_permiso(&ResultadoComando::nuevo("", "rm: Permiso denegado", 1)));
         assert!(falta_permiso(&ResultadoComando::nuevo("Operation not permitted", "", 1)));
         assert!(!falta_permiso(&ResultadoComando::nuevo("", "No such file", 1)));
+    }
+
+    #[test]
+    fn tamano_de_un_numero() {
+        assert_eq!(tamano_bytes(0), "0 B");
+        assert_eq!(tamano_bytes(1023), "1023 B");
+        assert_eq!(tamano_bytes(1536), "1.5 KB");
+        assert_eq!(tamano_bytes(8000000 * 1024), "7.6 GB");
+        assert_eq!(tamano_bytes(5 * 1024 * 1024 * 1024 * 1024 * 1024), "5120.0 TB");
     }
 }
