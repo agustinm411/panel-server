@@ -9,10 +9,12 @@ legal definitivo lo pone el titular.
 
 ## Estado
 
-Hito 2 de 10: el programa se conecta por SSH (contraseña o llave), recuerda
+Hito 3 de 10: el programa se conecta por SSH (contraseña o llave), recuerda
 credenciales y la llave del servidor, eleva privilegios con sudo y avisa si
-se pierde la conexión. Las secciones de administración llegan en los hitos
-siguientes. Guía de prueba: `docs/pruebas/hito-2-conexion.md`.
+se pierde la conexión; muestra la información del sistema y administra los
+discos (reconocer cambios, ampliar, montar, desmontar, formatear). Las demás
+secciones llegan en los hitos siguientes. Guías de prueba:
+`docs/pruebas/hito-2-conexion.md` y `docs/pruebas/hito-3-servidor.md`.
 
 ## Estructura
 
