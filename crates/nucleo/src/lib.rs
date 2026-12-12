@@ -5,9 +5,12 @@ pub mod archivos;
 pub mod comando;
 pub mod conexion;
 pub mod discos;
+pub mod edicion;
 pub mod listado;
 pub mod marcadores;
+pub mod permisos;
 pub mod resultado;
+pub mod rutas;
 pub mod servidor;
 pub mod shell;
 
