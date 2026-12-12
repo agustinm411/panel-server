@@ -924,6 +924,7 @@ struct Autoprueba {
     mayor_pausa: Duration,
     /// Paso que se había dado justo antes de la pausa más larga.
     paso_pausa: usize,
+    vueltas: u64,
     terminada: bool,
 }
 
@@ -955,6 +956,7 @@ impl Autoprueba {
             ultima_vuelta: ahora,
             mayor_pausa: Duration::ZERO,
             paso_pausa: 0,
+            vueltas: 0,
             terminada: false,
         }
     }
@@ -965,13 +967,16 @@ impl Autoprueba {
         }
         let ahora = Instant::now();
         let pausa = ahora - self.ultima_vuelta;
-        if pausa > self.mayor_pausa {
+        // Hasta la primera vuelta la ventana se está creando: eso es el
+        // arranque, no una pausa de la interfaz.
+        if self.vueltas > 0 && pausa > self.mayor_pausa {
             self.mayor_pausa = pausa;
             self.paso_pausa = self.paso;
         }
         if let Err(motivo) = self.vuelta() {
             self.terminar(Err(motivo));
         }
+        self.vueltas += 1;
         // El tiempo de la propia prueba no cuenta como pausa de la interfaz.
         self.ultima_vuelta = Instant::now();
     }
