@@ -1780,6 +1780,7 @@ version = "0.1.0"
 dependencies = [
  "nucleo",
  "rand",
+ "remoto",
  "russh",
  "serde",
  "serde_json",

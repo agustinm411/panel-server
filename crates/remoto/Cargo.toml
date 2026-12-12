@@ -13,7 +13,12 @@ tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "sync", "
 zeroize = "1"
 serde = { version = "1", features = ["derive"] }
 
+[features]
+# Abre a las pruebas de integración las funciones internas de ejecución.
+pruebas = []
+
 [dev-dependencies]
+remoto = { path = ".", features = ["pruebas"] }
 tempfile = "3"
 rand = "0.10"
 tokio = { version = "1", features = ["process"] }

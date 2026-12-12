@@ -31,7 +31,7 @@ pub struct Opciones {
 pub struct Servidor {
     runtime: Option<tokio::runtime::Runtime>,
     puerto: u16,
-    conexiones: Arc<Mutex<Vec<AbortHandle>>>,
+    conexiones: Arc<Mutex<Vec<std::net::TcpStream>>>,
 }
 
 impl Servidor {
@@ -60,16 +60,22 @@ impl Servidor {
             keys: vec![llave],
             ..Default::default()
         });
-        let conexiones: Arc<Mutex<Vec<AbortHandle>>> = Arc::default();
+        let conexiones: Arc<Mutex<Vec<std::net::TcpStream>>> = Arc::default();
         let lista = conexiones.clone();
         let opciones = Arc::new(opciones);
         runtime.spawn(async move {
             let escucha = tokio::net::TcpListener::from_std(escucha).expect("escucha");
             loop {
                 let Ok((flujo, _)) = escucha.accept().await else { break };
+                // Una copia del enchufe, para poder cortarlo desde fuera.
+                let Ok(flujo) = flujo.into_std() else { continue };
+                if let Ok(copia) = flujo.try_clone() {
+                    lista.lock().unwrap().push(copia);
+                }
+                let Ok(flujo) = tokio::net::TcpStream::from_std(flujo) else { continue };
                 let config = config.clone();
                 let opciones = opciones.clone();
-                let tarea = tokio::spawn(async move {
+                tokio::spawn(async move {
                     if opciones.mudo {
                         let _flujo = flujo;
                         std::future::pending::<()>().await;
@@ -80,7 +86,6 @@ impl Servidor {
                         let _ = sesion.await;
                     }
                 });
-                lista.lock().unwrap().push(tarea.abort_handle());
             }
         });
         Servidor { runtime: Some(runtime), puerto, conexiones }
@@ -92,8 +97,8 @@ impl Servidor {
 
     /// Cierra de golpe todas las conexiones abiertas.
     pub fn cortar(&self) {
-        for tarea in self.conexiones.lock().unwrap().drain(..) {
-            tarea.abort();
+        for enchufe in self.conexiones.lock().unwrap().drain(..) {
+            let _ = enchufe.shutdown(std::net::Shutdown::Both);
         }
     }
 }

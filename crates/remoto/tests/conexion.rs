@@ -186,3 +186,243 @@ fn no_recuerda_la_llave_si_la_autenticacion_falla() {
     let _ = falla(Conexion::conectar(&con_clave(srv.puerto(), "otra"), &h, None));
     assert_eq!(h.huella("127.0.0.1", srv.puerto()), None);
 }
+
+// ---- Ejecución de comandos ----
+
+use remoto::cancelacion::Cancelacion;
+use remoto::error::ErrorRemoto;
+use std::sync::Arc;
+
+fn conectada() -> (Servidor, Arc<Conexion>, tempfile::TempDir) {
+    let carpeta = tempfile::tempdir().unwrap();
+    let srv = Servidor::iniciar(Opciones { clave: Some("s3creta".into()), ..Default::default() });
+    let conexion = Conexion::conectar(&con_clave(srv.puerto(), "s3creta"), &hosts(&carpeta), None).unwrap();
+    (srv, conexion, carpeta)
+}
+
+#[test]
+fn devuelve_salida_errores_y_estado() {
+    let (_srv, c, _d) = conectada();
+    let r = c.prueba_ejecutar("printf hola; printf mal >&2; exit 3", None, Some(30)).unwrap();
+    assert_eq!((r.stdout.as_str(), r.stderr.as_str(), r.estado), ("hola", "mal", 3));
+}
+
+#[test]
+fn la_entrada_llega_al_comando() {
+    let (_srv, c, _d) = conectada();
+    let r = c.prueba_ejecutar("cat", Some("línea ñ\n"), Some(30)).unwrap();
+    assert_eq!(r.stdout, "línea ñ\n");
+    assert_eq!(r.estado, 0);
+}
+
+#[test]
+fn salida_que_no_es_utf8_no_rompe() {
+    let (_srv, c, _d) = conectada();
+    let r = c.prueba_ejecutar("printf 'a\\377b'", None, Some(30)).unwrap();
+    assert_eq!(r.stdout, "a\u{FFFD}b");
+}
+
+#[test]
+fn supera_el_tiempo() {
+    let (_srv, c, _d) = conectada();
+    let inicio = Instant::now();
+    let error = c.prueba_ejecutar("sleep 5", None, Some(1)).unwrap_err();
+    assert_eq!(error, ErrorRemoto::Otro("El comando superó el tiempo límite de 1s".into()));
+    assert!(inicio.elapsed() < Duration::from_secs(3));
+    // La conexión sigue sirviendo.
+    assert_eq!(c.prueba_ejecutar("echo sigue", None, Some(30)).unwrap().stdout, "sigue\n");
+}
+
+#[test]
+fn en_vivo_entrega_las_lineas_a_medida_que_llegan() {
+    let (_srv, c, _d) = conectada();
+    let inicio = Instant::now();
+    let mut lineas: Vec<(String, Duration)> = Vec::new();
+    let r = c
+        .prueba_ejecutar_en_vivo(
+            "printf 'a\\n'; sleep 1; printf 'b\\rc\\n'; printf 'err\\n' >&2",
+            None,
+            Some(30),
+            10,
+            None,
+            &mut |linea| lineas.push((linea.to_owned(), inicio.elapsed())),
+        )
+        .unwrap();
+    let total = inicio.elapsed();
+    assert!(total >= Duration::from_millis(900));
+    assert_eq!(lineas[0].0, "a");
+    assert!(lineas[0].1 < Duration::from_millis(700), "«a» llegó a los {:?}", lineas[0].1);
+    let mut textos: Vec<&str> = lineas.iter().map(|(t, _)| t.as_str()).collect();
+    textos.sort();
+    assert_eq!(textos, ["a", "b", "c", "err"]);
+    assert_eq!(r.stderr, "");
+    assert_eq!(r.estado, 0);
+    let mut ultimas: Vec<&str> = r.stdout.lines().collect();
+    ultimas.sort();
+    assert_eq!(ultimas, ["a", "b", "c", "err"]);
+}
+
+#[test]
+fn en_vivo_la_ultima_linea_sin_salto_tambien_llega_y_solo_recuerda_las_ultimas() {
+    let (_srv, c, _d) = conectada();
+    let mut lineas = Vec::new();
+    let r = c
+        .prueba_ejecutar_en_vivo("printf '1\\n2\\n3\\nfin'; exit 2", None, Some(30), 2, None, &mut |l| {
+            lineas.push(l.to_owned())
+        })
+        .unwrap();
+    assert_eq!(lineas, ["1", "2", "3", "fin"]);
+    assert_eq!(r.stdout, "3\nfin");
+    assert_eq!(r.estado, 2);
+}
+
+#[test]
+fn en_vivo_sin_senales_de_vida() {
+    let (_srv, c, _d) = conectada();
+    let error = c.prueba_ejecutar_en_vivo("sleep 5", None, Some(1), 10, None, &mut |_| {}).unwrap_err();
+    assert_eq!(error, ErrorRemoto::Otro("El comando estuvo 1s sin dar señales de vida".into()));
+}
+
+#[test]
+fn cancelar_corta_el_comando() {
+    let (_srv, c, _d) = conectada();
+    let cancelacion = Cancelacion::nueva();
+    let otra = cancelacion.clone();
+    let hilo = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(200));
+        otra.cancelar();
+    });
+    let inicio = Instant::now();
+    let error =
+        c.prueba_ejecutar_en_vivo("sleep 30", None, Some(30), 10, Some(&cancelacion), &mut |_| {}).unwrap_err();
+    assert_eq!(error, ErrorRemoto::Cancelada);
+    assert!(inicio.elapsed() < Duration::from_secs(2));
+    hilo.join().unwrap();
+
+    // Cancelada antes de empezar.
+    let error =
+        c.prueba_ejecutar_en_vivo("echo no", None, Some(30), 10, Some(&cancelacion), &mut |_| {}).unwrap_err();
+    assert_eq!(error, ErrorRemoto::Cancelada);
+    // Y la conexión sigue sirviendo.
+    assert_eq!(c.prueba_ejecutar("echo sigue", None, Some(30)).unwrap().stdout, "sigue\n");
+}
+
+fn bytes_al_azar(cuantos: usize) -> Vec<u8> {
+    // Generador simple y repetible; pasa por todos los valores de byte.
+    let mut estado: u32 = 0x1234_5678;
+    let mut datos: Vec<u8> = (0..cuantos)
+        .map(|_| {
+            estado = estado.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (estado >> 24) as u8
+        })
+        .collect();
+    datos[0] = 0x00;
+    datos[1] = 0xFF;
+    datos
+}
+
+#[test]
+fn binario_ida_y_vuelta() {
+    let (_srv, c, _d) = conectada();
+    let datos = bytes_al_azar(1024 * 1024);
+    let mut entrada = std::io::Cursor::new(datos.clone());
+    let mut salida: Vec<u8> = Vec::new();
+    let mut avances: Vec<u64> = Vec::new();
+    let r = c
+        .prueba_ejecutar_binario(
+            "cat; echo aviso >&2",
+            None,
+            Some(&mut entrada),
+            Some(&mut salida),
+            Some(30),
+            None,
+            &mut |hechos| avances.push(hechos),
+        )
+        .unwrap();
+    assert_eq!(salida.len(), datos.len());
+    assert!(salida == datos, "lo que volvió no es lo que se mandó");
+    assert!(avances.windows(2).all(|par| par[0] <= par[1]), "el avance retrocedió");
+    assert_eq!(avances.last().copied(), Some(2 * 1024 * 1024));
+    assert_eq!(r.stdout, "");
+    assert_eq!(r.stderr, "aviso\n");
+    assert_eq!(r.estado, 0);
+}
+
+#[test]
+fn binario_manda_primero_el_texto_previo() {
+    let (_srv, c, _d) = conectada();
+    let mut entrada = std::io::Cursor::new(b"datos".to_vec());
+    let mut salida: Vec<u8> = Vec::new();
+    c.prueba_ejecutar_binario("cat", Some("clave\n"), Some(&mut entrada), Some(&mut salida), Some(30), None, &mut |_| {})
+        .unwrap();
+    assert_eq!(salida, b"clave\ndatos");
+}
+
+#[test]
+fn binario_con_comando_que_no_lee_la_entrada() {
+    let (_srv, c, _d) = conectada();
+    let mut entrada = std::io::Cursor::new(vec![7u8; 8 * 1024 * 1024]);
+    let r = c
+        .prueba_ejecutar_binario(
+            "head -c 10 >/dev/null; echo fin >&2; exit 4",
+            None,
+            Some(&mut entrada),
+            None,
+            Some(30),
+            None,
+            &mut |_| {},
+        )
+        .unwrap();
+    assert_eq!(r.estado, 4);
+    assert_eq!(r.stderr, "fin\n");
+}
+
+#[test]
+fn si_se_corta_la_conexion_lo_dice() {
+    let (srv, c, _d) = conectada();
+    let hilo = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(200));
+        srv.cortar();
+        srv
+    });
+    let inicio = Instant::now();
+    let error = c.prueba_ejecutar("sleep 30", None, Some(30)).unwrap_err();
+    assert_eq!(error, ErrorRemoto::ConexionPerdida);
+    assert!(inicio.elapsed() < Duration::from_secs(5));
+    let _srv = hilo.join().unwrap();
+    assert!(!c.activa());
+    let inicio = Instant::now();
+    assert_eq!(c.prueba_ejecutar("echo x", None, Some(30)).unwrap_err(), ErrorRemoto::ConexionPerdida);
+    assert!(inicio.elapsed() < Duration::from_millis(500));
+}
+
+#[test]
+fn varios_comandos_a_la_vez() {
+    let (_srv, c, _d) = conectada();
+    let hilos: Vec<_> = (0..8)
+        .map(|n| {
+            let c = c.clone();
+            std::thread::spawn(move || c.prueba_ejecutar(&format!("sleep 0.2; echo {n}"), None, Some(30)).unwrap())
+        })
+        .collect();
+    for (n, hilo) in hilos.into_iter().enumerate() {
+        assert_eq!(hilo.join().unwrap().stdout, format!("{n}\n"));
+    }
+}
+
+#[test]
+fn los_errores_tienen_el_texto_del_original() {
+    assert_eq!(ErrorRemoto::SinSesion.to_string(), "No hay una sesión SSH activa");
+    assert_eq!(ErrorRemoto::ConexionPerdida.to_string(), nucleo::comando::CONEXION_PERDIDA);
+    assert_eq!(ErrorRemoto::Cancelada.to_string(), "La operación se canceló");
+    assert_eq!(ErrorRemoto::ContenedorPerdido("se fue".into()).to_string(), "se fue");
+    assert_eq!(ErrorRemoto::NecesitaRoot.to_string(), "Se necesitan privilegios de root");
+    assert_eq!(ErrorRemoto::Otro("x".into()).to_string(), "x");
+    use remoto::tareas::ErrorTarea;
+    assert_eq!(ErrorTarea::from(ErrorRemoto::Cancelada), ErrorTarea::Cancelada("La operación se canceló".into()));
+    assert_eq!(
+        ErrorTarea::from(ErrorRemoto::ConexionPerdida),
+        ErrorTarea::ConexionPerdida(nucleo::comando::CONEXION_PERDIDA.into())
+    );
+    assert_eq!(ErrorTarea::from(ErrorRemoto::NecesitaRoot), ErrorTarea::Otro("Se necesitan privilegios de root".into()));
+}

@@ -34,7 +34,7 @@ struct LlaveVista {
     rechazada: bool,
 }
 
-struct Manejador {
+pub(crate) struct Manejador {
     recordada: Option<String>,
     aceptar: Option<String>,
     vista: Arc<Mutex<LlaveVista>>,
@@ -63,8 +63,8 @@ impl client::Handler for Manejador {
 
 /// Una conexión abierta. Se comparte con `Arc`.
 pub struct Conexion {
-    runtime: tokio::runtime::Runtime,
-    sesion: Handle<Manejador>,
+    pub(crate) runtime: tokio::runtime::Runtime,
+    pub(crate) sesion: Handle<Manejador>,
     descripcion: String,
     usuario: String,
 }
