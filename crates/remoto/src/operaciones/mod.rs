@@ -1,0 +1,117 @@
+//! Las operaciones del programa sobre el servidor: qué se le pide y en qué
+//! orden. Los comandos y la lectura de sus salidas son de `nucleo`.
+
+use std::fmt;
+
+use nucleo::ResultadoComando;
+
+use crate::conexion::{Conexion, Opciones};
+use crate::error::ErrorRemoto;
+
+pub mod discos;
+#[cfg(test)]
+pub(crate) mod doble;
+pub mod servidor;
+
+/// Lo mínimo de una conexión que usan las operaciones.
+pub trait Remoto {
+    /// Corre un comando donde se esté trabajando. `tiempo`, en segundos.
+    fn correr(
+        &self,
+        comando: &str,
+        como_root: bool,
+        entrada: Option<&str>,
+        tiempo: u64,
+    ) -> Result<ResultadoComando, ErrorRemoto>;
+
+    /// Como `correr`, entregando la salida línea a línea mientras llega.
+    fn correr_en_vivo(
+        &self,
+        comando: &str,
+        como_root: bool,
+        tiempo: u64,
+        al_llegar: &mut dyn FnMut(&str),
+    ) -> Result<ResultadoComando, ErrorRemoto>;
+
+    fn exigir_root(&self) -> Result<(), ErrorRemoto>;
+
+    /// El contenedor dentro del cual se está trabajando, si hay.
+    fn nombre_contenedor(&self) -> Option<String>;
+}
+
+impl Remoto for Conexion {
+    fn correr(
+        &self,
+        comando: &str,
+        como_root: bool,
+        entrada: Option<&str>,
+        tiempo: u64,
+    ) -> Result<ResultadoComando, ErrorRemoto> {
+        Conexion::correr(self, comando, Opciones { como_root, entrada, tiempo: Some(tiempo) })
+    }
+
+    fn correr_en_vivo(
+        &self,
+        comando: &str,
+        como_root: bool,
+        tiempo: u64,
+        al_llegar: &mut dyn FnMut(&str),
+    ) -> Result<ResultadoComando, ErrorRemoto> {
+        Conexion::correr_en_vivo(self, comando, Opciones { como_root, entrada: None, tiempo: Some(tiempo) }, None, al_llegar)
+    }
+
+    fn exigir_root(&self) -> Result<(), ErrorRemoto> {
+        Conexion::exigir_root(self)
+    }
+
+    fn nombre_contenedor(&self) -> Option<String> {
+        self.contenedor().map(|contenedor| contenedor.nombre)
+    }
+}
+
+/// Por qué no se hizo una operación.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ErrorOperacion {
+    /// Falló la conexión, o falta elevar.
+    Remoto(ErrorRemoto),
+    /// Lo que se pidió no se puede: el texto dice por qué.
+    Validacion(String),
+    /// No se hace dentro de un contenedor.
+    EnContenedor(String),
+    /// El servidor no pudo; `salida` es lo que se ejecutó y lo que respondió.
+    Fallo { mensaje: String, salida: String },
+    /// Ya hay otra operación del mismo grupo en curso.
+    Ocupado(String),
+}
+
+impl ErrorOperacion {
+    pub(crate) fn fallo(mensaje: impl Into<String>) -> Self {
+        ErrorOperacion::Fallo { mensaje: mensaje.into(), salida: String::new() }
+    }
+}
+
+impl fmt::Display for ErrorOperacion {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ErrorOperacion::Remoto(error) => error.fmt(f),
+            ErrorOperacion::Validacion(mensaje)
+            | ErrorOperacion::EnContenedor(mensaje)
+            | ErrorOperacion::Ocupado(mensaje)
+            | ErrorOperacion::Fallo { mensaje, .. } => f.write_str(mensaje),
+        }
+    }
+}
+
+impl std::error::Error for ErrorOperacion {}
+
+impl From<ErrorRemoto> for ErrorOperacion {
+    fn from(error: ErrorRemoto) -> Self {
+        ErrorOperacion::Remoto(error)
+    }
+}
+
+/// El mensaje del comando, o «error desconocido» si no dijo nada.
+pub(crate) fn motivo(resultado: &ResultadoComando) -> String {
+    let mensaje = resultado.mensaje();
+    if mensaje.is_empty() { "error desconocido".to_owned() } else { mensaje }
+}
