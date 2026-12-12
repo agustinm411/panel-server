@@ -1,0 +1,6 @@
+# Dependencias del Panel de Administración (python -m web).
+paramiko>=3.4
+cryptography>=42
+fastapi>=0.115
+uvicorn>=0.30
+python-multipart>=0.0.9

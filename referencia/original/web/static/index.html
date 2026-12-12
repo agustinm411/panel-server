@@ -1,0 +1,1079 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Panel de Administración</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="estilos.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <a class="saltar" href="#principal">Saltar al contenido</a>
+
+  <header class="cabecera">
+    <p class="marca">Panel de Administración</p>
+    <div id="cuenta" class="cuenta" hidden>
+      <p id="resumen-sesion" class="resumen-sesion"></p>
+      <button type="button" id="boton-desconectar" hidden>Desconectar</button>
+      <button type="button" id="boton-salir">Cerrar sesión web</button>
+    </div>
+  </header>
+
+  <!-- Los avisos que no requieren respuesta se leen aquí, sin mover el foco. -->
+  <p id="estado" class="estado" role="status" aria-live="polite"></p>
+
+  <main id="principal" tabindex="-1">
+
+    <!-- ============ Entrar a la web ============ -->
+    <section data-vista="entrar" hidden aria-labelledby="t-entrar">
+      <h1 id="t-entrar" tabindex="-1">Entrar</h1>
+      <form id="form-entrar" class="formulario" novalidate>
+        <p id="error-entrar" class="error" role="alert"></p>
+        <div class="campo">
+          <label for="entrar-usuario">Usuario</label>
+          <input id="entrar-usuario" name="usuario" autocomplete="username"
+                 autocapitalize="none" spellcheck="false" required>
+        </div>
+        <div class="campo">
+          <label for="entrar-clave">Contraseña</label>
+          <input id="entrar-clave" name="clave" type="password"
+                 autocomplete="current-password" required>
+        </div>
+        <div class="acciones">
+          <button type="submit" class="principal">Entrar</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- ============ Conexión SSH ============ -->
+    <section data-vista="conectar" hidden aria-labelledby="t-conectar">
+      <h1 id="t-conectar" tabindex="-1">Conectar a un servidor</h1>
+      <form id="form-conectar" class="formulario" novalidate>
+        <p id="error-conectar" class="error" role="alert"></p>
+
+        <div id="bloque-perfiles" class="campo" hidden>
+          <label for="perfil">Credenciales guardadas</label>
+          <div class="en-linea">
+            <select id="perfil" name="perfil"></select>
+            <button type="button" id="boton-eliminar-perfil">Eliminar</button>
+          </div>
+          <p id="aviso-perfil" class="nota"></p>
+        </div>
+        <p id="nota-remoto" class="nota" hidden>
+          Está entrando desde otro equipo: las credenciales guardadas solo
+          se ofrecen en el equipo que corre el servidor. Escriba la
+          contraseña o elija el archivo de su llave; la llave se usa solo
+          para esta conexión y no se guarda.
+        </p>
+
+        <div class="campo">
+          <label for="servidor">Servidor</label>
+          <input id="servidor" name="servidor" autocapitalize="none"
+                 spellcheck="false" required>
+        </div>
+        <div class="campo corto">
+          <label for="puerto">Puerto SSH</label>
+          <input id="puerto" name="puerto" type="number" min="1" max="65535"
+                 value="22" required>
+        </div>
+        <div class="campo">
+          <label for="usuario-ssh">Nombre de usuario</label>
+          <input id="usuario-ssh" name="usuario" autocapitalize="none"
+                 spellcheck="false" autocomplete="off" required>
+        </div>
+
+        <fieldset class="campo">
+          <legend>Autenticación</legend>
+          <label class="opcion"><input type="radio" name="autenticacion"
+                 value="password" checked> Contraseña</label>
+          <label class="opcion"><input type="radio" name="autenticacion"
+                 value="key"> Llave SSH</label>
+        </fieldset>
+
+        <div id="bloque-clave" class="campo">
+          <label for="password">Contraseña</label>
+          <input id="password" name="password" type="password"
+                 autocomplete="off">
+          <p id="nota-clave-guardada" class="nota" hidden>
+            Si la deja vacía, se usa la contraseña guardada.
+          </p>
+        </div>
+
+        <div id="bloque-llave" hidden>
+          <div class="campo">
+            <label for="llave">Archivo de llave SSH</label>
+            <input id="llave" name="llave" type="file">
+          </div>
+          <div id="bloque-ruta-llave" class="campo" hidden>
+            <label for="ruta-llave">O ruta de la llave en este equipo</label>
+            <input id="ruta-llave" name="ruta_llave" spellcheck="false"
+                   aria-describedby="nota-ruta-llave">
+            <p id="nota-ruta-llave" class="nota">Se usa si no elige un archivo.</p>
+          </div>
+          <div class="campo">
+            <label for="frase">Frase de paso de la llave (si tiene)</label>
+            <input id="frase" name="frase" type="password" autocomplete="off">
+          </div>
+        </div>
+
+        <div id="bloque-recordar" class="campo" hidden>
+          <label class="opcion"><input type="checkbox" id="recordar"
+                 name="recordar" value="true"> Recordar estas credenciales</label>
+        </div>
+
+        <div class="acciones">
+          <button type="submit" class="principal">Conectar</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- ============ Panel principal ============ -->
+    <section data-vista="panel" hidden aria-labelledby="t-panel">
+      <h1 id="t-panel" tabindex="-1">Panel de Administración</h1>
+      <p id="panel-destino"></p>
+      <ul class="menu-panel">
+        <li><button type="button" id="boton-salir-contenedor" hidden>Salir del contenedor</button></li>
+        <li><button type="button" id="boton-elevar">Solicitar elevación de privilegios</button></li>
+        <li><button type="button" data-ir="usuarios">Administración de usuarios</button></li>
+        <li><button type="button" data-ir="programas">Administrador de programas</button></li>
+        <li><button type="button" data-ir="archivos">Administrador de archivos</button></li>
+        <li><button type="button" data-ir="bd">Bases de datos</button></li>
+        <li><button type="button" data-ir="correo">Cuentas de correo electrónico</button></li>
+        <li><button type="button" data-ir="compresion">Compresión de archivos</button></li>
+        <li><button type="button" data-ir="contenedores" id="boton-contenedores">Gestor de contenedores</button></li>
+        <li><button type="button" data-ir="servidor">Servidor</button></li>
+      </ul>
+
+    </section>
+
+    <!-- ============ Servidor ============ -->
+    <section data-vista="servidor" hidden aria-labelledby="t-servidor">
+      <h1 id="t-servidor" tabindex="-1">Servidor</h1>
+      <p><a href="#/panel">Volver al panel</a></p>
+      <ul class="menu-panel">
+        <li><button type="button" data-ir="servidor/info">Información del sistema</button></li>
+        <li><button type="button" data-ir="servidor/discos">Administración de discos</button></li>
+      </ul>
+    </section>
+
+    <section data-vista="servidor-info" hidden aria-labelledby="t-servidor-info">
+      <h1 id="t-servidor-info" tabindex="-1">Información del sistema</h1>
+      <p><a href="#/servidor">Volver a Servidor</a></p>
+      <p id="srv-aviso" class="recuadro" hidden></p>
+      <div class="botonera" role="group" aria-label="Acciones sobre la información del sistema">
+        <button type="button" id="srv-actualizar">Actualizar</button>
+      </div>
+      <div id="srv-datos"></div>
+    </section>
+
+    <section data-vista="servidor-discos" hidden aria-labelledby="t-servidor-discos">
+      <h1 id="t-servidor-discos" tabindex="-1">Administración de discos</h1>
+      <p><a href="#/servidor">Volver a Servidor</a></p>
+      <p id="dsc-aviso" class="recuadro" hidden></p>
+      <div class="botonera" role="group" aria-label="Acciones sobre discos">
+        <button type="button" data-disco="actualizar">Actualizar</button>
+        <button type="button" data-disco="reconocer">Reconocer cambios</button>
+        <button type="button" data-disco="ampliar">Ampliar</button>
+        <button type="button" data-disco="montar">Montar</button>
+        <button type="button" data-disco="desmontar">Desmontar</button>
+        <button type="button" data-disco="formatear">Formatear</button>
+      </div>
+      <p id="dsc-detalle" class="nota"></p>
+      <div class="tabla-contenedor">
+        <table class="tabla">
+          <caption class="solo-lector">Discos y particiones del servidor. Elija uno con el botón de opción de su fila.</caption>
+          <thead>
+            <tr>
+              <th scope="col" class="col-marca"><span class="solo-lector">Elegir</span></th>
+              <th scope="col">Dispositivo</th><th scope="col">Tipo</th>
+              <th scope="col">Tamaño</th><th scope="col">Sistema de archivos</th>
+              <th scope="col">Montado en</th><th scope="col">Uso</th>
+              <th scope="col">Libre detrás</th><th scope="col">Etiqueta</th>
+            </tr>
+          </thead>
+          <tbody id="cuerpo-discos"></tbody>
+        </table>
+      </div>
+      <section id="dsc-panel" class="panel-tarea" hidden aria-labelledby="dsc-t-tarea">
+        <h2 id="dsc-t-tarea" tabindex="-1">Última operación</h2>
+        <p id="dsc-estado"></p>
+        <label for="dsc-salida">Salida del servidor</label>
+        <textarea id="dsc-salida" readonly rows="10" wrap="off" spellcheck="false"></textarea>
+      </section>
+    </section>
+
+    <!-- ============ Administrador de archivos ============ -->
+    <section data-vista="archivos" hidden aria-labelledby="t-archivos">
+      <h1 id="t-archivos" tabindex="-1">Administrador de archivos</h1>
+      <p><a href="#/panel">Volver al panel</a></p>
+
+      <form id="form-ruta" class="barra-ruta">
+        <label for="campo-ruta">Ruta</label>
+        <input id="campo-ruta" spellcheck="false" autocapitalize="none">
+        <button type="submit">Ir</button>
+      </form>
+
+      <div class="botonera" role="group" aria-label="Acciones sobre archivos">
+        <button type="button" data-accion="subir_nivel" aria-keyshortcuts="Backspace">Subir un nivel</button>
+        <button type="button" data-accion="subir_archivos" aria-keyshortcuts="Control+U">Subir archivos…</button>
+        <button type="button" data-accion="subir_carpeta" aria-keyshortcuts="Control+Shift+U">Subir carpeta…</button>
+        <button type="button" data-accion="descargar" aria-keyshortcuts="Control+D">Descargar</button>
+        <button type="button" data-accion="comprimir">Comprimir…</button>
+        <button type="button" data-accion="copiar" aria-keyshortcuts="Control+C">Copiar</button>
+        <button type="button" data-accion="cortar" aria-keyshortcuts="Control+X">Cortar</button>
+        <button type="button" data-accion="pegar" aria-keyshortcuts="Control+V">Pegar</button>
+        <button type="button" data-accion="eliminar" aria-keyshortcuts="Delete">Eliminar</button>
+        <button type="button" data-accion="permisos">Cambiar permisos…</button>
+        <button type="button" data-accion="propietario">Cambiar propietario…</button>
+        <button type="button" data-accion="actualizar" aria-keyshortcuts="F5">Actualizar</button>
+      </div>
+      <input type="file" id="entrada-archivos" multiple hidden>
+      <input type="file" id="entrada-carpeta" webkitdirectory hidden>
+
+      <div id="progreso" class="progreso" hidden>
+        <label for="barra-progreso" id="texto-progreso">Subiendo…</label>
+        <progress id="barra-progreso" max="100" value="0"></progress>
+        <button type="button" id="cancelar-progreso">Cancelar</button>
+      </div>
+
+      <div class="tabla-contenedor">
+        <table id="tabla-archivos" class="tabla">
+          <caption id="leyenda-tabla">Contenido de la carpeta</caption>
+          <thead>
+            <tr>
+              <th scope="col" class="col-marca">
+                <input type="checkbox" id="marcar-todo"
+                       aria-label="Seleccionar todos">
+              </th>
+              <th scope="col">Nombre</th>
+              <th scope="col">Tipo</th>
+              <th scope="col">Tamaño</th>
+              <th scope="col">Permisos</th>
+              <th scope="col">Propietario</th>
+              <th scope="col">Grupo</th>
+              <th scope="col">Modificado</th>
+            </tr>
+          </thead>
+          <tbody id="cuerpo-archivos"></tbody>
+        </table>
+      </div>
+
+      <details class="ayuda">
+        <summary>Atajos de teclado</summary>
+        <p>Funcionan cuando el foco está en la lista de archivos o en los botones de acciones.</p>
+        <dl>
+          <dt>Retroceso</dt><dd>Subir un nivel</dd>
+          <dt>Control+U</dt><dd>Subir archivos</dd>
+          <dt>Control+Mayúsculas+U</dt><dd>Subir carpeta</dd>
+          <dt>Control+D</dt><dd>Descargar lo seleccionado</dd>
+          <dt>Control+C, Control+X, Control+V</dt><dd>Copiar, cortar y pegar</dd>
+          <dt>Suprimir</dt><dd>Eliminar lo seleccionado</dd>
+          <dt>F5</dt><dd>Actualizar</dd>
+        </dl>
+      </details>
+    </section>
+
+    <!-- ============ Usuarios y grupos ============ -->
+    <section data-vista="usuarios" hidden aria-labelledby="t-usuarios">
+      <h1 id="t-usuarios" tabindex="-1">Administración de usuarios y grupos</h1>
+      <p><a href="#/panel">Volver al panel</a></p>
+
+      <section class="bloque" aria-labelledby="t-lista-usuarios">
+        <h2 id="t-lista-usuarios">Usuarios del servidor</h2>
+        <div class="botonera" role="group" aria-label="Acciones sobre usuarios">
+          <button type="button" data-cuenta="agregar-usuario">Agregar usuario</button>
+          <button type="button" data-cuenta="modificar-usuario">Modificar usuario</button>
+          <button type="button" data-cuenta="eliminar-usuario">Eliminar usuario</button>
+        </div>
+        <div class="tabla-contenedor">
+          <table class="tabla">
+            <caption class="solo-lector">Usuarios del servidor. Elija uno con el botón de opción de su fila.</caption>
+            <thead>
+              <tr>
+                <th scope="col" class="col-marca"><span class="solo-lector">Elegir</span></th>
+                <th scope="col">Usuario</th><th scope="col">UID</th>
+                <th scope="col">GID</th><th scope="col">Directorio</th>
+                <th scope="col">Shell</th>
+              </tr>
+            </thead>
+            <tbody id="cuerpo-usuarios"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="bloque" aria-labelledby="t-lista-grupos">
+        <h2 id="t-lista-grupos">Grupos del servidor</h2>
+        <div class="botonera" role="group" aria-label="Acciones sobre grupos">
+          <button type="button" data-cuenta="agregar-grupo">Agregar grupo</button>
+          <button type="button" data-cuenta="modificar-grupo">Modificar grupo</button>
+          <button type="button" data-cuenta="eliminar-grupo">Eliminar grupo</button>
+        </div>
+        <div class="tabla-contenedor">
+          <table class="tabla">
+            <caption class="solo-lector">Grupos del servidor. Elija uno con el botón de opción de su fila.</caption>
+            <thead>
+              <tr>
+                <th scope="col" class="col-marca"><span class="solo-lector">Elegir</span></th>
+                <th scope="col">Grupo</th><th scope="col">GID</th>
+                <th scope="col">Miembros</th>
+              </tr>
+            </thead>
+            <tbody id="cuerpo-grupos"></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+
+    <!-- ============ Administrador de programas ============ -->
+    <section data-vista="programas" hidden aria-labelledby="t-programas">
+      <h1 id="t-programas" tabindex="-1">Administrador de programas</h1>
+      <p><a href="#/panel">Volver al panel</a></p>
+      <p id="programas-gestor"></p>
+
+      <form id="form-busqueda" class="barra-ruta" role="search">
+        <label for="texto-busqueda">Buscar</label>
+        <input id="texto-busqueda" type="search" spellcheck="false" autocapitalize="none">
+        <label for="modo-busqueda">Mostrar</label>
+        <select id="modo-busqueda">
+          <option value="0">Todos</option>
+          <option value="1">Instalados</option>
+          <option value="2">Disponibles</option>
+        </select>
+        <button type="submit">Buscar</button>
+      </form>
+
+      <div class="botonera" role="group" aria-label="Acciones sobre paquetes">
+        <button type="button" data-paquete="instalar">Instalar</button>
+        <button type="button" data-paquete="desinstalar">Desinstalar</button>
+        <button type="button" data-paquete="purgar">Purgar configuración</button>
+        <button type="button" data-paquete="actualizar">Actualizar lista</button>
+      </div>
+
+      <section id="panel-tarea" class="panel-tarea" hidden aria-labelledby="t-tarea">
+        <h2 id="t-tarea" tabindex="-1">Operación en curso</h2>
+        <p id="estado-tarea"></p>
+        <label for="salida-tarea">Salida del servidor</label>
+        <textarea id="salida-tarea" readonly rows="10" wrap="off" spellcheck="false"></textarea>
+      </section>
+
+      <div class="tabla-contenedor">
+        <table class="tabla">
+          <caption id="leyenda-paquetes">Paquetes</caption>
+          <thead>
+            <tr>
+              <th scope="col" class="col-marca"><span class="solo-lector">Elegir</span></th>
+              <th scope="col">Nombre</th><th scope="col">Versión</th>
+              <th scope="col">Estado</th><th scope="col" id="col-origen">Repositorio</th>
+            </tr>
+          </thead>
+          <tbody id="cuerpo-paquetes"></tbody>
+        </table>
+      </div>
+      <p><button type="button" id="mostrar-mas" hidden>Mostrar más</button></p>
+
+      <section class="bloque" aria-labelledby="t-detalles">
+        <h2 id="t-detalles">Detalles</h2>
+        <label for="texto-detalles" class="solo-lector">Detalles del paquete</label>
+        <textarea id="texto-detalles" readonly rows="12" spellcheck="false"></textarea>
+      </section>
+    </section>
+
+    <!-- ============ Gestor de contenedores ============ -->
+    <section data-vista="contenedores" hidden aria-labelledby="t-contenedores">
+      <h1 id="t-contenedores" tabindex="-1">Gestor de contenedores</h1>
+      <p><a href="#/panel">Volver al panel</a></p>
+
+      <p id="motor-unico"></p>
+      <div id="bloque-motor" class="campo" hidden>
+        <label for="motor">Motor de contenedores</label>
+        <select id="motor"></select>
+      </div>
+
+      <div class="botonera" role="group" aria-label="Acciones sobre contenedores">
+        <button type="button" data-contenedor="anadir">Añadir contenedor…</button>
+        <button type="button" data-contenedor="eliminar">Eliminar contenedor</button>
+        <button type="button" data-contenedor="detener">Detener contenedor</button>
+        <button type="button" data-contenedor="reiniciar">Reiniciar contenedor</button>
+        <button type="button" data-contenedor="arrancar">Arrancar proyecto…</button>
+        <button type="button" data-contenedor="entrar">Entrar a este contenedor</button>
+        <button type="button" data-contenedor="actualizar-imagen">Actualizar imagen…</button>
+        <button type="button" data-contenedor="comprobar">Comprobar actualizaciones</button>
+        <button type="button" data-contenedor="actualizar">Actualizar</button>
+      </div>
+
+      <section id="ct-panel-tarea" class="panel-tarea" hidden aria-labelledby="ct-t-tarea">
+        <h2 id="ct-t-tarea" tabindex="-1">Operación en curso</h2>
+        <p id="ct-estado-tarea"></p>
+        <label for="ct-salida">Salida del servidor</label>
+        <textarea id="ct-salida" readonly rows="10" wrap="off" spellcheck="false"></textarea>
+      </section>
+
+      <div class="tabla-contenedor">
+        <table class="tabla">
+          <caption>Contenedores. Elija uno con el botón de opción de su fila.</caption>
+          <thead>
+            <tr>
+              <th scope="col" class="col-marca"><span class="solo-lector">Elegir</span></th>
+              <th scope="col">Nombre</th><th scope="col">Imagen</th>
+              <th scope="col">Estado</th><th scope="col">Actualización</th>
+              <th scope="col">Puertos</th><th scope="col">ID</th>
+            </tr>
+          </thead>
+          <tbody id="cuerpo-contenedores"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ============ Bases de datos ============ -->
+    <section data-vista="bd" hidden aria-labelledby="t-bd">
+      <nav class="migas" aria-label="Ruta de navegación"><ol></ol></nav>
+      <h1 id="t-bd" tabindex="-1">Bases de datos</h1>
+      <div class="campo">
+        <label for="bd-motor">Motor de base de datos</label>
+        <select id="bd-motor"></select>
+      </div>
+      <div class="botonera" role="group" aria-label="Acciones sobre bases de datos">
+        <button type="button" data-bd="crear">Crear base de datos…</button>
+        <button type="button" data-bd="abrir">Abrir base de datos</button>
+        <button type="button" data-bd="eliminar">Eliminar base de datos</button>
+        <button type="button" data-bd="exportar">Exportar base de datos…</button>
+        <button type="button" data-bd="importar">Importar base de datos…</button>
+        <button type="button" data-bd="actualizar">Actualizar</button>
+      </div>
+      <section id="bd-panel" class="panel-tarea" hidden aria-labelledby="bd-t-avance">
+        <h2 id="bd-t-avance" tabindex="-1">Operación en curso</h2>
+        <label for="bd-barra" id="bd-etiqueta-barra">Avance</label>
+        <progress id="bd-barra" max="100"></progress>
+        <p id="bd-detalle"></p>
+        <p><button type="button" id="bd-cancelar" disabled>Cancelar la operación</button></p>
+      </section>
+      <div class="tabla-contenedor">
+        <table class="tabla">
+          <caption id="bd-leyenda-bases">Bases de datos. Elija una con el botón de opción de su fila.</caption>
+          <thead><tr><th scope="col" class="col-marca"><span class="solo-lector">Elegir</span></th><th scope="col">Nombre</th><th scope="col">Codificación</th><th scope="col">Intercalación</th></tr></thead>
+          <tbody id="bd-cuerpo-bases"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section data-vista="bd-tablas" hidden aria-labelledby="t-bd-tablas">
+      <nav class="migas" aria-label="Ruta de navegación"><ol></ol></nav>
+      <h1 id="t-bd-tablas" tabindex="-1">Base de datos</h1>
+      <div class="botonera" role="group" aria-label="Acciones sobre tablas">
+        <button type="button" data-bdt="crear">Crear tabla…</button>
+        <button type="button" data-bdt="estructura">Estructura</button>
+        <button type="button" data-bdt="filas">Ver y editar filas</button>
+        <button type="button" data-bdt="eliminar">Eliminar tabla</button>
+        <button type="button" data-bdt="privilegios">Privilegios de la base…</button>
+        <button type="button" data-bdt="actualizar">Actualizar</button>
+      </div>
+      <div class="tabla-contenedor">
+        <table class="tabla">
+          <caption id="bd-leyenda-tablas">Tablas. Elija una con el botón de opción de su fila.</caption>
+          <thead><tr><th scope="col" class="col-marca"><span class="solo-lector">Elegir</span></th><th scope="col">Tabla</th><th scope="col">Filas (estimación)</th></tr></thead>
+          <tbody id="bd-cuerpo-tablas"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section data-vista="bd-estructura" hidden aria-labelledby="t-bd-estructura">
+      <nav class="migas" aria-label="Ruta de navegación"><ol></ol></nav>
+      <h1 id="t-bd-estructura" tabindex="-1">Estructura</h1>
+      <div class="botonera" role="group" aria-label="Acciones sobre columnas">
+        <button type="button" data-bde="agregar">Agregar columna…</button>
+        <button type="button" data-bde="modificar">Modificar columna…</button>
+        <button type="button" data-bde="eliminar">Eliminar columna</button>
+        <button type="button" data-bde="renombrar">Renombrar tabla…</button>
+        <button type="button" data-bde="actualizar">Actualizar</button>
+      </div>
+      <div class="tabla-contenedor">
+        <table class="tabla">
+          <caption id="bd-leyenda-columnas">Columnas. Elija una con el botón de opción de su fila.</caption>
+          <thead><tr><th scope="col" class="col-marca"><span class="solo-lector">Elegir</span></th><th scope="col">Nombre</th><th scope="col">Tipo</th><th scope="col">Nulo</th><th scope="col">Clave</th><th scope="col">Predeterminado</th><th scope="col">Extra</th></tr></thead>
+          <tbody id="bd-cuerpo-columnas"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section data-vista="bd-filas" hidden aria-labelledby="t-bd-filas">
+      <nav class="migas" aria-label="Ruta de navegación"><ol></ol></nav>
+      <h1 id="t-bd-filas" tabindex="-1">Filas</h1>
+      <p id="bd-nota-binarias" class="nota" hidden></p>
+      <div class="botonera" role="group" aria-label="Acciones sobre filas">
+        <button type="button" data-bdf="agregar" aria-keyshortcuts="Insert">Agregar fila…</button>
+        <button type="button" data-bdf="editar">Editar fila…</button>
+        <button type="button" data-bdf="eliminar" aria-keyshortcuts="Delete">Eliminar fila</button>
+        <button type="button" data-bdf="actualizar">Actualizar</button>
+      </div>
+      <div class="tabla-contenedor">
+        <table class="tabla">
+          <caption id="bd-leyenda-filas">Filas</caption>
+          <thead><tr id="bd-cabecera-filas"></tr></thead>
+          <tbody id="bd-cuerpo-filas"></tbody>
+        </table>
+      </div>
+      <p><button type="button" id="bd-mas-filas" hidden>Mostrar más</button></p>
+    </section>
+
+    <section data-vista="bd-privilegios" hidden aria-labelledby="t-bd-privilegios">
+      <nav class="migas" aria-label="Ruta de navegación"><ol></ol></nav>
+      <h1 id="t-bd-privilegios" tabindex="-1">Privilegios</h1>
+      <div class="campo">
+        <label for="bd-usuarios">Usuarios del motor</label>
+        <select id="bd-usuarios" size="6"></select>
+      </div>
+      <p><button type="button" id="bd-crear-usuario">Crear usuario…</button></p>
+      <fieldset id="bd-grupo-privilegios">
+        <legend id="bd-leyenda-privilegios">Privilegios</legend>
+        <div id="bd-lista-privilegios" class="rejilla-opciones"></div>
+      </fieldset>
+      <p id="bd-nota-privilegios" class="nota"></p>
+      <div class="botonera" role="group" aria-label="Acciones sobre privilegios">
+        <button type="button" data-bdp="todos">Marcar todos</button>
+        <button type="button" data-bdp="ninguno">Desmarcar todos</button>
+        <button type="button" data-bdp="aplicar" class="principal">Aplicar cambios</button>
+      </div>
+    </section>
+
+    <!-- ============ Cuentas de correo ============ -->
+    <!-- Postfix y Dovecot: el formulario lo arma correo.js con el esquema del servidor. -->
+    <section data-vista="correo" hidden aria-labelledby="t-correo">
+      <h1 id="t-correo" tabindex="-1">Cuentas de correo electrónico</h1>
+      <p><a href="#/panel">Volver al panel</a></p>
+      <p id="correo-resumen" class="nota"></p>
+      <div id="correo-formulario"></div>
+      <div id="correo-acciones" class="acciones" hidden>
+        <button type="button" id="correo-aplicar" class="principal">Revisar y aplicar…</button>
+        <button type="button" id="correo-releer">Volver a leer del servidor</button>
+      </div>
+
+      <section id="correo-tarea" class="panel-tarea" hidden aria-labelledby="correo-t-tarea">
+        <h2 id="correo-t-tarea" tabindex="-1">Operación en curso</h2>
+        <p id="correo-estado-tarea"></p>
+        <label for="correo-salida">Salida del servidor</label>
+        <textarea id="correo-salida" readonly rows="12" wrap="off" spellcheck="false"></textarea>
+        <div class="acciones">
+          <button type="button" id="correo-cancelar" hidden>Cancelar</button>
+        </div>
+      </section>
+    </section>
+
+    <!-- ============ Compresión ============ -->
+    <section data-vista="compresion" hidden aria-labelledby="t-compresion">
+      <h1 id="t-compresion" tabindex="-1">Compresión de archivos</h1>
+      <p><a href="#/panel">Volver al panel</a></p>
+
+      <fieldset class="campo">
+        <legend>Operación</legend>
+        <label class="opcion"><input type="radio" name="cp-modo" value="comprimir" checked> Comprimir</label>
+        <label class="opcion"><input type="radio" name="cp-modo" value="descomprimir"> Descomprimir</label>
+      </fieldset>
+
+      <div class="campo">
+        <label for="cp-formato">Formato</label>
+        <select id="cp-formato"></select>
+      </div>
+
+      <section class="bloque" aria-labelledby="cp-t-elementos">
+        <h2 id="cp-t-elementos">Elementos a comprimir</h2>
+        <div class="botonera" role="group" aria-labelledby="cp-t-elementos">
+          <button type="button" id="cp-agregar">Agregar…</button>
+          <button type="button" id="cp-quitar">Quitar</button>
+          <button type="button" id="cp-limpiar">Quitar todos</button>
+        </div>
+        <div class="tabla-contenedor">
+          <table class="tabla">
+            <caption class="solo-lector" id="cp-leyenda-elementos">Elementos</caption>
+            <thead><tr><th scope="col" class="col-marca"><span class="solo-lector">Elegir</span></th><th scope="col">Nombre</th><th scope="col">Ruta</th></tr></thead>
+            <tbody id="cp-cuerpo"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <fieldset id="cp-grupo-parametros">
+        <legend>Parámetros del formato</legend>
+        <div id="cp-parametros"></div>
+      </fieldset>
+
+      <div class="campo">
+        <label for="cp-destino" id="cp-etiqueta-destino">Archivo de salida</label>
+        <div class="en-linea">
+          <input id="cp-destino" spellcheck="false" autocomplete="off" autocapitalize="none">
+          <button type="button" id="cp-examinar">Examinar…</button>
+        </div>
+      </div>
+      <p id="cp-memoria" class="nota"></p>
+
+      <p>
+        <label for="cp-comando" class="etiqueta-bloque">Comando a ejecutar:</label>
+        <output id="cp-comando" class="comando"></output>
+      </p>
+
+      <div class="acciones">
+        <button type="button" id="cp-ejecutar" class="principal">Comprimir</button>
+        <button type="button" id="cp-cancelar" disabled>Cancelar la operación</button>
+      </div>
+
+      <section id="cp-panel" class="panel-tarea" hidden aria-labelledby="cp-t-avance">
+        <h2 id="cp-t-avance" tabindex="-1">Operación en curso</h2>
+        <label for="cp-barra" id="cp-etiqueta-barra">Avance</label>
+        <progress id="cp-barra" max="100"></progress>
+        <p id="cp-detalle"></p>
+        <p id="cp-ultima" class="nota"></p>
+      </section>
+    </section>
+
+    <!-- ============ Editor ============ -->
+    <section data-vista="editor" hidden aria-labelledby="t-editor">
+      <h1 id="t-editor" tabindex="-1">Editar archivo</h1>
+      <p id="editor-ruta" class="nota"></p>
+      <form id="form-editor" class="editor">
+        <label for="texto-editor" id="etiqueta-editor">Contenido</label>
+        <textarea id="texto-editor" spellcheck="false" autocapitalize="none"
+                  autocomplete="off" wrap="off" rows="24"></textarea>
+        <div class="acciones">
+          <button type="submit" class="principal" aria-keyshortcuts="Control+S">Guardar</button>
+          <button type="button" id="cerrar-editor">Cerrar</button>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <!-- ============ Diálogos ============ -->
+
+  <dialog id="dialogo-mensaje" aria-labelledby="dm-titulo" aria-describedby="dm-texto">
+    <form method="dialog">
+      <h2 id="dm-titulo"></h2>
+      <p id="dm-texto" class="texto-dialogo"></p>
+      <div class="acciones">
+        <button value="si" id="dm-si" class="principal">Aceptar</button>
+        <button value="no" id="dm-no">Cancelar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dialogo-clave" aria-labelledby="dc-titulo">
+    <form method="dialog" id="form-clave">
+      <h2 id="dc-titulo">Elevación de privilegios</h2>
+      <div class="campo">
+        <label for="dc-clave" id="dc-etiqueta">Contraseña</label>
+        <input id="dc-clave" type="password" autocomplete="off">
+      </div>
+      <div class="acciones">
+        <button value="si" class="principal">Aceptar</button>
+        <button value="no" formnovalidate>Cancelar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dialogo-permisos" aria-labelledby="dp-titulo">
+    <form method="dialog" id="form-permisos">
+      <h2 id="dp-titulo">Cambiar permisos</h2>
+      <p id="dp-descripcion"></p>
+      <div class="grupos-permisos">
+        <fieldset>
+          <legend>Propietario</legend>
+          <label class="opcion"><input type="checkbox" data-bit="256"> Lectura</label>
+          <label class="opcion"><input type="checkbox" data-bit="128"> Escritura</label>
+          <label class="opcion"><input type="checkbox" data-bit="64"> Ejecución</label>
+        </fieldset>
+        <fieldset>
+          <legend>Grupo</legend>
+          <label class="opcion"><input type="checkbox" data-bit="32"> Lectura</label>
+          <label class="opcion"><input type="checkbox" data-bit="16"> Escritura</label>
+          <label class="opcion"><input type="checkbox" data-bit="8"> Ejecución</label>
+        </fieldset>
+        <fieldset>
+          <legend>Otros</legend>
+          <label class="opcion"><input type="checkbox" data-bit="4"> Lectura</label>
+          <label class="opcion"><input type="checkbox" data-bit="2"> Escritura</label>
+          <label class="opcion"><input type="checkbox" data-bit="1"> Ejecución</label>
+        </fieldset>
+      </div>
+      <fieldset>
+        <legend>Permisos especiales</legend>
+        <label class="opcion"><input type="checkbox" data-bit="2048"> SetUID (ejecutar como el propietario)</label>
+        <label class="opcion"><input type="checkbox" data-bit="1024"> SetGID (ejecutar como el grupo)</label>
+        <label class="opcion"><input type="checkbox" data-bit="512"> Bit pegajoso (solo el dueño borra)</label>
+      </fieldset>
+      <label class="opcion"><input type="checkbox" id="dp-recursivo"> Aplicar también al contenido de las carpetas</label>
+      <p>Modo resultante: <output id="dp-modo" for="form-permisos"></output></p>
+      <div class="acciones">
+        <button value="si" class="principal">Aceptar</button>
+        <button value="no" formnovalidate>Cancelar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dialogo-propietario" aria-labelledby="do-titulo">
+    <form method="dialog" id="form-propietario">
+      <h2 id="do-titulo">Cambiar propietario</h2>
+      <p id="do-descripcion"></p>
+      <p id="do-error" class="error" role="alert"></p>
+      <div class="campo">
+        <label for="do-usuario">Propietario</label>
+        <input id="do-usuario" autocomplete="off"
+               spellcheck="false" autocapitalize="none">
+      </div>
+      <div class="campo">
+        <label for="do-grupo">Grupo</label>
+        <input id="do-grupo" autocomplete="off"
+               spellcheck="false" autocapitalize="none">
+      </div>
+      <label class="opcion"><input type="checkbox" id="do-recursivo"> Aplicar también al contenido de las carpetas</label>
+      <p class="nota">Cambiar el propietario requiere privilegios de root.</p>
+      <div class="acciones">
+        <button value="si" class="principal">Aceptar</button>
+        <button value="no" formnovalidate>Cancelar</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="dialogo-cuenta" class="ancho" aria-labelledby="dcu-titulo">
+    <form method="dialog" id="form-cuenta" novalidate>
+      <h2 id="dcu-titulo"></h2>
+      <p id="dcu-error" class="error" role="alert"></p>
+      <div id="dcu-campos"></div>
+      <div id="dcu-extra"></div>
+      <fieldset id="dcu-banderas">
+        <legend>Parámetros</legend>
+        <div id="dcu-lista-banderas" class="rejilla-opciones"></div>
+      </fieldset>
+      <p>
+        <label for="dcu-comando" class="etiqueta-bloque">Comando a ejecutar:</label>
+        <output id="dcu-comando" class="comando" for="form-cuenta"></output>
+      </p>
+      <div class="acciones">
+        <button value="si" class="principal">Aceptar</button>
+        <button value="no" formnovalidate>Cancelar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dialogo-texto" class="ancho" aria-labelledby="dt-titulo" aria-describedby="dt-encabezado">
+    <form method="dialog">
+      <h2 id="dt-titulo"></h2>
+      <p id="dt-encabezado" class="texto-dialogo"></p>
+      <label for="dt-texto" class="solo-lector">Detalle</label>
+      <textarea id="dt-texto" readonly rows="14" wrap="off" spellcheck="false"></textarea>
+      <div class="acciones">
+        <button value="si" id="dt-si" class="principal">Aceptar</button>
+        <button value="no" id="dt-no">Cancelar</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="dialogo-selector" class="ancho" aria-labelledby="ds-titulo">
+    <form method="dialog" id="form-selector" novalidate>
+      <h2 id="ds-titulo"></h2>
+      <p id="ds-error" class="error" role="alert"></p>
+      <div class="barra-ruta">
+        <label for="ds-ruta">Carpeta</label>
+        <input id="ds-ruta" spellcheck="false" autocapitalize="none" autocomplete="off">
+        <button type="button" id="ds-ir">Ir</button>
+      </div>
+      <div class="tabla-contenedor selector-tabla">
+        <table class="tabla">
+          <caption id="ds-leyenda">Contenido de la carpeta</caption>
+          <thead>
+            <tr><th scope="col">Nombre</th><th scope="col">Tipo</th>
+                <th scope="col">Tamaño</th><th scope="col">Modificado</th></tr>
+          </thead>
+          <tbody id="ds-cuerpo"></tbody>
+        </table>
+      </div>
+      <p id="ds-ayuda" class="nota"></p>
+      <div class="campo" id="ds-bloque-nombre">
+        <label for="ds-nombre" id="ds-etiqueta-nombre">Archivo</label>
+        <input id="ds-nombre" spellcheck="false" autocapitalize="none" autocomplete="off">
+      </div>
+      <div class="acciones">
+        <button value="si" class="principal">Aceptar</button>
+        <button value="no" formnovalidate>Cancelar</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="dialogo-actualizar-ct" class="ancho" aria-labelledby="dac-titulo" aria-describedby="dac-descripcion dac-estado">
+    <form method="dialog" id="form-actualizar-ct" novalidate>
+      <h2 id="dac-titulo">Actualizar imagen</h2>
+      <p id="dac-error" class="error" role="alert"></p>
+      <p id="dac-descripcion"></p>
+      <p id="dac-estado"></p>
+      <div class="campo" id="dac-bloque-version">
+        <label for="dac-version">Versión (etiqueta de la imagen)</label>
+        <input id="dac-version" list="dac-versiones" spellcheck="false" autocomplete="off" autocapitalize="none">
+        <datalist id="dac-versiones"></datalist>
+        <p class="nota" id="dac-nota-version"></p>
+      </div>
+      <p class="nota" id="dac-motivo"></p>
+      <label class="opcion" id="dac-opcion-construir"><input type="checkbox" id="dac-construir"> Reconstruir la imagen desde un Dockerfile del servidor (en vez de descargarla)</label>
+      <div id="dac-bloque-dockerfile">
+        <div class="campo">
+          <label for="dac-dockerfile">Dockerfile con el que se construye la imagen</label>
+          <div class="en-linea">
+            <input id="dac-dockerfile" spellcheck="false" autocomplete="off" autocapitalize="none">
+            <button type="button" id="dac-examinar">Examinar…</button>
+          </div>
+        </div>
+        <div class="campo">
+          <label for="dac-contexto">Carpeta de construcción (contexto)</label>
+          <input id="dac-contexto" spellcheck="false" autocomplete="off" autocapitalize="none">
+          <p class="nota">Si se deja vacía, se usa la carpeta del Dockerfile.</p>
+        </div>
+      </div>
+      <label class="opcion"><input type="checkbox" id="dac-forzar"> Recrear el contenedor aunque la imagen no haya cambiado</label>
+      <p class="nota" id="dac-parada"></p>
+      <div id="dac-bloque-avisos">
+        <p>Avisos:</p>
+        <ul id="dac-avisos"></ul>
+      </div>
+      <div class="acciones">
+        <button value="si" class="principal">Actualizar</button>
+        <button value="no" formnovalidate>Cancelar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dialogo-montar" aria-labelledby="dmo-titulo" aria-describedby="dmo-texto">
+    <form method="dialog" id="form-montar" novalidate>
+      <h2 id="dmo-titulo">Montar</h2>
+      <p id="dmo-texto"></p>
+      <div class="campo">
+        <label for="dmo-punto">Carpeta donde montar</label>
+        <div class="en-linea">
+          <input id="dmo-punto" spellcheck="false" autocomplete="off" autocapitalize="none">
+          <button type="button" id="dmo-examinar">Examinar…</button>
+        </div>
+        <p class="nota">Si la carpeta no existe, se crea.</p>
+      </div>
+      <label class="opcion"><input type="checkbox" id="dmo-lectura"> Solo lectura</label>
+      <label class="opcion"><input type="checkbox" id="dmo-arranque" checked> Montar al arrancar (agregar a /etc/fstab)</label>
+      <div class="acciones">
+        <button value="si" class="principal">Continuar</button>
+        <button value="no" formnovalidate>Cancelar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dialogo-desmontar" aria-labelledby="dde-titulo" aria-describedby="dde-texto">
+    <form method="dialog" id="form-desmontar">
+      <h2 id="dde-titulo">Desmontar</h2>
+      <p id="dde-texto"></p>
+      <label class="opcion" id="dde-opcion-fstab"><input type="checkbox" id="dde-fstab"> Quitar también de /etc/fstab (no se volverá a montar al arrancar)</label>
+      <div class="acciones">
+        <button value="si" class="principal">Desmontar</button>
+        <button value="no" formnovalidate>Cancelar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dialogo-formatear" aria-labelledby="dfo-titulo" aria-describedby="dfo-texto dfo-peligro">
+    <form method="dialog" id="form-formatear" novalidate>
+      <h2 id="dfo-titulo">Formatear</h2>
+      <p id="dfo-texto"></p>
+      <p id="dfo-peligro" class="recuadro"><strong>Se borrará todo lo que tiene el dispositivo. No se puede deshacer.</strong></p>
+      <div class="campo">
+        <label for="dfo-fs">Sistema de archivos</label>
+        <select id="dfo-fs">
+          <option value="ext4">ext4 (el habitual en Linux)</option>
+          <option value="xfs">xfs</option>
+          <option value="btrfs">btrfs</option>
+          <option value="vfat">vfat (FAT32, se lee también en Windows)</option>
+        </select>
+      </div>
+      <div class="campo">
+        <label for="dfo-etiqueta">Etiqueta (opcional)</label>
+        <input id="dfo-etiqueta" spellcheck="false" autocomplete="off" autocapitalize="none" aria-describedby="dfo-nota-etiqueta">
+        <p class="nota" id="dfo-nota-etiqueta"></p>
+      </div>
+      <div class="campo">
+        <label for="dfo-confirmar" id="dfo-etiqueta-confirmar">Para confirmar, escriba el nombre del dispositivo</label>
+        <input id="dfo-confirmar" spellcheck="false" autocomplete="off" autocapitalize="none">
+      </div>
+      <div class="acciones">
+        <button value="si" class="principal" id="dfo-si" disabled>Continuar</button>
+        <button value="no" formnovalidate>Cancelar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dialogo-entrada" aria-labelledby="de-titulo">
+    <form method="dialog" id="form-entrada" novalidate>
+      <h2 id="de-titulo"></h2>
+      <div class="campo">
+        <label for="de-campo" id="de-etiqueta"></label>
+        <input id="de-campo" spellcheck="false" autocomplete="off" autocapitalize="none">
+      </div>
+      <div class="acciones">
+        <button value="si" class="principal">Aceptar</button>
+        <button value="no" formnovalidate>Cancelar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dialogo-crear-bd" class="ancho" aria-labelledby="dcb-titulo">
+    <form method="dialog" id="form-crear-bd" novalidate>
+      <h2 id="dcb-titulo">Crear base de datos</h2>
+      <p id="dcb-error" class="error" role="alert"></p>
+      <div class="campo">
+        <label for="dcb-nombre">Nombre</label>
+        <input id="dcb-nombre" spellcheck="false" autocomplete="off" autocapitalize="none">
+      </div>
+      <div class="campo">
+        <label for="dcb-codificacion">Codificación</label>
+        <select id="dcb-codificacion"></select>
+      </div>
+      <p>
+        <label for="dcb-sql" class="etiqueta-bloque">SQL que se ejecutará:</label>
+        <output id="dcb-sql" class="comando" for="form-crear-bd"></output>
+      </p>
+      <div class="acciones">
+        <button value="si" class="principal">Aceptar</button>
+        <button value="no" formnovalidate>Cancelar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dialogo-exportar-bd" aria-labelledby="deb-titulo">
+    <form method="dialog" id="form-exportar-bd">
+      <h2 id="deb-titulo">Exportar base de datos</h2>
+      <p id="deb-texto"></p>
+      <fieldset class="campo">
+        <legend>Formato del archivo</legend>
+        <label class="opcion"><input type="radio" name="deb-formato" value="gz" checked> SQL comprimido (.sql.gz)</label>
+        <label class="opcion"><input type="radio" name="deb-formato" value="sql"> SQL sin comprimir (.sql)</label>
+      </fieldset>
+      <fieldset class="campo">
+        <legend>Contenido</legend>
+        <label class="opcion"><input type="radio" name="deb-contenido" value="todo" checked> Estructura y datos</label>
+        <label class="opcion"><input type="radio" name="deb-contenido" value="estructura"> Solo la estructura (tablas vacías)</label>
+      </fieldset>
+      <div class="acciones">
+        <button value="si" class="principal">Exportar</button>
+        <button value="no" formnovalidate>Cancelar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dialogo-importar-bd" class="ancho" aria-labelledby="dib-titulo">
+    <form method="dialog" id="form-importar-bd" novalidate>
+      <h2 id="dib-titulo">Importar base de datos</h2>
+      <p id="dib-error" class="error" role="alert"></p>
+      <p class="nota" id="dib-nota">El archivo se importa en una base de datos nueva, que se crea para
+        la ocasión. Sirve un volcado en SQL de una sola base (.sql o .sql.gz), como el que hace Exportar
+        base de datos. Si la importación falla, la base nueva se elimina.</p>
+      <div class="campo">
+        <label for="dib-archivo">Archivo</label>
+        <input type="file" id="dib-archivo" accept=".sql,.gz,application/sql,application/gzip" aria-describedby="dib-nota">
+      </div>
+      <div class="campo">
+        <label for="dib-nombre">Nombre de la base de datos nueva</label>
+        <input id="dib-nombre" spellcheck="false" autocomplete="off" autocapitalize="none">
+      </div>
+      <div class="acciones">
+        <button value="si" class="principal">Importar</button>
+        <button value="no" formnovalidate>Cancelar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dialogo-crear-tabla" class="ancho" aria-labelledby="dct-titulo">
+    <form method="dialog" id="form-crear-tabla" novalidate>
+      <h2 id="dct-titulo">Crear tabla</h2>
+      <p id="dct-error" class="error" role="alert"></p>
+      <div class="campo">
+        <label for="dct-nombre">Nombre de la tabla</label>
+        <input id="dct-nombre" spellcheck="false" autocomplete="off" autocapitalize="none">
+      </div>
+      <fieldset>
+        <legend>Columnas</legend>
+        <div class="tabla-contenedor">
+          <table class="tabla">
+            <caption class="solo-lector">Columnas de la tabla nueva</caption>
+            <thead><tr><th scope="col" class="col-marca"><span class="solo-lector">Elegir</span></th><th scope="col">Nombre</th><th scope="col">Tipo</th><th scope="col">Nulo</th><th scope="col">Clave</th><th scope="col">Predeterminado</th><th scope="col">Extra</th></tr></thead>
+            <tbody id="dct-cuerpo"></tbody>
+          </table>
+        </div>
+        <div class="botonera">
+          <button type="button" data-dct="agregar">Agregar columna…</button>
+          <button type="button" data-dct="modificar">Modificar…</button>
+          <button type="button" data-dct="quitar">Quitar</button>
+          <button type="button" data-dct="subir">Subir</button>
+          <button type="button" data-dct="bajar">Bajar</button>
+        </div>
+      </fieldset>
+      <p>
+        <label for="dct-sql" class="etiqueta-bloque">SQL que se ejecutará:</label>
+        <output id="dct-sql" class="comando" for="form-crear-tabla"></output>
+      </p>
+      <div class="acciones">
+        <button value="si" class="principal">Crear tabla</button>
+        <button value="no" formnovalidate>Cancelar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dialogo-columna" aria-labelledby="dcol-titulo">
+    <form method="dialog" id="form-columna" novalidate>
+      <h2 id="dcol-titulo">Columna</h2>
+      <p id="dcol-error" class="error" role="alert"></p>
+      <div class="campo-fila">
+        <label for="dcol-nombre">Nombre</label>
+        <input id="dcol-nombre" spellcheck="false" autocomplete="off" autocapitalize="none">
+      </div>
+      <div class="campo-fila">
+        <label for="dcol-tipo">Tipo</label>
+        <input id="dcol-tipo" spellcheck="false" autocomplete="off">
+      </div>
+      <div class="campo-fila">
+        <label for="dcol-modo">Valor predeterminado</label>
+        <select id="dcol-modo">
+          <option value="ninguno">Ninguno</option>
+          <option value="valor">Valor escrito</option>
+          <option value="nulo">NULL</option>
+          <option value="expresion">Expresión SQL (por ejemplo CURRENT_TIMESTAMP)</option>
+        </select>
+      </div>
+      <div class="campo-fila">
+        <label for="dcol-valor">Valor o expresión</label>
+        <input id="dcol-valor" spellcheck="false" autocomplete="off">
+      </div>
+      <label class="opcion"><input type="checkbox" id="dcol-nulo"> Permitir valores nulos (NULL)</label>
+      <label class="opcion"><input type="checkbox" id="dcol-clave"> Clave primaria</label>
+      <label class="opcion"><input type="checkbox" id="dcol-auto"> Autoincremental</label>
+      <div class="acciones">
+        <button value="si" class="principal">Aceptar</button>
+        <button value="no" formnovalidate>Cancelar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dialogo-usuario-bd" aria-labelledby="dub-titulo">
+    <form method="dialog" id="form-usuario-bd" novalidate>
+      <h2 id="dub-titulo">Crear usuario</h2>
+      <p id="dub-error" class="error" role="alert"></p>
+      <div class="campo">
+        <label for="dub-nombre">Nombre de usuario</label>
+        <input id="dub-nombre" spellcheck="false" autocomplete="off" autocapitalize="none">
+      </div>
+      <div class="campo" id="dub-bloque-host">
+        <label for="dub-host">Equipo desde el que se conecta</label>
+        <input id="dub-host" spellcheck="false" autocomplete="off" aria-describedby="dub-ayuda-host">
+        <p id="dub-ayuda-host" class="nota"></p>
+      </div>
+      <div class="campo">
+        <label for="dub-clave">Contraseña</label>
+        <input id="dub-clave" type="password" autocomplete="new-password">
+      </div>
+      <div class="campo">
+        <label for="dub-confirmacion">Confirmar contraseña</label>
+        <input id="dub-confirmacion" type="password" autocomplete="new-password">
+      </div>
+      <div class="acciones">
+        <button value="si" class="principal">Crear</button>
+        <button value="no" formnovalidate>Cancelar</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
