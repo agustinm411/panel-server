@@ -22,7 +22,11 @@ pub const CONEXION_PERDIDA: &str =
 /// `sudo -S` lee la contraseña por la entrada y `-p ''` suprime el pedido,
 /// para que no ensucie la salida. sudo consume solo la primera línea (la
 /// contraseña); el resto le llega al comando.
-pub fn envolver_sudo(comando: &str, clave: Option<&str>, entrada: Option<&str>) -> (String, Option<String>) {
+pub fn envolver_sudo(
+    comando: &str,
+    clave: Option<&str>,
+    entrada: Option<&str>,
+) -> (String, Option<String>) {
     let envuelto = format!("sudo -S -p '' -- /bin/sh -c {}", citar(comando));
     let mut datos = String::new();
     if let Some(clave) = clave.filter(|c| !c.is_empty()) {
@@ -87,7 +91,10 @@ pub fn destino(
         datos.push('\n');
     }
     datos.push_str(entrada.unwrap_or_default());
-    (format!("sudo -k -S -p '' -- {envuelto}"), (!datos.is_empty()).then_some(datos))
+    (
+        format!("sudo -k -S -p '' -- {envuelto}"),
+        (!datos.is_empty()).then_some(datos),
+    )
 }
 
 pub fn mensaje_contenedor_perdido(contenedor: &Contenedor) -> String {
@@ -99,7 +106,12 @@ pub fn mensaje_contenedor_perdido(contenedor: &Contenedor) -> String {
 }
 
 /// Lo que responde Docker cuando el contenedor ya no puede recibir comandos.
-const SIN_CONTENEDOR: [&str; 4] = ["is not running", "no such container", "is paused", "is restarting"];
+const SIN_CONTENEDOR: [&str; 4] = [
+    "is not running",
+    "no such container",
+    "is paused",
+    "is restarting",
+];
 
 /// Si el resultado dice que el contenedor se detuvo o ya no existe.
 pub fn contenedor_perdido(resultado: &ResultadoComando) -> bool {
@@ -107,7 +119,8 @@ pub fn contenedor_perdido(resultado: &ResultadoComando) -> bool {
         return false;
     }
     let texto = format!("{}{}", resultado.stderr, resultado.stdout).to_lowercase();
-    texto.contains("error response from daemon") && SIN_CONTENEDOR.iter().any(|frase| texto.contains(frase))
+    texto.contains("error response from daemon")
+        && SIN_CONTENEDOR.iter().any(|frase| texto.contains(frase))
 }
 
 /// Corta en líneas la salida de un comando a medida que llega.
@@ -128,7 +141,12 @@ pub struct CorteLineas {
 impl CorteLineas {
     /// `recordadas` es cuántas líneas se guardan para explicar un fallo.
     pub fn nuevo(recordadas: usize) -> Self {
-        Self { pendiente: Vec::new(), tras_retorno: false, ultimas: VecDeque::new(), recordadas }
+        Self {
+            pendiente: Vec::new(),
+            tras_retorno: false,
+            ultimas: VecDeque::new(),
+            recordadas,
+        }
     }
 
     /// Recibe un bloque y devuelve las líneas que quedaron completas.
@@ -152,7 +170,11 @@ impl CorteLineas {
 
     /// Las últimas líneas, una por renglón.
     pub fn ultimas(&self) -> String {
-        self.ultimas.iter().map(String::as_str).collect::<Vec<_>>().join("\n")
+        self.ultimas
+            .iter()
+            .map(String::as_str)
+            .collect::<Vec<_>>()
+            .join("\n")
     }
 
     fn cerrar(&mut self) -> String {
@@ -175,11 +197,17 @@ mod tests {
     fn sudo_envuelve_en_sh_y_pasa_la_clave_primero() {
         assert_eq!(
             envolver_sudo("id -un", Some("s3creta"), None),
-            ("sudo -S -p '' -- /bin/sh -c 'id -un'".to_string(), Some("s3creta\n".to_string()))
+            (
+                "sudo -S -p '' -- /bin/sh -c 'id -un'".to_string(),
+                Some("s3creta\n".to_string())
+            )
         );
         assert_eq!(
             envolver_sudo("chpasswd", Some("x"), Some("ana:clave\n")),
-            ("sudo -S -p '' -- /bin/sh -c chpasswd".to_string(), Some("x\nana:clave\n".to_string()))
+            (
+                "sudo -S -p '' -- /bin/sh -c chpasswd".to_string(),
+                Some("x\nana:clave\n".to_string())
+            )
         );
         // Sin clave y sin entrada no se manda nada.
         assert_eq!(envolver_sudo("true", None, None).1, None);
@@ -188,21 +216,35 @@ mod tests {
 
     fn contenedor(sudo: bool, clave: Option<&str>) -> Contenedor {
         Contenedor {
-            id: "abc123".into(), nombre: "web".into(), imagen: "nginx:1.27".into(),
-            docker: "/usr/bin/docker".into(), sudo, clave: clave.map(String::from), usuario: String::new(),
+            id: "abc123".into(),
+            nombre: "web".into(),
+            imagen: "nginx:1.27".into(),
+            docker: "/usr/bin/docker".into(),
+            sudo,
+            clave: clave.map(String::from),
+            usuario: String::new(),
         }
     }
 
     #[test]
     fn fuera_de_un_contenedor_no_cambia_nada() {
-        assert_eq!(destino(None, "ls -la", Some("x"), true), ("ls -la".to_string(), Some("x".to_string())));
+        assert_eq!(
+            destino(None, "ls -la", Some("x"), true),
+            ("ls -la".to_string(), Some("x".to_string()))
+        );
     }
 
     #[test]
     fn dentro_va_por_docker_exec() {
         let c = contenedor(false, None);
-        assert_eq!(destino(Some(&c), "ls -la", None, false).0, "/usr/bin/docker exec -i abc123 sh -c 'ls -la'");
-        assert_eq!(destino(Some(&c), "ls -la", None, true).0, "/usr/bin/docker exec -i -u 0 abc123 sh -c 'ls -la'");
+        assert_eq!(
+            destino(Some(&c), "ls -la", None, false).0,
+            "/usr/bin/docker exec -i abc123 sh -c 'ls -la'"
+        );
+        assert_eq!(
+            destino(Some(&c), "ls -la", None, true).0,
+            "/usr/bin/docker exec -i -u 0 abc123 sh -c 'ls -la'"
+        );
     }
 
     #[test]
@@ -210,21 +252,47 @@ mod tests {
         let c = contenedor(true, Some("s3creta"));
         assert_eq!(
             destino(Some(&c), "cat", Some("hola"), false),
-            ("sudo -k -S -p '' -- /usr/bin/docker exec -i abc123 sh -c cat".to_string(), Some("s3creta\nhola".to_string()))
+            (
+                "sudo -k -S -p '' -- /usr/bin/docker exec -i abc123 sh -c cat".to_string(),
+                Some("s3creta\nhola".to_string())
+            )
         );
-        assert_eq!(destino(Some(&contenedor(true, None)), "true", None, false).1, None);
+        assert_eq!(
+            destino(Some(&contenedor(true, None)), "true", None, false).1,
+            None
+        );
     }
 
     #[test]
     fn reconoce_cuando_docker_dice_que_el_contenedor_ya_no_esta() {
-        let perdido = ResultadoComando::nuevo("", "Error response from daemon: Container abc is not running", 1);
+        let perdido = ResultadoComando::nuevo(
+            "",
+            "Error response from daemon: Container abc is not running",
+            1,
+        );
         assert!(contenedor_perdido(&perdido));
-        for frase in ["No such container: x", "container x is paused", "Container x is restarting"] {
-            assert!(contenedor_perdido(&ResultadoComando::nuevo("", &format!("Error response from daemon: {frase}"), 1)));
+        for frase in [
+            "No such container: x",
+            "container x is paused",
+            "Container x is restarting",
+        ] {
+            assert!(contenedor_perdido(&ResultadoComando::nuevo(
+                "",
+                &format!("Error response from daemon: {frase}"),
+                1
+            )));
         }
         // Si terminó bien, o el error es otro, no.
-        assert!(!contenedor_perdido(&ResultadoComando::nuevo("is not running", "", 0)));
-        assert!(!contenedor_perdido(&ResultadoComando::nuevo("", "ls: is not running", 2)));
+        assert!(!contenedor_perdido(&ResultadoComando::nuevo(
+            "is not running",
+            "",
+            0
+        )));
+        assert!(!contenedor_perdido(&ResultadoComando::nuevo(
+            "",
+            "ls: is not running",
+            2
+        )));
         assert_eq!(
             mensaje_contenedor_perdido(&contenedor(false, None)),
             "El contenedor «web» (nginx:1.27) ya no está en marcha. Pulse «Salir del contenedor» en el panel \
@@ -235,7 +303,10 @@ mod tests {
     #[test]
     fn corta_por_salto_de_linea_y_por_retorno_de_carro() {
         let mut corte = CorteLineas::nuevo(40);
-        assert_eq!(corte.agregar(b"uno\ndos\r\ntres\r 50%\r100%"), vec!["uno", "dos", "tres", " 50%"]);
+        assert_eq!(
+            corte.agregar(b"uno\ndos\r\ntres\r 50%\r100%"),
+            vec!["uno", "dos", "tres", " 50%"]
+        );
         assert_eq!(corte.agregar(b" listo\n"), vec!["100% listo"]);
         assert_eq!(corte.terminar(), None);
         assert_eq!(corte.agregar(b"sin fin"), Vec::<String>::new());

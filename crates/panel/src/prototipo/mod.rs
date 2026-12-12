@@ -12,8 +12,17 @@ use crate::ventana::Seccion;
 /// Las secciones del prototipo.
 pub fn secciones() -> Vec<Seccion> {
     vec![
-        Seccion { nombre: "Tabla", crear: tabla::crear },
-        Seccion { nombre: "Formulario", crear: formulario::crear },
-        Seccion { nombre: "Tarea", crear: tarea::crear },
+        Seccion {
+            nombre: "Tabla",
+            crear: tabla::crear,
+        },
+        Seccion {
+            nombre: "Formulario",
+            crear: formulario::crear,
+        },
+        Seccion {
+            nombre: "Tarea",
+            crear: tarea::crear,
+        },
     ]
 }

@@ -26,7 +26,10 @@ fn carpeta_con(variable: impl Fn(&str) -> Option<PathBuf>) -> PathBuf {
             .unwrap_or_else(|| PathBuf::from("."));
         base.join("cliente-ssh")
     } else if cfg!(target_os = "macos") {
-        casa().join("Library").join("Application Support").join("panel-admin")
+        casa()
+            .join("Library")
+            .join("Application Support")
+            .join("panel-admin")
     } else {
         definida(&variable, "XDG_CONFIG_HOME")
             .unwrap_or_else(|| casa().join(".config"))
@@ -39,12 +42,21 @@ mod pruebas {
     use super::*;
 
     fn entorno<'a>(pares: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<PathBuf> + 'a {
-        move |nombre| pares.iter().find(|(n, _)| *n == nombre).map(|(_, v)| PathBuf::from(v))
+        move |nombre| {
+            pares
+                .iter()
+                .find(|(n, _)| *n == nombre)
+                .map(|(_, v)| PathBuf::from(v))
+        }
     }
 
     #[test]
     fn la_variable_de_pruebas_manda() {
-        let e = entorno(&[(VARIABLE, "/tmp/datos"), ("HOME", "/home/ana"), ("APPDATA", "C:\\x")]);
+        let e = entorno(&[
+            (VARIABLE, "/tmp/datos"),
+            ("HOME", "/home/ana"),
+            ("APPDATA", "C:\\x"),
+        ]);
         assert_eq!(carpeta_con(e), PathBuf::from("/tmp/datos"));
     }
 
@@ -63,7 +75,10 @@ mod pruebas {
             PathBuf::from("/home/ana/.config/panel-admin")
         );
         assert_eq!(
-            carpeta_con(entorno(&[("HOME", "/home/ana"), ("XDG_CONFIG_HOME", "/cfg")])),
+            carpeta_con(entorno(&[
+                ("HOME", "/home/ana"),
+                ("XDG_CONFIG_HOME", "/cfg")
+            ])),
             PathBuf::from("/cfg/panel-admin")
         );
     }

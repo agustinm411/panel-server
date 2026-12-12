@@ -35,8 +35,17 @@ pub(crate) unsafe fn anunciar(ventana: *mut c_void, texto: &str, urgente: bool) 
         }
         let tipo = atk_object_get_type();
         if g_signal_lookup(c"notification".as_ptr(), tipo) != 0 {
-            let urgencia = if urgente { ATK_LIVE_ASSERTIVE } else { ATK_LIVE_POLITE };
-            g_signal_emit_by_name(accesible, c"notification".as_ptr(), texto.as_ptr(), urgencia);
+            let urgencia = if urgente {
+                ATK_LIVE_ASSERTIVE
+            } else {
+                ATK_LIVE_POLITE
+            };
+            g_signal_emit_by_name(
+                accesible,
+                c"notification".as_ptr(),
+                texto.as_ptr(),
+                urgencia,
+            );
             true
         } else if g_signal_lookup(c"announcement".as_ptr(), tipo) != 0 {
             g_signal_emit_by_name(accesible, c"announcement".as_ptr(), texto.as_ptr());

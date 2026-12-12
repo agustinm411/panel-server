@@ -7,7 +7,8 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use nucleo::conexion::{
-    Autenticacion, DatosConexion, FalloConexion, LLAVE_FRASE_INCORRECTA, LLAVE_NO_RECONOCIDA, LLAVE_PROTEGIDA,
+    Autenticacion, DatosConexion, FalloConexion, LLAVE_FRASE_INCORRECTA, LLAVE_NO_RECONOCIDA,
+    LLAVE_PROTEGIDA,
 };
 use remoto::conexion::Conexion;
 use remoto::error::ErrorConexion;
@@ -52,9 +53,16 @@ fn falla(resultado: Result<std::sync::Arc<Conexion>, ErrorConexion>) -> ErrorCon
 #[test]
 fn conecta_con_clave() {
     let carpeta = tempfile::tempdir().unwrap();
-    let srv = Servidor::iniciar(Opciones { clave: Some("s3creta".into()), ..Default::default() });
-    let conexion = Conexion::conectar(&con_clave(srv.puerto(), "s3creta"), &hosts(&carpeta), None).unwrap();
-    assert_eq!(conexion.descripcion(), format!("ana@127.0.0.1:{}", srv.puerto()));
+    let srv = Servidor::iniciar(Opciones {
+        clave: Some("s3creta".into()),
+        ..Default::default()
+    });
+    let conexion =
+        Conexion::conectar(&con_clave(srv.puerto(), "s3creta"), &hosts(&carpeta), None).unwrap();
+    assert_eq!(
+        conexion.descripcion(),
+        format!("ana@127.0.0.1:{}", srv.puerto())
+    );
     assert_eq!(conexion.usuario_remoto(), "ana");
     assert!(conexion.activa());
     conexion.cerrar();
@@ -64,8 +72,15 @@ fn conecta_con_clave() {
 #[test]
 fn clave_equivocada() {
     let carpeta = tempfile::tempdir().unwrap();
-    let srv = Servidor::iniciar(Opciones { clave: Some("s3creta".into()), ..Default::default() });
-    let error = falla(Conexion::conectar(&con_clave(srv.puerto(), "otra"), &hosts(&carpeta), None));
+    let srv = Servidor::iniciar(Opciones {
+        clave: Some("s3creta".into()),
+        ..Default::default()
+    });
+    let error = falla(Conexion::conectar(
+        &con_clave(srv.puerto(), "otra"),
+        &hosts(&carpeta),
+        None,
+    ));
     assert_eq!(error, ErrorConexion::Fallo(FalloConexion::Autenticacion));
 }
 
@@ -75,37 +90,69 @@ fn conecta_con_llave_ed25519_con_y_sin_frase() {
     let mut azar = rand::rng();
     let llave = PrivateKey::random(&mut azar, Algorithm::Ed25519).unwrap();
     let publica = llave.public_key().to_openssh().unwrap();
-    let srv = Servidor::iniciar(Opciones { llave_publica: Some(publica), ..Default::default() });
+    let srv = Servidor::iniciar(Opciones {
+        llave_publica: Some(publica),
+        ..Default::default()
+    });
     let h = hosts(&carpeta);
 
     let simple = carpeta.path().join("id_simple");
-    std::fs::write(&simple, llave.to_openssh(LineEnding::LF).unwrap().as_bytes()).unwrap();
+    std::fs::write(
+        &simple,
+        llave.to_openssh(LineEnding::LF).unwrap().as_bytes(),
+    )
+    .unwrap();
     let conexion = Conexion::conectar(&con_llave(srv.puerto(), &simple, ""), &h, None).unwrap();
     assert!(conexion.activa());
 
     let cifrada = carpeta.path().join("id_cifrada");
     let protegida = llave.encrypt(&mut azar, "frase buena").unwrap();
-    std::fs::write(&cifrada, protegida.to_openssh(LineEnding::LF).unwrap().as_bytes()).unwrap();
-    let conexion = Conexion::conectar(&con_llave(srv.puerto(), &cifrada, "frase buena"), &h, None).unwrap();
+    std::fs::write(
+        &cifrada,
+        protegida.to_openssh(LineEnding::LF).unwrap().as_bytes(),
+    )
+    .unwrap();
+    let conexion =
+        Conexion::conectar(&con_llave(srv.puerto(), &cifrada, "frase buena"), &h, None).unwrap();
     assert!(conexion.activa());
 
-    let error = falla(Conexion::conectar(&con_llave(srv.puerto(), &cifrada, "frase mala"), &h, None));
+    let error = falla(Conexion::conectar(
+        &con_llave(srv.puerto(), &cifrada, "frase mala"),
+        &h,
+        None,
+    ));
     assert_eq!(error, ErrorConexion::Llave(LLAVE_FRASE_INCORRECTA));
-    let error = falla(Conexion::conectar(&con_llave(srv.puerto(), &cifrada, ""), &h, None));
+    let error = falla(Conexion::conectar(
+        &con_llave(srv.puerto(), &cifrada, ""),
+        &h,
+        None,
+    ));
     assert_eq!(error, ErrorConexion::Llave(LLAVE_PROTEGIDA));
 
     let texto = carpeta.path().join("notas.txt");
     std::fs::write(&texto, "esto no es una llave\n").unwrap();
-    let error = falla(Conexion::conectar(&con_llave(srv.puerto(), &texto, ""), &h, None));
+    let error = falla(Conexion::conectar(
+        &con_llave(srv.puerto(), &texto, ""),
+        &h,
+        None,
+    ));
     assert_eq!(error, ErrorConexion::Llave(LLAVE_NO_RECONOCIDA));
-    let error = falla(Conexion::conectar(&con_llave(srv.puerto(), &carpeta.path().join("no-esta"), ""), &h, None));
+    let error = falla(Conexion::conectar(
+        &con_llave(srv.puerto(), &carpeta.path().join("no-esta"), ""),
+        &h,
+        None,
+    ));
     assert_eq!(error, ErrorConexion::Llave(LLAVE_NO_RECONOCIDA));
 
     // Otra llave, que el servidor no conoce: es un fallo de autenticación.
     let ajena = carpeta.path().join("id_ajena");
     let otra = PrivateKey::random(&mut azar, Algorithm::Ed25519).unwrap();
     std::fs::write(&ajena, otra.to_openssh(LineEnding::LF).unwrap().as_bytes()).unwrap();
-    let error = falla(Conexion::conectar(&con_llave(srv.puerto(), &ajena, ""), &h, None));
+    let error = falla(Conexion::conectar(
+        &con_llave(srv.puerto(), &ajena, ""),
+        &h,
+        None,
+    ));
     assert_eq!(error, ErrorConexion::Fallo(FalloConexion::Autenticacion));
 }
 
@@ -116,7 +163,11 @@ fn puerto_cerrado() {
         let escucha = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
         escucha.local_addr().unwrap().port()
     };
-    let error = falla(Conexion::conectar(&con_clave(puerto, "x"), &hosts(&carpeta), None));
+    let error = falla(Conexion::conectar(
+        &con_clave(puerto, "x"),
+        &hosts(&carpeta),
+        None,
+    ));
     assert_eq!(error, ErrorConexion::Fallo(FalloConexion::Rechazada));
 }
 
@@ -126,13 +177,19 @@ fn servidor_desconocido() {
     let mut datos = con_clave(22, "x");
     datos.servidor = "no-existe.invalid".into();
     let error = falla(Conexion::conectar(&datos, &hosts(&carpeta), None));
-    assert_eq!(error, ErrorConexion::Fallo(FalloConexion::ServidorDesconocido));
+    assert_eq!(
+        error,
+        ErrorConexion::Fallo(FalloConexion::ServidorDesconocido)
+    );
 }
 
 #[test]
 fn servidor_mudo_no_cuelga() {
     let carpeta = tempfile::tempdir().unwrap();
-    let srv = Servidor::iniciar(Opciones { mudo: true, ..Default::default() });
+    let srv = Servidor::iniciar(Opciones {
+        mudo: true,
+        ..Default::default()
+    });
     let inicio = Instant::now();
     let error = falla(Conexion::conectar_con_tiempo(
         &con_clave(srv.puerto(), "x"),
@@ -141,25 +198,44 @@ fn servidor_mudo_no_cuelga() {
         Duration::from_secs(1),
     ));
     assert_eq!(error, ErrorConexion::Fallo(FalloConexion::SinRespuesta));
-    assert!(inicio.elapsed() < Duration::from_secs(3), "tardó {:?}", inicio.elapsed());
+    assert!(
+        inicio.elapsed() < Duration::from_secs(3),
+        "tardó {:?}",
+        inicio.elapsed()
+    );
 }
 
 #[test]
 fn la_primera_vez_recuerda_la_llave_y_si_cambia_pregunta() {
     let carpeta = tempfile::tempdir().unwrap();
     let h = hosts(&carpeta);
-    let opciones = Opciones { clave: Some("s3creta".into()), ..Default::default() };
+    let opciones = Opciones {
+        clave: Some("s3creta".into()),
+        ..Default::default()
+    };
     let srv = Servidor::iniciar(opciones.clone());
     let puerto = srv.puerto();
     assert_eq!(h.huella("127.0.0.1", puerto), None);
-    Conexion::conectar(&con_clave(puerto, "s3creta"), &h, None).unwrap().cerrar();
-    let primera = h.huella("127.0.0.1", puerto).expect("la huella quedó recordada");
+    Conexion::conectar(&con_clave(puerto, "s3creta"), &h, None)
+        .unwrap()
+        .cerrar();
+    let primera = h
+        .huella("127.0.0.1", puerto)
+        .expect("la huella quedó recordada");
     assert!(primera.starts_with("SHA256:"), "{primera}");
     // La misma llave otra vez: entra sin preguntar.
-    Conexion::conectar(&con_clave(puerto, "s3creta"), &h, None).unwrap().cerrar();
+    Conexion::conectar(&con_clave(puerto, "s3creta"), &h, None)
+        .unwrap()
+        .cerrar();
     drop(srv);
 
-    let srv = Servidor::iniciar_en(puerto, Opciones { semilla_llave: 7, ..opciones });
+    let srv = Servidor::iniciar_en(
+        puerto,
+        Opciones {
+            semilla_llave: 7,
+            ..opciones
+        },
+    );
     let error = falla(Conexion::conectar(&con_clave(puerto, "s3creta"), &h, None));
     let ErrorConexion::LlaveDeServidorCambiada { anterior, nueva } = error else {
         panic!("se esperaba el aviso de llave cambiada: {error:?}");
@@ -167,13 +243,26 @@ fn la_primera_vez_recuerda_la_llave_y_si_cambia_pregunta() {
     assert_eq!(anterior, primera);
     assert_ne!(nueva, primera);
     assert!(nueva.starts_with("SHA256:"));
-    assert_eq!(h.huella("127.0.0.1", puerto), Some(primera.clone()), "no se toca el archivo");
+    assert_eq!(
+        h.huella("127.0.0.1", puerto),
+        Some(primera.clone()),
+        "no se toca el archivo"
+    );
 
     // Aceptar otra huella distinta de la que presenta el servidor no sirve.
-    let error = falla(Conexion::conectar(&con_clave(puerto, "s3creta"), &h, Some(&primera)));
-    assert!(matches!(error, ErrorConexion::LlaveDeServidorCambiada { .. }));
+    let error = falla(Conexion::conectar(
+        &con_clave(puerto, "s3creta"),
+        &h,
+        Some(&primera),
+    ));
+    assert!(matches!(
+        error,
+        ErrorConexion::LlaveDeServidorCambiada { .. }
+    ));
 
-    Conexion::conectar(&con_clave(puerto, "s3creta"), &h, Some(&nueva)).unwrap().cerrar();
+    Conexion::conectar(&con_clave(puerto, "s3creta"), &h, Some(&nueva))
+        .unwrap()
+        .cerrar();
     assert_eq!(h.huella("127.0.0.1", puerto), Some(nueva));
     drop(srv);
 }
@@ -182,8 +271,15 @@ fn la_primera_vez_recuerda_la_llave_y_si_cambia_pregunta() {
 fn no_recuerda_la_llave_si_la_autenticacion_falla() {
     let carpeta = tempfile::tempdir().unwrap();
     let h = hosts(&carpeta);
-    let srv = Servidor::iniciar(Opciones { clave: Some("s3creta".into()), ..Default::default() });
-    let _ = falla(Conexion::conectar(&con_clave(srv.puerto(), "otra"), &h, None));
+    let srv = Servidor::iniciar(Opciones {
+        clave: Some("s3creta".into()),
+        ..Default::default()
+    });
+    let _ = falla(Conexion::conectar(
+        &con_clave(srv.puerto(), "otra"),
+        &h,
+        None,
+    ));
     assert_eq!(h.huella("127.0.0.1", srv.puerto()), None);
 }
 
@@ -195,22 +291,33 @@ use std::sync::Arc;
 
 fn conectada() -> (Servidor, Arc<Conexion>, tempfile::TempDir) {
     let carpeta = tempfile::tempdir().unwrap();
-    let srv = Servidor::iniciar(Opciones { clave: Some("s3creta".into()), ..Default::default() });
-    let conexion = Conexion::conectar(&con_clave(srv.puerto(), "s3creta"), &hosts(&carpeta), None).unwrap();
+    let srv = Servidor::iniciar(Opciones {
+        clave: Some("s3creta".into()),
+        ..Default::default()
+    });
+    let conexion =
+        Conexion::conectar(&con_clave(srv.puerto(), "s3creta"), &hosts(&carpeta), None).unwrap();
     (srv, conexion, carpeta)
 }
 
 #[test]
 fn devuelve_salida_errores_y_estado() {
     let (_srv, c, _d) = conectada();
-    let r = c.prueba_ejecutar("printf hola; printf mal >&2; exit 3", None, Some(30)).unwrap();
-    assert_eq!((r.stdout.as_str(), r.stderr.as_str(), r.estado), ("hola", "mal", 3));
+    let r = c
+        .prueba_ejecutar("printf hola; printf mal >&2; exit 3", None, Some(30))
+        .unwrap();
+    assert_eq!(
+        (r.stdout.as_str(), r.stderr.as_str(), r.estado),
+        ("hola", "mal", 3)
+    );
 }
 
 #[test]
 fn la_entrada_llega_al_comando() {
     let (_srv, c, _d) = conectada();
-    let r = c.prueba_ejecutar("cat", Some("línea ñ\n"), Some(30)).unwrap();
+    let r = c
+        .prueba_ejecutar("cat", Some("línea ñ\n"), Some(30))
+        .unwrap();
     assert_eq!(r.stdout, "línea ñ\n");
     assert_eq!(r.estado, 0);
 }
@@ -218,7 +325,9 @@ fn la_entrada_llega_al_comando() {
 #[test]
 fn salida_que_no_es_utf8_no_rompe() {
     let (_srv, c, _d) = conectada();
-    let r = c.prueba_ejecutar("printf 'a\\377b'", None, Some(30)).unwrap();
+    let r = c
+        .prueba_ejecutar("printf 'a\\377b'", None, Some(30))
+        .unwrap();
     assert_eq!(r.stdout, "a\u{FFFD}b");
 }
 
@@ -227,10 +336,18 @@ fn supera_el_tiempo() {
     let (_srv, c, _d) = conectada();
     let inicio = Instant::now();
     let error = c.prueba_ejecutar("sleep 5", None, Some(1)).unwrap_err();
-    assert_eq!(error, ErrorRemoto::Otro("El comando superó el tiempo límite de 1s".into()));
+    assert_eq!(
+        error,
+        ErrorRemoto::Otro("El comando superó el tiempo límite de 1s".into())
+    );
     assert!(inicio.elapsed() < Duration::from_secs(3));
     // La conexión sigue sirviendo.
-    assert_eq!(c.prueba_ejecutar("echo sigue", None, Some(30)).unwrap().stdout, "sigue\n");
+    assert_eq!(
+        c.prueba_ejecutar("echo sigue", None, Some(30))
+            .unwrap()
+            .stdout,
+        "sigue\n"
+    );
 }
 
 #[test]
@@ -251,7 +368,11 @@ fn en_vivo_entrega_las_lineas_a_medida_que_llegan() {
     let total = inicio.elapsed();
     assert!(total >= Duration::from_millis(900));
     assert_eq!(lineas[0].0, "a");
-    assert!(lineas[0].1 < Duration::from_millis(700), "«a» llegó a los {:?}", lineas[0].1);
+    assert!(
+        lineas[0].1 < Duration::from_millis(700),
+        "«a» llegó a los {:?}",
+        lineas[0].1
+    );
     let mut textos: Vec<&str> = lineas.iter().map(|(t, _)| t.as_str()).collect();
     textos.sort();
     assert_eq!(textos, ["a", "b", "c", "err"]);
@@ -267,9 +388,14 @@ fn en_vivo_la_ultima_linea_sin_salto_tambien_llega_y_solo_recuerda_las_ultimas()
     let (_srv, c, _d) = conectada();
     let mut lineas = Vec::new();
     let r = c
-        .prueba_ejecutar_en_vivo("printf '1\\n2\\n3\\nfin'; exit 2", None, Some(30), 2, None, &mut |l| {
-            lineas.push(l.to_owned())
-        })
+        .prueba_ejecutar_en_vivo(
+            "printf '1\\n2\\n3\\nfin'; exit 2",
+            None,
+            Some(30),
+            2,
+            None,
+            &mut |l| lineas.push(l.to_owned()),
+        )
         .unwrap();
     assert_eq!(lineas, ["1", "2", "3", "fin"]);
     assert_eq!(r.stdout, "3\nfin");
@@ -279,8 +405,13 @@ fn en_vivo_la_ultima_linea_sin_salto_tambien_llega_y_solo_recuerda_las_ultimas()
 #[test]
 fn en_vivo_sin_senales_de_vida() {
     let (_srv, c, _d) = conectada();
-    let error = c.prueba_ejecutar_en_vivo("sleep 5", None, Some(1), 10, None, &mut |_| {}).unwrap_err();
-    assert_eq!(error, ErrorRemoto::Otro("El comando estuvo 1s sin dar señales de vida".into()));
+    let error = c
+        .prueba_ejecutar_en_vivo("sleep 5", None, Some(1), 10, None, &mut |_| {})
+        .unwrap_err();
+    assert_eq!(
+        error,
+        ErrorRemoto::Otro("El comando estuvo 1s sin dar señales de vida".into())
+    );
 }
 
 #[test]
@@ -293,18 +424,39 @@ fn cancelar_corta_el_comando() {
         otra.cancelar();
     });
     let inicio = Instant::now();
-    let error =
-        c.prueba_ejecutar_en_vivo("sleep 30", None, Some(30), 10, Some(&cancelacion), &mut |_| {}).unwrap_err();
+    let error = c
+        .prueba_ejecutar_en_vivo(
+            "sleep 30",
+            None,
+            Some(30),
+            10,
+            Some(&cancelacion),
+            &mut |_| {},
+        )
+        .unwrap_err();
     assert_eq!(error, ErrorRemoto::Cancelada);
     assert!(inicio.elapsed() < Duration::from_secs(2));
     hilo.join().unwrap();
 
     // Cancelada antes de empezar.
-    let error =
-        c.prueba_ejecutar_en_vivo("echo no", None, Some(30), 10, Some(&cancelacion), &mut |_| {}).unwrap_err();
+    let error = c
+        .prueba_ejecutar_en_vivo(
+            "echo no",
+            None,
+            Some(30),
+            10,
+            Some(&cancelacion),
+            &mut |_| {},
+        )
+        .unwrap_err();
     assert_eq!(error, ErrorRemoto::Cancelada);
     // Y la conexión sigue sirviendo.
-    assert_eq!(c.prueba_ejecutar("echo sigue", None, Some(30)).unwrap().stdout, "sigue\n");
+    assert_eq!(
+        c.prueba_ejecutar("echo sigue", None, Some(30))
+            .unwrap()
+            .stdout,
+        "sigue\n"
+    );
 }
 
 fn bytes_al_azar(cuantos: usize) -> Vec<u8> {
@@ -341,7 +493,10 @@ fn binario_ida_y_vuelta() {
         .unwrap();
     assert_eq!(salida.len(), datos.len());
     assert!(salida == datos, "lo que volvió no es lo que se mandó");
-    assert!(avances.windows(2).all(|par| par[0] <= par[1]), "el avance retrocedió");
+    assert!(
+        avances.windows(2).all(|par| par[0] <= par[1]),
+        "el avance retrocedió"
+    );
     assert_eq!(avances.last().copied(), Some(2 * 1024 * 1024));
     assert_eq!(r.stdout, "");
     assert_eq!(r.stderr, "aviso\n");
@@ -353,8 +508,16 @@ fn binario_manda_primero_el_texto_previo() {
     let (_srv, c, _d) = conectada();
     let mut entrada = std::io::Cursor::new(b"datos".to_vec());
     let mut salida: Vec<u8> = Vec::new();
-    c.prueba_ejecutar_binario("cat", Some("clave\n"), Some(&mut entrada), Some(&mut salida), Some(30), None, &mut |_| {})
-        .unwrap();
+    c.prueba_ejecutar_binario(
+        "cat",
+        Some("clave\n"),
+        Some(&mut entrada),
+        Some(&mut salida),
+        Some(30),
+        None,
+        &mut |_| {},
+    )
+    .unwrap();
     assert_eq!(salida, b"clave\ndatos");
 }
 
@@ -392,7 +555,10 @@ fn si_se_corta_la_conexion_lo_dice() {
     let _srv = hilo.join().unwrap();
     assert!(!c.activa());
     let inicio = Instant::now();
-    assert_eq!(c.prueba_ejecutar("echo x", None, Some(30)).unwrap_err(), ErrorRemoto::ConexionPerdida);
+    assert_eq!(
+        c.prueba_ejecutar("echo x", None, Some(30)).unwrap_err(),
+        ErrorRemoto::ConexionPerdida
+    );
     assert!(inicio.elapsed() < Duration::from_millis(500));
 }
 
@@ -402,7 +568,10 @@ fn varios_comandos_a_la_vez() {
     let hilos: Vec<_> = (0..8)
         .map(|n| {
             let c = c.clone();
-            std::thread::spawn(move || c.prueba_ejecutar(&format!("sleep 0.2; echo {n}"), None, Some(30)).unwrap())
+            std::thread::spawn(move || {
+                c.prueba_ejecutar(&format!("sleep 0.2; echo {n}"), None, Some(30))
+                    .unwrap()
+            })
         })
         .collect();
     for (n, hilo) in hilos.into_iter().enumerate() {
@@ -412,19 +581,40 @@ fn varios_comandos_a_la_vez() {
 
 #[test]
 fn los_errores_tienen_el_texto_del_original() {
-    assert_eq!(ErrorRemoto::SinSesion.to_string(), "No hay una sesión SSH activa");
-    assert_eq!(ErrorRemoto::ConexionPerdida.to_string(), nucleo::comando::CONEXION_PERDIDA);
-    assert_eq!(ErrorRemoto::Cancelada.to_string(), "La operación se canceló");
-    assert_eq!(ErrorRemoto::ContenedorPerdido("se fue".into()).to_string(), "se fue");
-    assert_eq!(ErrorRemoto::NecesitaRoot.to_string(), "Se necesitan privilegios de root");
+    assert_eq!(
+        ErrorRemoto::SinSesion.to_string(),
+        "No hay una sesión SSH activa"
+    );
+    assert_eq!(
+        ErrorRemoto::ConexionPerdida.to_string(),
+        nucleo::comando::CONEXION_PERDIDA
+    );
+    assert_eq!(
+        ErrorRemoto::Cancelada.to_string(),
+        "La operación se canceló"
+    );
+    assert_eq!(
+        ErrorRemoto::ContenedorPerdido("se fue".into()).to_string(),
+        "se fue"
+    );
+    assert_eq!(
+        ErrorRemoto::NecesitaRoot.to_string(),
+        "Se necesitan privilegios de root"
+    );
     assert_eq!(ErrorRemoto::Otro("x".into()).to_string(), "x");
     use remoto::tareas::ErrorTarea;
-    assert_eq!(ErrorTarea::from(ErrorRemoto::Cancelada), ErrorTarea::Cancelada("La operación se canceló".into()));
+    assert_eq!(
+        ErrorTarea::from(ErrorRemoto::Cancelada),
+        ErrorTarea::Cancelada("La operación se canceló".into())
+    );
     assert_eq!(
         ErrorTarea::from(ErrorRemoto::ConexionPerdida),
         ErrorTarea::ConexionPerdida(nucleo::comando::CONEXION_PERDIDA.into())
     );
-    assert_eq!(ErrorTarea::from(ErrorRemoto::NecesitaRoot), ErrorTarea::Otro("Se necesitan privilegios de root".into()));
+    assert_eq!(
+        ErrorTarea::from(ErrorRemoto::NecesitaRoot),
+        ErrorTarea::Otro("Se necesitan privilegios de root".into())
+    );
 }
 
 // ---- Punto único de ejecución: sudo, elevación y contenedor ----
@@ -439,27 +629,42 @@ fn con_sudo(clave_sudo: &str) -> (Servidor, Arc<Conexion>, tempfile::TempDir) {
         sudo: Some(clave_sudo.into()),
         ..Default::default()
     });
-    let conexion = Conexion::conectar(&con_clave(srv.puerto(), "s3creta"), &hosts(&carpeta), None).unwrap();
+    let conexion =
+        Conexion::conectar(&con_clave(srv.puerto(), "s3creta"), &hosts(&carpeta), None).unwrap();
     (srv, conexion, carpeta)
 }
 
 fn root() -> Al<'static> {
-    Al { como_root: true, ..Default::default() }
+    Al {
+        como_root: true,
+        ..Default::default()
+    }
 }
 
 #[test]
 fn sin_elevar_lo_de_root_pide_elevar() {
     let (_srv, c, _d) = con_sudo("s3creta");
     assert!(!c.es_root());
-    assert_eq!(c.correr("true", root()).unwrap_err(), ErrorRemoto::NecesitaRoot);
-    assert_eq!(c.exigir_root().unwrap_err(), ErrorRemoto::NecesitaRoot);
-    assert_eq!(c.correr_en_vivo("true", root(), None, &mut |_| {}).unwrap_err(), ErrorRemoto::NecesitaRoot);
     assert_eq!(
-        c.correr_binario("true", root(), None, None, None, &mut |_| {}).unwrap_err(),
+        c.correr("true", root()).unwrap_err(),
+        ErrorRemoto::NecesitaRoot
+    );
+    assert_eq!(c.exigir_root().unwrap_err(), ErrorRemoto::NecesitaRoot);
+    assert_eq!(
+        c.correr_en_vivo("true", root(), None, &mut |_| {})
+            .unwrap_err(),
+        ErrorRemoto::NecesitaRoot
+    );
+    assert_eq!(
+        c.correr_binario("true", root(), None, None, None, &mut |_| {})
+            .unwrap_err(),
         ErrorRemoto::NecesitaRoot
     );
     // Sin root se puede seguir trabajando.
-    assert_eq!(c.correr("echo hola", Al::default()).unwrap().stdout, "hola\n");
+    assert_eq!(
+        c.correr("echo hola", Al::default()).unwrap().stdout,
+        "hola\n"
+    );
 }
 
 #[test]
@@ -469,24 +674,54 @@ fn eleva_con_la_clave_correcta() {
     assert_eq!(c.elevar(Some("s3creta")), Ok(true));
     assert!(c.es_root());
     assert_eq!(c.exigir_root(), Ok(()));
-    assert_eq!(c.correr("echo $PANEL_FALSO_ROOT", root()).unwrap().stdout, "1\n");
-    assert_eq!(c.correr("echo $PANEL_FALSO_ROOT", Al::default()).unwrap().stdout, "\n");
-    let r = c.correr("cat", Al { como_root: true, entrada: Some("datos"), ..Default::default() }).unwrap();
+    assert_eq!(
+        c.correr("echo $PANEL_FALSO_ROOT", root()).unwrap().stdout,
+        "1\n"
+    );
+    assert_eq!(
+        c.correr("echo $PANEL_FALSO_ROOT", Al::default())
+            .unwrap()
+            .stdout,
+        "\n"
+    );
+    let r = c
+        .correr(
+            "cat",
+            Al {
+                como_root: true,
+                entrada: Some("datos"),
+                ..Default::default()
+            },
+        )
+        .unwrap();
     assert_eq!(r.stdout, "datos");
 
     let mut lineas = Vec::new();
-    let r = c.correr_en_vivo("echo $PANEL_FALSO_ROOT; echo fin", root(), None, &mut |l| lineas.push(l.to_owned()));
+    let r = c.correr_en_vivo("echo $PANEL_FALSO_ROOT; echo fin", root(), None, &mut |l| {
+        lineas.push(l.to_owned())
+    });
     assert_eq!(r.unwrap().estado, 0);
     assert_eq!(lineas, ["1", "fin"]);
 
     let mut entrada = std::io::Cursor::new(b"\x00\xFFbin".to_vec());
     let mut salida = Vec::new();
-    c.correr_binario("cat", root(), Some(&mut entrada), Some(&mut salida), None, &mut |_| {}).unwrap();
+    c.correr_binario(
+        "cat",
+        root(),
+        Some(&mut entrada),
+        Some(&mut salida),
+        None,
+        &mut |_| {},
+    )
+    .unwrap();
     assert_eq!(salida, b"\x00\xFFbin");
 
     c.olvidar_elevacion();
     assert!(!c.es_root());
-    assert_eq!(c.correr("true", root()).unwrap_err(), ErrorRemoto::NecesitaRoot);
+    assert_eq!(
+        c.correr("true", root()).unwrap_err(),
+        ErrorRemoto::NecesitaRoot
+    );
 }
 
 #[test]
@@ -506,7 +741,10 @@ fn sudo_sin_clave_eleva_sin_pedirla() {
     assert_eq!(c.sudo_sin_clave(), Ok(true));
     assert_eq!(c.elevar(None), Ok(true));
     assert!(c.es_root());
-    assert_eq!(c.correr("echo $PANEL_FALSO_ROOT", root()).unwrap().stdout, "1\n");
+    assert_eq!(
+        c.correr("echo $PANEL_FALSO_ROOT", root()).unwrap().stdout,
+        "1\n"
+    );
 }
 
 #[test]
@@ -514,7 +752,10 @@ fn al_perder_la_conexion_olvida_la_elevacion() {
     let (srv, c, _d) = con_sudo("s3creta");
     assert_eq!(c.elevar(Some("s3creta")), Ok(true));
     srv.cortar();
-    assert_eq!(c.correr("echo x", root()).unwrap_err(), ErrorRemoto::ConexionPerdida);
+    assert_eq!(
+        c.correr("echo x", root()).unwrap_err(),
+        ErrorRemoto::ConexionPerdida
+    );
     assert!(!c.es_root());
 }
 
@@ -545,14 +786,31 @@ fn dentro_de_un_contenedor_todo_va_por_docker_exec() {
     assert_eq!(c.contenedor(), None);
     c.entrar_contenedor(contenedor(docker.clone()));
     assert_eq!(c.contenedor(), Some(contenedor(docker)));
-    assert!(c.es_root(), "dentro de un contenedor lo de root va con -u 0");
-    assert_eq!(c.correr("ls", root()).unwrap().stdout, "exec -i -u 0 abc123 sh -c ls\n");
-    assert_eq!(c.correr("ls", Al::default()).unwrap().stdout, "exec -i abc123 sh -c ls\n");
-    assert_eq!(c.correr_en_servidor("echo fuera", Al::default()).unwrap().stdout, "fuera\n");
+    assert!(
+        c.es_root(),
+        "dentro de un contenedor lo de root va con -u 0"
+    );
+    assert_eq!(
+        c.correr("ls", root()).unwrap().stdout,
+        "exec -i -u 0 abc123 sh -c ls\n"
+    );
+    assert_eq!(
+        c.correr("ls", Al::default()).unwrap().stdout,
+        "exec -i abc123 sh -c ls\n"
+    );
+    assert_eq!(
+        c.correr_en_servidor("echo fuera", Al::default())
+            .unwrap()
+            .stdout,
+        "fuera\n"
+    );
     c.salir_contenedor();
     assert_eq!(c.contenedor(), None);
     assert!(!c.es_root());
-    assert_eq!(c.correr("echo fuera", Al::default()).unwrap().stdout, "fuera\n");
+    assert_eq!(
+        c.correr("echo fuera", Al::default()).unwrap().stdout,
+        "fuera\n"
+    );
 }
 
 #[test]
@@ -573,13 +831,27 @@ fn si_el_contenedor_se_detuvo_no_se_mandan_mas_comandos() {
     assert!(!c.contenedor_perdido());
     assert_eq!(c.correr("ls", Al::default()).unwrap_err(), esperado);
     assert!(c.contenedor_perdido());
-    let llamadas = || std::fs::read_to_string(&cuenta).unwrap_or_default().lines().count();
+    let llamadas = || {
+        std::fs::read_to_string(&cuenta)
+            .unwrap_or_default()
+            .lines()
+            .count()
+    };
     assert_eq!(llamadas(), 1);
     assert_eq!(c.correr("ls", Al::default()).unwrap_err(), esperado);
-    assert_eq!(c.correr_en_vivo("ls", Al::default(), None, &mut |_| {}).unwrap_err(), esperado);
+    assert_eq!(
+        c.correr_en_vivo("ls", Al::default(), None, &mut |_| {})
+            .unwrap_err(),
+        esperado
+    );
     assert_eq!(llamadas(), 1, "no se le mandó nada más al contenedor");
     // El servidor sigue a mano, y salir lo arregla.
-    assert_eq!(c.correr_en_servidor("echo fuera", Al::default()).unwrap().stdout, "fuera\n");
+    assert_eq!(
+        c.correr_en_servidor("echo fuera", Al::default())
+            .unwrap()
+            .stdout,
+        "fuera\n"
+    );
     c.salir_contenedor();
     assert!(!c.contenedor_perdido());
     assert_eq!(c.correr("echo ya", Al::default()).unwrap().stdout, "ya\n");
@@ -589,7 +861,8 @@ fn si_el_contenedor_se_detuvo_no_se_mandan_mas_comandos() {
 fn la_cache_es_de_la_conexion() {
     let (_srv, a, _d) = conectada();
     let (_srv2, b, _d2) = conectada();
-    a.cache().insert("paquetes".into(), serde_json::json!(["vim"]));
+    a.cache()
+        .insert("paquetes".into(), serde_json::json!(["vim"]));
     assert_eq!(a.cache().get("paquetes"), Some(&serde_json::json!(["vim"])));
     assert!(b.cache().is_empty());
 }

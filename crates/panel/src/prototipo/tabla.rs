@@ -40,11 +40,39 @@ pub fn generar(cantidad: usize) -> String {
         let dia = i % 28 + 1;
         let (tipo, destino, modo, permisos, tamano, nombre) = match i {
             // Un nombre con tabulador: el corte por campos no debe partirlo.
-            3 => ("f", "f", "644", "-rw-r--r--", 77, "informe\tfinal.txt".to_string()),
-            _ if i % 7 == 0 => ("d", "d", "755", "drwxr-xr-x", 4096, format!("carpeta-{i:05}")),
+            3 => (
+                "f",
+                "f",
+                "644",
+                "-rw-r--r--",
+                77,
+                "informe\tfinal.txt".to_string(),
+            ),
+            _ if i % 7 == 0 => (
+                "d",
+                "d",
+                "755",
+                "drwxr-xr-x",
+                4096,
+                format!("carpeta-{i:05}"),
+            ),
             _ if i % 11 == 0 => ("l", "d", "777", "lrwxrwxrwx", 12, format!("enlace-{i:05}")),
-            _ if i % 13 == 0 => ("l", "N", "777", "lrwxrwxrwx", 9, format!("enlace-roto-{i:05}")),
-            _ => ("f", "f", "640", "-rw-r-----", 512 + i * 1531, format!("archivo-{i:05}.log")),
+            _ if i % 13 == 0 => (
+                "l",
+                "N",
+                "777",
+                "lrwxrwxrwx",
+                9,
+                format!("enlace-roto-{i:05}"),
+            ),
+            _ => (
+                "f",
+                "f",
+                "640",
+                "-rw-r-----",
+                512 + i * 1531,
+                format!("archivo-{i:05}.log"),
+            ),
         };
         let _ = write!(
             crudo,
@@ -98,8 +126,16 @@ const R_RENOMBRAR: &str = "Reno&mbrar…";
 const R_PROPIEDADES: &str = "&Propiedades";
 
 /// Todos los rótulos con tecla de acceso de la sección.
-pub const ROTULOS: &[&str] =
-    &[R_RUTA, R_IR, R_CANTIDAD, R_CONTENIDO, R_ACTUALIZAR, R_ELIMINAR, R_RENOMBRAR, R_PROPIEDADES];
+pub const ROTULOS: &[&str] = &[
+    R_RUTA,
+    R_IR,
+    R_CANTIDAD,
+    R_CONTENIDO,
+    R_ACTUALIZAR,
+    R_ELIMINAR,
+    R_RENOMBRAR,
+    R_PROPIEDADES,
+];
 
 struct Tabla {
     contexto: Contexto,
@@ -128,7 +164,9 @@ impl Tabla {
                 *este.entradas.borrow_mut() = entradas;
                 este.refrescar();
                 if anunciar {
-                    este.contexto.anunciador.anunciar(&format!("{total} elemento{}", plural(total)));
+                    este.contexto
+                        .anunciador
+                        .anunciar(&format!("{total} elemento{}", plural(total)));
                 }
             },
         );
@@ -146,7 +184,11 @@ impl Tabla {
         let mut indices = Vec::new();
         let mut item = -1;
         loop {
-            item = self.lista.get_next_item(item as i64, ListNextItemFlag::All, ListItemState::Selected);
+            item = self.lista.get_next_item(
+                item as i64,
+                ListNextItemFlag::All,
+                ListItemState::Selected,
+            );
             if item < 0 {
                 return indices;
             }
@@ -158,7 +200,11 @@ impl Tabla {
     fn exigir_seleccion(&self, titulo: &str) -> Option<Vec<usize>> {
         let elegidas = self.elegidas();
         if elegidas.is_empty() {
-            dialogos::mensaje(&self.contexto.marco, titulo, "Seleccione al menos un elemento.");
+            dialogos::mensaje(
+                &self.contexto.marco,
+                titulo,
+                "Seleccione al menos un elemento.",
+            );
             self.lista.set_focus();
             return None;
         }
@@ -178,7 +224,11 @@ impl Tabla {
             // Se quita la selección antes de achicar la lista: si no, las
             // filas que ocupan esos lugares quedarían elegidas.
             for &indice in &elegidas {
-                self.lista.set_item_state(indice as i64, ListItemState::None, ListItemState::Selected);
+                self.lista.set_item_state(
+                    indice as i64,
+                    ListItemState::None,
+                    ListItemState::Selected,
+                );
             }
             {
                 let mut entradas = self.entradas.borrow_mut();
@@ -187,7 +237,9 @@ impl Tabla {
                 }
             }
             self.refrescar();
-            self.contexto.anunciador.anunciar(&elementos(elegidas.len(), "eliminado"));
+            self.contexto
+                .anunciador
+                .anunciar(&elementos(elegidas.len(), "eliminado"));
         }
         self.lista.set_focus();
     }
@@ -198,11 +250,17 @@ impl Tabla {
         };
         let indice = elegidas[0];
         let actual = self.entradas.borrow()[indice].nombre.clone();
-        let nuevo = dialogos::pedir_texto(&self.contexto.marco, "Renombrar", "Nombre nuevo:", &actual);
-        if let Some(nuevo) = nuevo.map(|n| n.trim().to_string()).filter(|n| !n.is_empty() && *n != actual) {
+        let nuevo =
+            dialogos::pedir_texto(&self.contexto.marco, "Renombrar", "Nombre nuevo:", &actual);
+        if let Some(nuevo) = nuevo
+            .map(|n| n.trim().to_string())
+            .filter(|n| !n.is_empty() && *n != actual)
+        {
             self.entradas.borrow_mut()[indice].nombre = nuevo.clone();
             self.lista.refresh_item(indice as i64);
-            self.contexto.anunciador.anunciar(&format!("Renombrado a {nuevo}"));
+            self.contexto
+                .anunciador
+                .anunciar(&format!("Renombrado a {nuevo}"));
         }
         self.lista.set_focus();
     }
@@ -213,9 +271,18 @@ impl Tabla {
         };
         let texto = {
             let entradas = self.entradas.borrow();
-            elegidas.iter().map(|&i| propiedades(&entradas[i])).collect::<Vec<_>>().join("\n\n")
+            elegidas
+                .iter()
+                .map(|&i| propiedades(&entradas[i]))
+                .collect::<Vec<_>>()
+                .join("\n\n")
         };
-        dialogos::texto_largo(&self.contexto.marco, "Propiedades", "Propiedades de lo seleccionado", &texto);
+        dialogos::texto_largo(
+            &self.contexto.marco,
+            "Propiedades",
+            "Propiedades de lo seleccionado",
+            &texto,
+        );
         self.lista.set_focus();
     }
 }
@@ -232,10 +299,25 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         .with_style(TextCtrlStyle::ProcessEnter)
         .build();
     let ir = Button::builder(&panel).with_label(R_IR).build();
-    fila_ruta.add(&rotulo_ruta, 0, SizerFlag::AlignCenterVertical | SizerFlag::Right, estilo::SEPARACION);
-    fila_ruta.add(&ruta, 1, SizerFlag::AlignCenterVertical | SizerFlag::Right, estilo::SEPARACION);
+    fila_ruta.add(
+        &rotulo_ruta,
+        0,
+        SizerFlag::AlignCenterVertical | SizerFlag::Right,
+        estilo::SEPARACION,
+    );
+    fila_ruta.add(
+        &ruta,
+        1,
+        SizerFlag::AlignCenterVertical | SizerFlag::Right,
+        estilo::SEPARACION,
+    );
     fila_ruta.add(&ir, 0, SizerFlag::AlignCenterVertical, 0);
-    caja.add_sizer(&fila_ruta, 0, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION);
+    caja.add_sizer(
+        &fila_ruta,
+        0,
+        SizerFlag::Expand | SizerFlag::Bottom,
+        estilo::SEPARACION,
+    );
 
     let fila_cantidad = BoxSizer::builder(Orientation::Horizontal).build();
     let rotulo_cantidad = StaticText::builder(&panel).with_label(R_CANTIDAD).build();
@@ -256,11 +338,18 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     // --- La tabla ---------------------------------------------------------
     let rotulo_lista = StaticText::builder(&panel).with_label(R_CONTENIDO).build();
     caja.add(&rotulo_lista, 0, SizerFlag::Bottom, estilo::SEPARACION / 2);
-    let lista = ListCtrl::builder(&panel).with_style(ListCtrlStyle::Report | ListCtrlStyle::Virtual).build();
+    let lista = ListCtrl::builder(&panel)
+        .with_style(ListCtrlStyle::Report | ListCtrlStyle::Virtual)
+        .build();
     for (i, (titulo, ancho)) in COLUMNAS.iter().enumerate() {
         lista.insert_column(i as i64, titulo, ListColumnFormat::Left, *ancho);
     }
-    caja.add(&lista, 1, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION);
+    caja.add(
+        &lista,
+        1,
+        SizerFlag::Expand | SizerFlag::Bottom,
+        estilo::SEPARACION,
+    );
 
     let entradas: Rc<RefCell<Vec<Entrada>>> = Rc::new(RefCell::new(Vec::new()));
     let visibles = entradas.clone();
@@ -287,7 +376,13 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     caja.add_sizer(&fila_botones, 0, SizerFlag::empty(), 0);
     panel.set_sizer(caja, true);
 
-    let tabla = Rc::new(Tabla { contexto: contexto.clone(), lista, cantidad, entradas, vigencia: hilo::Vigencia::default() });
+    let tabla = Rc::new(Tabla {
+        contexto: contexto.clone(),
+        lista,
+        cantidad,
+        entradas,
+        vigencia: hilo::Vigencia::default(),
+    });
 
     let t = tabla.clone();
     let al_actualizar: Rc<dyn Fn()> = Rc::new(move || t.cargar(true));
@@ -376,7 +471,9 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         }
         match t.lista.get_item_count() {
             20 => Ok(true),
-            otra => Err(format!("tras pedir 50.000 y luego 20 entradas, la tabla tiene {otra}")),
+            otra => Err(format!(
+                "tras pedir 50.000 y luego 20 entradas, la tabla tiene {otra}"
+            )),
         }
     });
 
@@ -384,10 +481,30 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     SeccionCreada {
         panel,
         acciones: vec![
-            Accion { etiqueta: R_ACTUALIZAR, atajo: Some("F5"), tecla_local: None, ejecutar: al_actualizar },
-            Accion { etiqueta: R_ELIMINAR, atajo: None, tecla_local: Some("Supr"), ejecutar: al_eliminar },
-            Accion { etiqueta: R_RENOMBRAR, atajo: Some("F2"), tecla_local: None, ejecutar: al_renombrar },
-            Accion { etiqueta: R_PROPIEDADES, atajo: Some("Alt+Enter"), tecla_local: None, ejecutar: al_ver },
+            Accion {
+                etiqueta: R_ACTUALIZAR,
+                atajo: Some("F5"),
+                tecla_local: None,
+                ejecutar: al_actualizar,
+            },
+            Accion {
+                etiqueta: R_ELIMINAR,
+                atajo: None,
+                tecla_local: Some("Supr"),
+                ejecutar: al_eliminar,
+            },
+            Accion {
+                etiqueta: R_RENOMBRAR,
+                atajo: Some("F2"),
+                tecla_local: None,
+                ejecutar: al_renombrar,
+            },
+            Accion {
+                etiqueta: R_PROPIEDADES,
+                atajo: Some("Alt+Enter"),
+                tecla_local: None,
+                ejecutar: al_ver,
+            },
         ],
         foco: Rc::new(foco),
         rotulos: ROTULOS.to_vec(),
@@ -413,19 +530,30 @@ mod tests {
         let inicio = Instant::now();
         let entradas = parsear(&generar(50_000));
         assert_eq!(entradas.len(), 50_000);
-        assert!(inicio.elapsed().as_secs_f64() < 1.0, "tardó {:?}", inicio.elapsed());
+        assert!(
+            inicio.elapsed().as_secs_f64() < 1.0,
+            "tardó {:?}",
+            inicio.elapsed()
+        );
     }
 
     #[test]
     fn hay_un_nombre_con_tabulador() {
-        assert!(parsear(&generar(20)).iter().any(|e| e.nombre.contains('\t')));
+        assert!(
+            parsear(&generar(20))
+                .iter()
+                .any(|e| e.nombre.contains('\t'))
+        );
     }
 
     #[test]
     fn hay_carpetas_enlaces_y_archivos() {
         let entradas = parsear(&generar(20));
         for tipo in ["d", "l", "f"] {
-            assert!(entradas.iter().any(|e| e.tipo == tipo), "falta el tipo {tipo}");
+            assert!(
+                entradas.iter().any(|e| e.tipo == tipo),
+                "falta el tipo {tipo}"
+            );
         }
     }
 
@@ -434,7 +562,18 @@ mod tests {
         let entradas = parsear("d\td\t755\tdrwxr-xr-x\troot\twww\t4096\t2026-01-02 03:04\thtml\0");
         let e = &entradas[0];
         let fila: Vec<String> = (0..COLUMNAS.len() as i32).map(|c| celda(e, c)).collect();
-        assert_eq!(fila, ["html", "Carpeta", "", "drwxr-xr-x", "root", "www", "2026-01-02 03:04"]);
+        assert_eq!(
+            fila,
+            [
+                "html",
+                "Carpeta",
+                "",
+                "drwxr-xr-x",
+                "root",
+                "www",
+                "2026-01-02 03:04"
+            ]
+        );
         let archivo = parsear("f\tf\t644\t-rw-r--r--\tana\tana\t1536\t2026-01-02 03:04\ta.txt\0");
         assert_eq!(celda(&archivo[0], 2), "1.5 KB");
         assert_eq!(celda(&archivo[0], 99), "");

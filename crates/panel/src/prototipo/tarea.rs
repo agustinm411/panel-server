@@ -25,7 +25,9 @@ fn tarea_de_ejemplo(tarea: &Tarea) -> Result<Value, ErrorTarea> {
         if cancelacion.as_ref().is_some_and(|c| c.cancelada()) {
             return Err(ErrorTarea::Cancelada("Operación cancelada".into()));
         }
-        tarea.agregar(&format!("Paso {paso} de {PASOS}: copiando archivo-{paso:05}.log"));
+        tarea.agregar(&format!(
+            "Paso {paso} de {PASOS}: copiando archivo-{paso:05}.log"
+        ));
         tarea.fijar_progreso(Progreso {
             porcentaje: Some(paso as f64 * 100.0 / PASOS as f64),
             detalle: format!("paso {paso} de {PASOS}"),
@@ -46,7 +48,9 @@ fn tarea_rapida(tarea: &Tarea) -> Result<Value, ErrorTarea> {
 fn tarea_que_falla(tarea: &Tarea) -> Result<Value, ErrorTarea> {
     tarea.agregar("Preparando la operación");
     tarea.agregar("E: no se pudo obtener el bloqueo");
-    Err(ErrorTarea::Otro("El servidor devolvió el código 100".into()))
+    Err(ErrorTarea::Otro(
+        "El servidor devolvió el código 100".into(),
+    ))
 }
 
 const R_EJEMPLO: &str = "Iniciar tarea de &ejemplo";
@@ -78,7 +82,9 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     let lanzar = {
         let contexto = contexto.clone();
         let panel_tarea = panel_tarea.clone();
-        move |titulo: &'static str, cancelable: bool, trabajo: fn(&Tarea) -> Result<Value, ErrorTarea>| {
+        move |titulo: &'static str,
+              cancelable: bool,
+              trabajo: fn(&Tarea) -> Result<Value, ErrorTarea>| {
             match contexto.tareas.lanzar(GRUPO, titulo, cancelable, trabajo) {
                 Ok(tarea) => panel_tarea.seguir(tarea, true),
                 Err(ocupada) => dialogos::error(&contexto.marco, titulo, &ocupada.to_string()),
@@ -103,11 +109,12 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     // estaba siguiendo ya.
     let ctx = contexto.clone();
     let pt = panel_tarea.clone();
-    let al_mostrar: Rc<dyn Fn()> = Rc::new(move || match (pt.tarea(), ctx.tareas.del_grupo(GRUPO)) {
-        (None, Some(tarea)) => pt.seguir(tarea, false),
-        (Some(actual), Some(tarea)) if actual.id() != tarea.id() => pt.seguir(tarea, false),
-        _ => pt.refrescar(),
-    });
+    let al_mostrar: Rc<dyn Fn()> =
+        Rc::new(move || match (pt.tarea(), ctx.tareas.del_grupo(GRUPO)) {
+            (None, Some(tarea)) => pt.seguir(tarea, false),
+            (Some(actual), Some(tarea)) if actual.id() != tarea.id() => pt.seguir(tarea, false),
+            _ => pt.refrescar(),
+        });
 
     // Autoprueba: la tarea rápida termina con sus 20.000 líneas a la vista
     // y se anuncia el final; la que falla anuncia el error.
@@ -124,13 +131,17 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         let Some(tarea) = pt.tarea() else {
             return Err("la tarea rápida no se lanzó".into());
         };
-        if tarea.estado() == Estado::Corriendo || ctx.anunciador.ultimo() != "Tarea rápida: terminada" {
+        if tarea.estado() == Estado::Corriendo
+            || ctx.anunciador.ultimo() != "Tarea rápida: terminada"
+        {
             return Ok(false);
         }
         let salida = pt.salida();
         let ultima = salida.trim_end().lines().last().unwrap_or_default();
         if ultima != format!("Línea {LINEAS_RAPIDA}") {
-            return Err(format!("la salida termina en «{ultima}» y no en la línea {LINEAS_RAPIDA}"));
+            return Err(format!(
+                "la salida termina en «{ultima}» y no en la línea {LINEAS_RAPIDA}"
+            ));
         }
         Ok(true)
     });
@@ -190,9 +201,24 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     SeccionCreada {
         panel,
         acciones: vec![
-            Accion { etiqueta: R_EJEMPLO, atajo: Some("Ctrl+E"), tecla_local: None, ejecutar: al_ejemplo },
-            Accion { etiqueta: R_RAPIDA, atajo: Some("Ctrl+R"), tecla_local: None, ejecutar: al_rapida },
-            Accion { etiqueta: R_FALLA, atajo: None, tecla_local: None, ejecutar: al_falla },
+            Accion {
+                etiqueta: R_EJEMPLO,
+                atajo: Some("Ctrl+E"),
+                tecla_local: None,
+                ejecutar: al_ejemplo,
+            },
+            Accion {
+                etiqueta: R_RAPIDA,
+                atajo: Some("Ctrl+R"),
+                tecla_local: None,
+                ejecutar: al_rapida,
+            },
+            Accion {
+                etiqueta: R_FALLA,
+                atajo: None,
+                tecla_local: None,
+                ejecutar: al_falla,
+            },
             Accion {
                 etiqueta: crate::panel_tarea::R_CANCELAR,
                 atajo: Some("Ctrl+Shift+C"),
@@ -201,7 +227,11 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
             },
         ],
         foco: Rc::new(ejemplo),
-        rotulos: ROTULOS.iter().chain(crate::panel_tarea::ROTULOS).copied().collect(),
+        rotulos: ROTULOS
+            .iter()
+            .chain(crate::panel_tarea::ROTULOS)
+            .copied()
+            .collect(),
         al_mostrar: Some(al_mostrar),
         pruebas: vec![prueba_rapida, prueba_falla, prueba_cancelar],
     }

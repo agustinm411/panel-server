@@ -11,7 +11,8 @@ use remoto::tareas::Tareas;
 use wxdragon::prelude::*;
 
 use crate::anuncio::Anunciador;
-use crate::{dialogos, estilo, hilo, pantalla_conexion};
+use crate::sesion::{self, Sesion};
+use crate::{dialogos, estilo, hilo, pantalla_conexion, seccion_conexion};
 
 pub const NOMBRE_PROGRAMA: &str = "Panel de Administración";
 
@@ -21,10 +22,9 @@ const PERIODO_ATENCION: i32 = 50;
 
 const ID_SECCION: Id = ID_HIGHEST + 1;
 const ID_ALTERNAR_FOCO: Id = ID_HIGHEST + 50;
+const ID_ELEVAR: Id = ID_HIGHEST + 60;
+const ID_DESCONECTAR: Id = ID_HIGHEST + 61;
 const ID_ACCION: Id = ID_HIGHEST + 100;
-
-/// Posición del menú «Acciones» en la barra.
-const MENU_ACCIONES: usize = 2;
 
 /// Algo que se puede hacer en una sección. Figura en el menú «Acciones».
 #[derive(Clone)]
@@ -84,6 +84,8 @@ pub struct Contexto {
     pub marco: Frame,
     pub anunciador: Anunciador,
     pub tareas: Arc<Tareas>,
+    /// La conexión con el servidor y sus privilegios.
+    pub sesion: Sesion,
     oyentes_tareas: Oyentes,
 }
 
@@ -105,38 +107,104 @@ struct Estado {
     conexion: Option<SeccionCreada>,
     /// Se está viendo la vista de conexión y no la principal.
     en_conexion: Cell<bool>,
-    /// La conexión abierta.
-    abierta: RefCell<Option<Arc<Conexion>>>,
     lista: ListBox,
     contenedor: Panel,
+    caja_contenido: BoxSizer,
+    barra_estado: StatusBar,
+    /// Lo escrito en los campos de conexión y contenedor de la barra.
+    textos_barra: RefCell<(String, String)>,
     anunciador: Anunciador,
-    nombres: Vec<&'static str>,
-    creadas: Vec<SeccionCreada>,
+    contexto: Contexto,
+    /// Las secciones que se pueden crear. En el programa se crean al
+    /// conectar y se destruyen al desconectar: su estado es de la conexión.
+    disponibles: Vec<Seccion>,
+    nombres: RefCell<Vec<&'static str>>,
+    creadas: RefCell<Vec<SeccionCreada>>,
     actual: Cell<usize>,
+    /// Posición de los menús «Sección» y «Acciones» en la barra.
+    menu_seccion: usize,
+    menu_acciones: usize,
 }
 
 impl Estado {
-    fn mostrar(&self, indice: usize, anunciar: bool) {
-        if indice >= self.creadas.len() {
-            return;
+    /// Es el programa, y no las secciones de ensayo.
+    fn es_programa(&self) -> bool {
+        self.conexion.is_some()
+    }
+
+    /// Los rótulos con tecla de acceso de la ventana.
+    fn rotulos(&self) -> &'static [&'static str] {
+        if self.es_programa() {
+            ROTULOS_PROGRAMA
+        } else {
+            ROTULOS
         }
+    }
+
+    /// Crea las secciones disponibles, ocultas, y las pone en la lista.
+    fn crear_secciones(&self) {
+        for seccion in &self.disponibles {
+            let creada = (seccion.crear)(&self.contenedor, &self.contexto);
+            self.caja_contenido.add(
+                &creada.panel,
+                1,
+                SizerFlag::Expand | SizerFlag::All,
+                estilo::MARGEN,
+            );
+            creada.panel.show(false);
+            self.lista.append(seccion.nombre);
+            self.nombres.borrow_mut().push(seccion.nombre);
+            self.creadas.borrow_mut().push(creada);
+        }
+        self.poner_menu_seccion();
+    }
+
+    /// Destruye las secciones y lo que tenían registrado.
+    fn destruir_secciones(&self) {
+        self.contexto.oyentes_tareas.borrow_mut().clear();
+        let creadas = self.creadas.take();
+        self.nombres.borrow_mut().clear();
+        self.lista.clear();
+        self.actual.set(0);
+        for creada in creadas {
+            creada.panel.destroy();
+        }
+        self.poner_menu_seccion();
+    }
+
+    fn mostrar(&self, indice: usize, anunciar: bool) {
+        // Lo que se necesita de la sección se saca antes de llamar a nada
+        // suyo, que puede volver a entrar aquí.
+        let (nombre, acciones, al_mostrar) = {
+            let creadas = self.creadas.borrow();
+            let Some(seccion) = creadas.get(indice) else {
+                return;
+            };
+            for (i, otra) in creadas.iter().enumerate() {
+                otra.panel.show(i == indice);
+            }
+            (
+                self.nombres.borrow()[indice],
+                seccion.acciones.clone(),
+                seccion.al_mostrar.clone(),
+            )
+        };
         // Si el foco estaba en el contenido, sigue en el contenido: no puede
         // quedarse en un control de la sección que se oculta.
-        let seguir_en_contenido = self.marco.is_shown() && indice != self.actual.get() && !self.lista.has_focus();
-        for (i, seccion) in self.creadas.iter().enumerate() {
-            seccion.panel.show(i == indice);
-        }
+        let seguir_en_contenido =
+            self.marco.is_shown() && indice != self.actual.get() && !self.lista.has_focus();
         self.actual.set(indice);
         self.contenedor.layout();
         if self.lista.get_selection() != Some(indice as u32) {
             self.lista.set_selection(indice as u32, true);
         }
-        self.marco.set_title(&format!("{} — {NOMBRE_PROGRAMA}", self.nombres[indice]));
-        self.poner_menu_acciones(&self.creadas[indice].acciones);
+        self.marco
+            .set_title(&format!("{nombre} — {NOMBRE_PROGRAMA}"));
+        self.poner_menu_acciones(&acciones);
         if anunciar {
-            self.anunciador.anunciar(self.nombres[indice]);
+            self.anunciador.anunciar(nombre);
         }
-        if let Some(al_mostrar) = &self.creadas[indice].al_mostrar {
+        if let Some(al_mostrar) = al_mostrar {
             al_mostrar();
         }
         if seguir_en_contenido {
@@ -148,10 +216,13 @@ impl Estado {
     /// no lo acepta (en macOS los botones solo lo aceptan con el acceso
     /// total por teclado activado), va al primero de la sección que sí.
     fn enfocar_contenido(&self, indice: usize) {
-        let seccion = &self.creadas[indice];
-        seccion.foco.set_focus();
-        if !seccion.foco.has_focus() {
-            seccion.panel.set_focus();
+        let (foco, panel) = match self.creadas.borrow().get(indice) {
+            Some(seccion) => (seccion.foco.clone(), seccion.panel),
+            None => return,
+        };
+        foco.set_focus();
+        if !foco.has_focus() {
+            panel.set_focus();
         }
     }
 
@@ -164,7 +235,10 @@ impl Estado {
         self.divisor.show(false);
         vista.panel.show(true);
         self.raiz.layout();
-        self.marco.set_title(&format!("{} — {NOMBRE_PROGRAMA}", pantalla_conexion::TITULO));
+        self.marco.set_title(&format!(
+            "{} — {NOMBRE_PROGRAMA}",
+            pantalla_conexion::TITULO
+        ));
         self.poner_menu_acciones(&vista.acciones);
         if let Some(al_mostrar) = &vista.al_mostrar {
             al_mostrar();
@@ -172,11 +246,129 @@ impl Estado {
         vista.foco.set_focus();
     }
 
+    /// Con la conexión recién abierta: crea las secciones y pasa a la
+    /// vista principal, con el foco en la lista de secciones.
+    fn al_conectar(&self, conexion: Arc<Conexion>) {
+        self.contexto.sesion.poner(conexion);
+        self.crear_secciones();
+        self.en_conexion.set(false);
+        if let Some(vista) = &self.conexion {
+            vista.panel.show(false);
+        }
+        self.divisor.show(true);
+        self.raiz.layout();
+        self.mostrar(0, false);
+        self.lista.set_focus();
+    }
+
+    /// Lo pedido con «Desconectar»: confirma si hay algo en curso y deja
+    /// el resto para después del evento, porque destruye la sección cuyo
+    /// botón pudo haberlo pedido.
+    fn pedir_desconexion(self: &Rc<Self>) {
+        if self.contexto.sesion.conexion().is_none() {
+            return;
+        }
+        let en_curso = self.contexto.tareas.en_curso();
+        if let Some(tarea) = en_curso.first() {
+            let texto = sesion::pregunta_con_tareas(tarea.titulo(), "Desconectar");
+            if !dialogos::confirmar(&self.marco, "Desconectar", &texto, "Desconectar") {
+                return;
+            }
+        }
+        for tarea in self.contexto.tareas.en_curso() {
+            tarea.cancelar();
+        }
+        let yo = self.clone();
+        hilo::luego(move || yo.desconectar());
+    }
+
+    fn desconectar(&self) {
+        let Some(conexion) = self.contexto.sesion.quitar() else {
+            return;
+        };
+        // Cerrar espera al servidor: no en el hilo de la interfaz.
+        std::thread::spawn(move || conexion.cerrar());
+        self.destruir_secciones();
+        self.mostrar_conexion();
+        self.anunciador.anunciar("Desconectado correctamente");
+    }
+
+    /// Pone al día lo que depende de la sesión: la barra de estado y el
+    /// menú «Conexión».
+    fn reflejar_sesion(&self) {
+        if !self.es_programa() {
+            return;
+        }
+        let resumen = self.contexto.sesion.resumen();
+        let conexion =
+            sesion::texto_barra(resumen.descripcion.as_deref(), resumen.root, resumen.activa);
+        let contenedor = sesion::texto_contenedor(resumen.contenedor.as_deref());
+        let mut textos = self.textos_barra.borrow_mut();
+        // Solo se escribe lo que cambió: la barra no parpadea ni se relee.
+        if textos.0 != conexion {
+            self.barra_estado.set_status_text(&conexion, 0);
+            textos.0 = conexion;
+        }
+        if textos.1 != contenedor {
+            self.barra_estado.set_status_text(&contenedor, 1);
+            textos.1 = contenedor;
+        }
+        if let Some(barra) = self.marco.get_menu_bar() {
+            barra.enable_item(
+                ID_ELEVAR,
+                sesion::puede_elevar(resumen.activa, resumen.root, resumen.contenedor.is_some()),
+            );
+            barra.enable_item(ID_DESCONECTAR, resumen.descripcion.is_some());
+        }
+    }
+
     /// Las acciones de lo que se está viendo.
-    fn acciones(&self) -> &[Accion] {
+    fn acciones(&self) -> Vec<Accion> {
         match &self.conexion {
-            Some(vista) if self.en_conexion.get() => &vista.acciones,
-            _ => self.creadas.get(self.actual.get()).map_or(&[], |seccion| &seccion.acciones),
+            Some(vista) if self.en_conexion.get() => vista.acciones.clone(),
+            _ => self
+                .creadas
+                .borrow()
+                .get(self.actual.get())
+                .map(|s| s.acciones.clone())
+                .unwrap_or_default(),
+        }
+    }
+
+    fn poner_menu_seccion(&self) {
+        let Some(barra) = self.marco.get_menu_bar() else {
+            return;
+        };
+        let nombres = self.nombres.borrow();
+        let menu = Menu::builder().build();
+        for (i, nombre) in nombres.iter().enumerate().take(9) {
+            menu.append(
+                ID_SECCION + i as Id,
+                &format!("{nombre}\tCtrl+{}", i + 1),
+                "",
+                ItemKind::Normal,
+            );
+        }
+        if nombres.is_empty() {
+            if let Some(item) = menu.append(
+                ID_SECCION,
+                "(Conéctese a un servidor para ver las secciones)",
+                "",
+                ItemKind::Normal,
+            ) {
+                item.enable(false);
+            }
+        } else {
+            menu.append_separator();
+            menu.append(
+                ID_ALTERNAR_FOCO,
+                "Pasar de la lista de secciones al contenido\tF6",
+                "",
+                ItemKind::Normal,
+            );
+        }
+        if let Some(mut anterior) = barra.replace(self.menu_seccion, menu, R_SECCION) {
+            anterior.destroy_menu();
         }
     }
 
@@ -186,14 +378,24 @@ impl Estado {
         };
         let menu = Menu::builder().build();
         for (i, accion) in acciones.iter().enumerate() {
-            menu.append(ID_ACCION + i as Id, &rotulo_de_menu(accion), "", ItemKind::Normal);
+            menu.append(
+                ID_ACCION + i as Id,
+                &rotulo_de_menu(accion),
+                "",
+                ItemKind::Normal,
+            );
         }
         if acciones.is_empty()
-            && let Some(item) = menu.append(ID_ACCION, "(Esta sección no tiene acciones)", "", ItemKind::Normal)
+            && let Some(item) = menu.append(
+                ID_ACCION,
+                "(Esta sección no tiene acciones)",
+                "",
+                ItemKind::Normal,
+            )
         {
             item.enable(false);
         }
-        if let Some(mut anterior) = barra.replace(MENU_ACCIONES, menu, R_ACCIONES) {
+        if let Some(mut anterior) = barra.replace(self.menu_acciones, menu, R_ACCIONES) {
             anterior.destroy_menu();
         }
     }
@@ -206,7 +408,7 @@ impl Estado {
     }
 
     fn alternar_foco(&self) {
-        if self.en_conexion.get() || self.creadas.is_empty() {
+        if self.en_conexion.get() || self.creadas.borrow().is_empty() {
             return;
         }
         if self.lista.has_focus() {
@@ -218,6 +420,7 @@ impl Estado {
 }
 
 const R_ARCHIVO: &str = "&Archivo";
+const R_CONEXION: &str = "Cone&xión";
 const R_SECCION: &str = "&Sección";
 const R_ACCIONES: &str = "A&cciones";
 const R_AYUDA: &str = "A&yuda";
@@ -225,6 +428,24 @@ const R_SECCIONES: &str = "Secci&ones";
 
 /// Los rótulos con tecla de acceso que están a la vista en toda sección.
 pub const ROTULOS: &[&str] = &[R_ARCHIVO, R_SECCION, R_ACCIONES, R_AYUDA, R_SECCIONES];
+
+/// Lo mismo en el programa, que además tiene el menú «Conexión».
+pub const ROTULOS_PROGRAMA: &[&str] = &[
+    R_ARCHIVO,
+    R_CONEXION,
+    R_SECCION,
+    R_ACCIONES,
+    R_AYUDA,
+    R_SECCIONES,
+];
+
+/// Las secciones del programa.
+fn secciones_del_programa() -> Vec<Seccion> {
+    vec![Seccion {
+        nombre: seccion_conexion::NOMBRE,
+        crear: seccion_conexion::crear,
+    }]
+}
 
 /// La tecla de acceso de un rótulo: la letra que sigue a «&».
 pub fn tecla_de_acceso(rotulo: &str) -> Option<char> {
@@ -275,7 +496,7 @@ static TAREAS_CON_NOVEDADES: AtomicBool = AtomicBool::new(false);
 /// salida y se cierra.
 pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
     let (secciones, con_conexion) = match modo {
-        Modo::Programa => (Vec::new(), true),
+        Modo::Programa => (secciones_del_programa(), true),
         Modo::Prototipo(secciones) => (secciones, false),
     };
     hilo::iniciar();
@@ -284,27 +505,43 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
     }
 
     let (ancho, alto) = estilo::TAMANO_INICIAL;
-    let marco = Frame::builder().with_title(NOMBRE_PROGRAMA).with_size(Size::new(ancho, alto)).build();
+    let marco = Frame::builder()
+        .with_title(NOMBRE_PROGRAMA)
+        .with_size(Size::new(ancho, alto))
+        .build();
     let (ancho_minimo, alto_minimo) = estilo::TAMANO_MINIMO;
     marco.set_min_size(Size::new(ancho_minimo, alto_minimo));
 
-    let barra_estado = marco.create_status_bar(1, 0, ID_ANY as Id, "estado");
-    let anunciador = Anunciador::nuevo(&marco, &barra_estado);
-    let tareas = Arc::new(Tareas::nuevas(|_| TAREAS_CON_NOVEDADES.store(true, Ordering::SeqCst)));
+    // En el programa la barra dice, además del último anuncio, a qué
+    // servidor se está conectado y en qué contenedor se trabaja.
+    let campos = if con_conexion { 3 } else { 1 };
+    let barra_estado = marco.create_status_bar(campos, 0, ID_ANY as Id, "estado");
+    if con_conexion {
+        barra_estado.set_status_widths(&[-2, -1, -3]);
+    }
+    let anunciador = Anunciador::nuevo(&marco, &barra_estado, campos as usize - 1);
+    let tareas = Arc::new(Tareas::nuevas(|_| {
+        TAREAS_CON_NOVEDADES.store(true, Ordering::SeqCst)
+    }));
     let contexto = Contexto {
         marco,
         anunciador: anunciador.clone(),
         tareas: tareas.clone(),
+        sesion: Sesion::nueva(&marco, &anunciador),
         oyentes_tareas: Rc::new(RefCell::new(Vec::new())),
     };
 
     // --- Lista de secciones a la izquierda, contenido a la derecha -------
     let raiz = Panel::builder(&marco).build();
     let caja_raiz = BoxSizer::builder(Orientation::Vertical).build();
-    let divisor = SplitterWindow::builder(&raiz).with_style(SplitterWindowStyle::LiveUpdate).build();
+    let divisor = SplitterWindow::builder(&raiz)
+        .with_style(SplitterWindowStyle::LiveUpdate)
+        .build();
     let lateral = Panel::builder(&divisor).build();
     let caja_lateral = BoxSizer::builder(Orientation::Vertical).build();
-    let rotulo = StaticText::builder(&lateral).with_label(R_SECCIONES).build();
+    let rotulo = StaticText::builder(&lateral)
+        .with_label(R_SECCIONES)
+        .build();
     let lista = ListBox::builder(&lateral).build();
     caja_lateral.add(
         &rotulo,
@@ -323,16 +560,6 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
 
     let contenedor = Panel::builder(&divisor).build();
     let caja_contenido = BoxSizer::builder(Orientation::Vertical).build();
-    let mut creadas = Vec::new();
-    let mut nombres = Vec::new();
-    for seccion in &secciones {
-        let creada = (seccion.crear)(&contenedor, &contexto);
-        caja_contenido.add(&creada.panel, 1, SizerFlag::Expand | SizerFlag::All, estilo::MARGEN);
-        creada.panel.show(false);
-        lista.append(seccion.nombre);
-        nombres.push(seccion.nombre);
-        creadas.push(creada);
-    }
     contenedor.set_sizer(caja_contenido, true);
     divisor.split_vertically(&lateral, &contenedor, estilo::ANCHO_LISTA_SECCIONES);
     divisor.set_minimum_pane_size(140);
@@ -361,73 +588,98 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
     raiz.set_sizer(caja_raiz, true);
 
     // --- Menús -----------------------------------------------------------
+    // «Sección» y «Acciones» se arman después, con lo que haya a la vista.
     let menu_archivo = Menu::builder().build();
     menu_archivo.append(ID_EXIT, "&Salir\tCtrl+Q", "", ItemKind::Normal);
-    let menu_seccion = Menu::builder().build();
-    for (i, nombre) in nombres.iter().enumerate().take(9) {
-        menu_seccion.append(ID_SECCION + i as Id, &format!("{nombre}\tCtrl+{}", i + 1), "", ItemKind::Normal);
-    }
-    if nombres.is_empty() {
-        if let Some(item) =
-            menu_seccion.append(ID_SECCION, "(Conéctese a un servidor para ver las secciones)", "", ItemKind::Normal)
-        {
-            item.enable(false);
-        }
-    } else {
-        menu_seccion.append_separator();
-        menu_seccion.append(
-            ID_ALTERNAR_FOCO,
-            "Pasar de la lista de secciones al contenido\tF6",
+    let menu_ayuda = Menu::builder().build();
+    menu_ayuda.append(ID_ABOUT, "&Acerca de", "", ItemKind::Normal);
+    let mut barra_menus = MenuBar::builder().append(menu_archivo, R_ARCHIVO);
+    if con_conexion {
+        let menu_conexion = Menu::builder().build();
+        menu_conexion.append(
+            ID_ELEVAR,
+            "Solicitar &elevación de privilegios\tCtrl+L",
             "",
             ItemKind::Normal,
         );
+        menu_conexion.append(
+            ID_DESCONECTAR,
+            "&Desconectar\tCtrl+Shift+D",
+            "",
+            ItemKind::Normal,
+        );
+        barra_menus = barra_menus.append(menu_conexion, R_CONEXION);
     }
-    let menu_ayuda = Menu::builder().build();
-    menu_ayuda.append(ID_ABOUT, "&Acerca de", "", ItemKind::Normal);
-    let barra_menus = MenuBar::builder()
-        .append(menu_archivo, R_ARCHIVO)
-        .append(menu_seccion, R_SECCION)
+    let menu_seccion = if con_conexion { 2 } else { 1 };
+    let barra_menus = barra_menus
+        .append(Menu::builder().build(), R_SECCION)
         .append(Menu::builder().build(), R_ACCIONES)
         .append(menu_ayuda, R_AYUDA)
         .build();
     marco.set_menu_bar(barra_menus);
 
-    // Las pruebas de cada sección se sacan antes de compartir el estado.
+    // Las pruebas de la vista de conexión se sacan antes de compartirla.
     let mut pruebas: Vec<(Option<usize>, Prueba)> = Vec::new();
     if let Some(vista) = vista_conexion.as_mut() {
         for prueba in vista.pruebas.drain(..) {
             pruebas.push((None, prueba));
         }
     }
-    for (i, creada) in creadas.iter_mut().enumerate() {
-        for prueba in creada.pruebas.drain(..) {
-            pruebas.push((Some(i), prueba));
-        }
-    }
 
-    let cantidad = creadas.len();
     let estado = Rc::new(Estado {
         marco,
         raiz,
         divisor,
         conexion: vista_conexion,
         en_conexion: Cell::new(false),
-        abierta: RefCell::new(None),
         lista,
         contenedor,
+        caja_contenido,
+        barra_estado,
+        textos_barra: RefCell::default(),
         anunciador,
-        nombres,
-        creadas,
+        contexto: contexto.clone(),
+        disponibles: secciones,
+        nombres: RefCell::default(),
+        creadas: RefCell::default(),
         actual: Cell::new(0),
+        menu_seccion,
+        menu_acciones: menu_seccion + 1,
     });
 
-    // Al conectar, la ventana se queda con la conexión.
+    if con_conexion {
+        estado.poner_menu_seccion();
+    } else {
+        // Las secciones de ensayo no esperan a ninguna conexión.
+        estado.crear_secciones();
+        for (i, creada) in estado.creadas.borrow_mut().iter_mut().enumerate() {
+            for prueba in creada.pruebas.drain(..) {
+                pruebas.push((Some(i), prueba));
+            }
+        }
+    }
+
+    // La sesión avisa a la ventana de cada cambio; las referencias son
+    // débiles porque el estado contiene a la sesión.
     let e = Rc::downgrade(&estado);
     al_conectar.replace(Some(Rc::new(move |conexion| {
         if let Some(e) = e.upgrade() {
-            e.abierta.replace(Some(conexion));
+            e.al_conectar(conexion);
         }
     })));
+    let e = Rc::downgrade(&estado);
+    contexto.sesion.al_cambiar_siempre(move || {
+        if let Some(e) = e.upgrade() {
+            e.reflejar_sesion();
+        }
+    });
+    let e = Rc::downgrade(&estado);
+    contexto.sesion.poner_desconexion(move || {
+        if let Some(e) = e.upgrade() {
+            e.pedir_desconexion();
+        }
+    });
+    estado.reflejar_sesion();
 
     let e = estado.clone();
     lista.on_selection_changed(move |evento| {
@@ -473,7 +725,11 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
             );
         } else if id == ID_ALTERNAR_FOCO {
             e.alternar_foco();
-        } else if (ID_SECCION..ID_SECCION + cantidad as Id).contains(&id) {
+        } else if id == ID_ELEVAR {
+            e.contexto.sesion.solicitar_elevacion();
+        } else if id == ID_DESCONECTAR {
+            e.pedir_desconexion();
+        } else if (ID_SECCION..ID_SECCION + e.creadas.borrow().len() as Id).contains(&id) {
             e.mostrar((id - ID_SECCION) as usize, true);
         } else if id >= ID_ACCION {
             e.ejecutar_accion((id - ID_ACCION) as usize);
@@ -482,6 +738,7 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
 
     // --- Cerrar con una tarea en curso ------------------------------------
     let t = tareas.clone();
+    let sesion_al_cerrar = contexto.sesion.clone();
     marco.on_close(move |datos| {
         let WindowEventData::General(evento) = &datos else {
             datos.skip(true);
@@ -490,15 +747,22 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
         if evento.can_veto()
             && let Some(tarea) = t.en_curso().first()
         {
-            let texto = format!(
-                "Hay una operación en curso: {}. Si cierra el programa se interrumpe. \
-                 ¿Cerrar de todos modos?",
-                tarea.titulo()
-            );
+            let texto = sesion::pregunta_con_tareas(tarea.titulo(), "Cerrar");
             if !dialogos::confirmar(&marco, "Cerrar", &texto, "Cerrar") {
                 evento.veto();
                 return;
             }
+        }
+        // La conexión se cierra con la ventana ya fuera de la vista, y sin
+        // esperar más de un momento a un servidor que no responde.
+        if let Some(conexion) = sesion_al_cerrar.quitar() {
+            marco.show(false);
+            let (listo, espera) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                conexion.cerrar();
+                let _ = listo.send(());
+            });
+            let _ = espera.recv_timeout(ESPERA_AL_CERRAR);
         }
         datos.skip(true);
     });
@@ -510,12 +774,20 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
     let reloj_vivo = reloj.clone();
     let tareas_reloj = tareas.clone();
     let ultimo_aviso = Cell::new(Instant::now());
+    let ultima_vigilancia = Cell::new(Instant::now());
+    let sesion_vigilada = contexto.sesion.clone();
     reloj.on_tick(move |_| {
         let _ = &reloj_vivo;
+        // Una conexión que se cae estando ociosa se nota aquí.
+        if ultima_vigilancia.get().elapsed() >= Duration::from_secs(1) {
+            ultima_vigilancia.set(Instant::now());
+            sesion_vigilada.vigilar();
+        }
         // Sin novedades también se avisa una vez por segundo mientras haya
         // tareas corriendo, para que el tiempo transcurrido avance.
         let novedades = TAREAS_CON_NOVEDADES.swap(false, Ordering::SeqCst);
-        let toca = tareas_reloj.hay_en_curso() && ultimo_aviso.get().elapsed() >= Duration::from_secs(1);
+        let toca =
+            tareas_reloj.hay_en_curso() && ultimo_aviso.get().elapsed() >= Duration::from_secs(1);
         if novedades || toca {
             ultimo_aviso.set(Instant::now());
             let lista: Vec<_> = oyentes.borrow().clone();
@@ -545,6 +817,7 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
         marco.centre();
         estado.mostrar_conexion();
     } else {
+        let cantidad = estado.creadas.borrow().len();
         estado.mostrar(inicial.min(cantidad.saturating_sub(1)), false);
         marco.show(true);
         marco.centre();
@@ -567,6 +840,9 @@ struct Autoprueba {
 
 /// Tiempo máximo que la interfaz puede pasar sin atender eventos.
 const PAUSA_MAXIMA: Duration = Duration::from_millis(500);
+
+/// Cuánto se espera, al cerrar la ventana, a que el servidor se despida.
+const ESPERA_AL_CERRAR: Duration = Duration::from_secs(1);
 
 /// Tiempo máximo de toda la autoprueba.
 const DURACION_MAXIMA: Duration = Duration::from_secs(120);
@@ -606,48 +882,60 @@ impl Autoprueba {
 
     fn vuelta(&mut self) -> Result<(), String> {
         if self.inicio.elapsed() > DURACION_MAXIMA {
-            return Err(format!("no terminó en {} s (paso {})", DURACION_MAXIMA.as_secs(), self.paso));
+            return Err(format!(
+                "no terminó en {} s (paso {})",
+                DURACION_MAXIMA.as_secs(),
+                self.paso
+            ));
         }
-        let secciones = self.estado.creadas.len();
+        let secciones = self.estado.creadas.borrow().len();
 
         // Primero se recorren todas las secciones.
         if self.paso < secciones {
             let indice = self.paso;
-            let repetidas = teclas_repetidas(
-                &ROTULOS.iter().chain(&self.estado.creadas[indice].rotulos).copied().collect::<Vec<_>>(),
-            );
+            let nombre = self.estado.nombres.borrow()[indice];
+            let rotulos: Vec<&str> = self
+                .estado
+                .rotulos()
+                .iter()
+                .chain(&self.estado.creadas.borrow()[indice].rotulos)
+                .copied()
+                .collect();
+            let repetidas = teclas_repetidas(&rotulos);
             if !repetidas.is_empty() {
                 return Err(format!(
-                    "en «{}» se repiten las teclas de acceso {repetidas:?}",
-                    self.estado.nombres[indice]
+                    "en «{nombre}» se repiten las teclas de acceso {repetidas:?}"
                 ));
             }
             // Con el foco en el contenido, cambiar de sección lo deja en el
             // primer control de la nueva, no en uno que ya no se ve.
             let anterior = self.estado.actual.get();
-            self.estado.creadas[anterior].foco.set_focus();
-            let habia_foco = self.estado.creadas[anterior].foco.has_focus();
+            let foco_anterior = self.estado.creadas.borrow()[anterior].foco.clone();
+            foco_anterior.set_focus();
+            let habia_foco = foco_anterior.has_focus();
             self.estado.mostrar(indice, true);
             // Donde el primer control no acepta el foco, alcanza con que
             // no se haya quedado en la sección anterior.
-            let nuevo = &self.estado.creadas[indice].foco;
+            let (nuevo, panel) = {
+                let creadas = self.estado.creadas.borrow();
+                (creadas[indice].foco.clone(), creadas[indice].panel)
+            };
             let quedo_bien = if nuevo.can_accept_focus() {
                 nuevo.has_focus()
             } else {
-                !self.estado.creadas[anterior].foco.has_focus()
+                !foco_anterior.has_focus()
             };
             if habia_foco && indice != anterior && !quedo_bien {
                 return Err(format!(
-                    "al pasar a «{}» el foco no quedó en su primer control",
-                    self.estado.nombres[indice]
+                    "al pasar a «{nombre}» el foco no quedó en su primer control"
                 ));
             }
-            let esperado = format!("{} — {NOMBRE_PROGRAMA}", self.estado.nombres[indice]);
+            let esperado = format!("{nombre} — {NOMBRE_PROGRAMA}");
             if self.estado.marco.get_title() != esperado {
                 return Err(format!("el título no cambió a «{esperado}»"));
             }
-            if !self.estado.creadas[indice].panel.is_shown() {
-                return Err(format!("la sección «{}» no se mostró", self.estado.nombres[indice]));
+            if !panel.is_shown() {
+                return Err(format!("la sección «{nombre}» no se mostró"));
             }
             self.paso += 1;
             return Ok(());
@@ -671,6 +959,10 @@ impl Autoprueba {
             return Ok(());
         }
 
+        if self.estado.es_programa() {
+            self.probar_sin_conexion()?;
+        }
+
         // Por último, cerrar con una tarea corriendo tiene que preguntar.
         self.probar_cierre()?;
         if self.mayor_pausa > PAUSA_MAXIMA {
@@ -686,22 +978,85 @@ impl Autoprueba {
     /// La vista de conexión, si es la que se ve: título, teclas de acceso
     /// y foco.
     fn revisar_vista_conexion(&self) -> Result<(), String> {
-        let Some(vista) = self.estado.conexion.as_ref().filter(|_| self.estado.en_conexion.get()) else {
+        let Some(vista) = self
+            .estado
+            .conexion
+            .as_ref()
+            .filter(|_| self.estado.en_conexion.get())
+        else {
             return Ok(());
         };
-        let repetidas = teclas_repetidas(&ROTULOS.iter().chain(&vista.rotulos).copied().collect::<Vec<_>>());
+        let repetidas = teclas_repetidas(
+            &self
+                .estado
+                .rotulos()
+                .iter()
+                .chain(&vista.rotulos)
+                .copied()
+                .collect::<Vec<_>>(),
+        );
         if !repetidas.is_empty() {
-            return Err(format!("en la pantalla de conexión se repiten las teclas de acceso {repetidas:?}"));
+            return Err(format!(
+                "en la pantalla de conexión se repiten las teclas de acceso {repetidas:?}"
+            ));
         }
         let esperado = format!("{} — {NOMBRE_PROGRAMA}", pantalla_conexion::TITULO);
         if self.estado.marco.get_title() != esperado {
             return Err(format!("el título no es «{esperado}»"));
         }
         if !vista.panel.is_shown() || self.estado.divisor.is_shown() {
-            return Err("al abrir no se ve la pantalla de conexión, o se ve también la lista de secciones".into());
+            return Err(
+                "al abrir no se ve la pantalla de conexión, o se ve también la lista de secciones"
+                    .into(),
+            );
         }
         if vista.foco.can_accept_focus() && !vista.foco.has_focus() {
             return Err("al abrir el foco no quedó en el servidor".into());
+        }
+        Ok(())
+    }
+
+    /// Sin conexión: no se puede elevar ni desconectar, nada corre en el
+    /// servidor, y la conexión perdida se anuncia sin abrir un diálogo.
+    fn probar_sin_conexion(&self) -> Result<(), String> {
+        use remoto::error::ErrorRemoto;
+        let barra = self
+            .estado
+            .marco
+            .get_menu_bar()
+            .ok_or("la ventana no tiene barra de menús")?;
+        if barra.is_item_enabled(ID_ELEVAR) || barra.is_item_enabled(ID_DESCONECTAR) {
+            return Err(
+                "sin conexión, «Solicitar elevación» o «Desconectar» están habilitadas".into(),
+            );
+        }
+        let textos = self.estado.textos_barra.borrow().clone();
+        if textos != ("Sin conexión".to_owned(), "contenedor: ninguno".to_owned()) {
+            return Err(format!("sin conexión, la barra de estado dice {textos:?}"));
+        }
+        let sesion = &self.estado.contexto.sesion;
+        let entregado = Rc::new(Cell::new(false));
+        let e = entregado.clone();
+        sesion.en_fondo(
+            |_| Ok(()),
+            move |resultado| e.set(matches!(resultado, Err(ErrorRemoto::SinSesion))),
+        );
+        if !entregado.get() {
+            return Err("sin conexión, el trabajo en fondo no entregó «sin sesión»".into());
+        }
+        dialogos::anotados();
+        sesion.mostrar_error("Prueba", &ErrorRemoto::ConexionPerdida);
+        let anotados = dialogos::anotados();
+        if !anotados.is_empty() {
+            return Err(format!(
+                "la conexión perdida abrió un diálogo: {anotados:?}"
+            ));
+        }
+        let ultimo = self.estado.anunciador.ultimo();
+        if ultimo != nucleo::comando::CONEXION_PERDIDA {
+            return Err(format!(
+                "la conexión perdida no se anunció; lo último fue «{ultimo}»"
+            ));
         }
         Ok(())
     }
@@ -714,7 +1069,9 @@ impl Autoprueba {
                 while !cancelacion.cancelada() {
                     std::thread::sleep(Duration::from_millis(5));
                 }
-                Err(remoto::tareas::ErrorTarea::Cancelada("Operación cancelada".into()))
+                Err(remoto::tareas::ErrorTarea::Cancelada(
+                    "Operación cancelada".into(),
+                ))
             })
             .map_err(|e| e.to_string())?;
         dialogos::anotados();
@@ -726,7 +1083,9 @@ impl Autoprueba {
                         interrumpe. ¿Cerrar de todos modos?";
         match anotados.as_slice() {
             [(titulo, texto)] if titulo == "Cerrar" && texto == esperado => Ok(()),
-            otros => Err(format!("al cerrar con una tarea en curso no se pidió confirmación: {otros:?}")),
+            otros => Err(format!(
+                "al cerrar con una tarea en curso no se pidió confirmación: {otros:?}"
+            )),
         }
     }
 
@@ -761,7 +1120,12 @@ mod tests {
     use super::*;
 
     fn accion(atajo: Option<&'static str>, tecla_local: Option<&'static str>) -> Accion {
-        Accion { etiqueta: "Eliminar", atajo, tecla_local, ejecutar: Rc::new(|| {}) }
+        Accion {
+            etiqueta: "Eliminar",
+            atajo,
+            tecla_local,
+            ejecutar: Rc::new(|| {}),
+        }
     }
 
     #[test]
@@ -770,7 +1134,10 @@ mod tests {
         assert_eq!(tecla_de_acceso("Re&nombrar…"), Some('n'));
         assert_eq!(tecla_de_acceso("Altas && bajas"), None);
         assert_eq!(tecla_de_acceso("Sin tecla"), None);
-        assert_eq!(teclas_repetidas(&["&Uno", "&Dos", "D&uo", "&Unir"]), vec!['u']);
+        assert_eq!(
+            teclas_repetidas(&["&Uno", "&Dos", "D&uo", "&Unir"]),
+            vec!['u']
+        );
     }
 
     #[test]
@@ -781,7 +1148,9 @@ mod tests {
             PathBuf::from("/opt/panel/TERCEROS.md")
         );
         assert_eq!(
-            ruta_terceros(Path::new("/Applications/Panel.app/Contents/MacOS/panel-admin")),
+            ruta_terceros(Path::new(
+                "/Applications/Panel.app/Contents/MacOS/panel-admin"
+            )),
             PathBuf::from("/Applications/Panel.app/Contents/Resources/TERCEROS.md")
         );
     }
@@ -793,7 +1162,10 @@ mod tests {
 
     #[test]
     fn la_tecla_local_va_entre_parentesis() {
-        assert_eq!(rotulo_de_menu(&accion(None, Some("Supr"))), "Eliminar (Supr)");
+        assert_eq!(
+            rotulo_de_menu(&accion(None, Some("Supr"))),
+            "Eliminar (Supr)"
+        );
     }
 
     #[test]

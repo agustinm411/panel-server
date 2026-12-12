@@ -78,7 +78,10 @@ impl Vigencia {
     /// Anota un pedido nuevo, que deja sin efecto a los anteriores.
     pub fn renovar(&self) -> Ficha {
         self.0.set(self.0.get() + 1);
-        Ficha { vigencia: self.0.clone(), numero: self.0.get() }
+        Ficha {
+            vigencia: self.0.clone(),
+            numero: self.0.get(),
+        }
     }
 }
 
@@ -129,6 +132,13 @@ pub fn en_fondo<T: Send + 'static>(
         // Si la ventana ya se cerró no hay a quién avisar.
         let _ = enviador.send((id, resultado));
     });
+}
+
+/// Llama a `hacer` en el hilo de la interfaz un momento después, fuera
+/// del manejador de evento en curso. Para lo que destruye el control que
+/// lo pidió (desconectar desde un botón de una sección).
+pub fn luego(hacer: impl FnOnce() + 'static) {
+    en_fondo(|| (), move |()| hacer());
 }
 
 /// Entrega los resultados que hayan llegado. Se llama desde el hilo de la
@@ -194,14 +204,20 @@ mod tests {
         // Una continuación puede lanzar otro trabajo.
         let encadenado = Rc::new(Cell::new(0));
         let destino = encadenado.clone();
-        en_fondo(|| 1, move |a| en_fondo(move || a + 1, move |b| destino.set(b)));
+        en_fondo(
+            || 1,
+            move |a| en_fondo(move || a + 1, move |b| destino.set(b)),
+        );
         atender_hasta(|| encadenado.get() == 2);
 
         // Un trabajo que entra en pánico no llama a su continuación ni
         // impide los siguientes.
         let tras_panico = Rc::new(Cell::new(0));
         let destino = tras_panico.clone();
-        en_fondo(|| -> i32 { panic!("falla a propósito") }, |_| unreachable!());
+        en_fondo(
+            || -> i32 { panic!("falla a propósito") },
+            |_| unreachable!(),
+        );
         en_fondo(|| 7, move |v| destino.set(v));
         atender_hasta(|| tras_panico.get() == 7);
 
@@ -227,7 +243,10 @@ mod tests {
         let primero = vigencia.renovar();
         assert!(primero.vigente());
         let segundo = vigencia.renovar();
-        assert!(!primero.vigente(), "un pedido más nuevo deja sin efecto al anterior");
+        assert!(
+            !primero.vigente(),
+            "un pedido más nuevo deja sin efecto al anterior"
+        );
         assert!(segundo.vigente());
     }
 }

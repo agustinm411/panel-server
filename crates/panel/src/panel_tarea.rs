@@ -126,7 +126,9 @@ impl PanelTarea {
         let panel = Panel::builder(padre).build();
         let interior = BoxSizer::builder(Orientation::Vertical).build();
 
-        let titulo = StaticText::builder(&panel).with_label("Ninguna operación en curso").build();
+        let titulo = StaticText::builder(&panel)
+            .with_label("Ninguna operación en curso")
+            .build();
         let avance = StaticText::builder(&panel).with_label("").build();
         let barra = Gauge::builder(&panel).build();
         barra.set_range(100);
@@ -134,16 +136,38 @@ impl PanelTarea {
         barra.set_accessibility_label("Avance de la operación");
         let rotulo_salida = StaticText::builder(&panel).with_label(R_SALIDA).build();
         let salida = TextCtrl::builder(&panel)
-            .with_style(TextCtrlStyle::MultiLine | TextCtrlStyle::ReadOnly | TextCtrlStyle::DontWrap)
+            .with_style(
+                TextCtrlStyle::MultiLine | TextCtrlStyle::ReadOnly | TextCtrlStyle::DontWrap,
+            )
             .build();
         let cancelar = Button::builder(&panel).with_label(R_CANCELAR).build();
         cancelar.enable(false);
 
-        interior.add(&titulo, 0, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION / 2);
-        interior.add(&avance, 0, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION / 2);
-        interior.add(&barra, 0, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION);
+        interior.add(
+            &titulo,
+            0,
+            SizerFlag::Expand | SizerFlag::Bottom,
+            estilo::SEPARACION / 2,
+        );
+        interior.add(
+            &avance,
+            0,
+            SizerFlag::Expand | SizerFlag::Bottom,
+            estilo::SEPARACION / 2,
+        );
+        interior.add(
+            &barra,
+            0,
+            SizerFlag::Expand | SizerFlag::Bottom,
+            estilo::SEPARACION,
+        );
         interior.add(&rotulo_salida, 0, SizerFlag::Bottom, estilo::SEPARACION / 2);
-        interior.add(&salida, 1, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION);
+        interior.add(
+            &salida,
+            1,
+            SizerFlag::Expand | SizerFlag::Bottom,
+            estilo::SEPARACION,
+        );
         interior.add(&cancelar, 0, SizerFlag::empty(), 0);
         panel.set_sizer(interior, true);
 
@@ -185,7 +209,11 @@ impl PanelTarea {
         let tarea = self.interno.tarea.borrow().clone();
         match tarea {
             Some(tarea) if tarea.cancelable() => tarea.cancelar(),
-            _ => self.interno.contexto.anunciador.anunciar("No hay ninguna operación que cancelar"),
+            _ => self
+                .interno
+                .contexto
+                .anunciador
+                .anunciar("No hay ninguna operación que cancelar"),
         }
     }
 
@@ -219,7 +247,9 @@ impl PanelTarea {
         if anunciar {
             // Cuenta como anuncio: el primer avance espera su intervalo.
             let texto = texto_final(Estado::Corriendo, tarea.titulo(), None);
-            i.limitador.borrow_mut().debe_anunciar(Instant::now(), &texto);
+            i.limitador
+                .borrow_mut()
+                .debe_anunciar(Instant::now(), &texto);
             i.contexto.anunciador.anunciar(&texto);
         }
         *i.tarea.borrow_mut() = Some(tarea);
@@ -237,9 +267,15 @@ impl PanelTarea {
 
         let progreso = tarea.progreso();
         let estado = tarea.estado();
-        i.avance.set_label(&texto_avance(progreso.as_ref(), tarea.segundos()));
-        if let Some(porcentaje) = progreso.as_ref().and_then(|p| p.porcentaje).filter(|p| p.is_finite()) {
-            i.barra.set_value(porcentaje.clamp(0.0, 100.0).round() as i32);
+        i.avance
+            .set_label(&texto_avance(progreso.as_ref(), tarea.segundos()));
+        if let Some(porcentaje) = progreso
+            .as_ref()
+            .and_then(|p| p.porcentaje)
+            .filter(|p| p.is_finite())
+        {
+            i.barra
+                .set_value(porcentaje.clamp(0.0, 100.0).round() as i32);
         }
         // Un botón deshabilitado no puede quedarse con el foco: el sistema
         // lo mandaría a cualquier parte. Va al cuadro de salida, que es lo
@@ -252,7 +288,10 @@ impl PanelTarea {
 
         if estado == Estado::Corriendo {
             let dicho = partes_avance(progreso.as_ref()).join(" — ");
-            if i.limitador.borrow_mut().debe_anunciar(Instant::now(), &dicho) {
+            if i.limitador
+                .borrow_mut()
+                .debe_anunciar(Instant::now(), &dicho)
+            {
                 i.contexto.anunciador.anunciar(&dicho);
             }
         } else if !i.final_anunciado.replace(true) {
@@ -344,40 +383,64 @@ mod tests {
 
     #[test]
     fn texto_al_terminar() {
-        assert_eq!(texto_final(Estado::Terminada, "Copia", None), "Copia: terminada");
+        assert_eq!(
+            texto_final(Estado::Terminada, "Copia", None),
+            "Copia: terminada"
+        );
         assert_eq!(
             texto_final(Estado::Fallida, "Copia", Some("sin espacio")),
             "Copia: falló. sin espacio"
         );
         assert_eq!(texto_final(Estado::Fallida, "Copia", None), "Copia: falló");
-        assert_eq!(texto_final(Estado::Cancelada, "Copia", Some("Operación cancelada")), "Copia: cancelada");
-        assert_eq!(texto_final(Estado::Corriendo, "Copia", None), "Copia: en curso");
+        assert_eq!(
+            texto_final(Estado::Cancelada, "Copia", Some("Operación cancelada")),
+            "Copia: cancelada"
+        );
+        assert_eq!(
+            texto_final(Estado::Corriendo, "Copia", None),
+            "Copia: en curso"
+        );
     }
 
     #[test]
     fn avance_con_porcentaje_y_detalle() {
-        let p = Progreso { porcentaje: Some(41.6), detalle: "paso 25 de 60".into() };
+        let p = Progreso {
+            porcentaje: Some(41.6),
+            detalle: "paso 25 de 60".into(),
+        };
         assert_eq!(texto_avance(Some(&p), 7), "42 % — paso 25 de 60 — 7 s");
     }
 
     #[test]
     fn avance_sin_datos_dice_solo_el_tiempo() {
-        let p = Progreso { porcentaje: None, detalle: "".into() };
+        let p = Progreso {
+            porcentaje: None,
+            detalle: "".into(),
+        };
         assert_eq!(texto_avance(Some(&p), 65), "1 min 5 s");
         assert_eq!(texto_avance(None, 3), "3 s");
     }
 
     #[test]
     fn avance_solo_con_detalle() {
-        let p = Progreso { porcentaje: None, detalle: "leyendo".into() };
+        let p = Progreso {
+            porcentaje: None,
+            detalle: "leyendo".into(),
+        };
         assert_eq!(texto_avance(Some(&p), 120), "leyendo — 2 min 0 s");
     }
 
     #[test]
     fn el_porcentaje_no_se_sale_de_rango() {
-        let p = Progreso { porcentaje: Some(250.0), detalle: "".into() };
+        let p = Progreso {
+            porcentaje: Some(250.0),
+            detalle: "".into(),
+        };
         assert_eq!(texto_avance(Some(&p), 1), "100 % — 1 s");
-        let p = Progreso { porcentaje: Some(f64::NAN), detalle: "".into() };
+        let p = Progreso {
+            porcentaje: Some(f64::NAN),
+            detalle: "".into(),
+        };
         assert_eq!(texto_avance(Some(&p), 1), "1 s");
     }
 

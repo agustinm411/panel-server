@@ -10,6 +10,8 @@ mod hilo;
 mod panel_tarea;
 mod pantalla_conexion;
 mod prototipo;
+mod seccion_conexion;
+mod sesion;
 mod ventana;
 
 /// Los perfiles de ejemplo con los que corre la autoprueba, para no tocar
@@ -30,7 +32,8 @@ fn datos_de_autoprueba() -> Option<std::path::PathBuf> {
     if std::env::var_os(remoto::datos::VARIABLE).is_some() {
         return None;
     }
-    let carpeta = std::env::temp_dir().join(format!("panel-admin-autoprueba-{}", std::process::id()));
+    let carpeta =
+        std::env::temp_dir().join(format!("panel-admin-autoprueba-{}", std::process::id()));
     std::fs::create_dir_all(&carpeta).ok()?;
     std::fs::write(carpeta.join("credenciales.json"), PERFILES_DE_PRUEBA).ok()?;
     // SAFETY: todavía no hay ningún otro hilo: la interfaz no arrancó.
@@ -49,9 +52,17 @@ fn main() {
         .iter()
         .find_map(|a| a.strip_prefix("--seccion=")?.parse::<usize>().ok())
         .map_or(0, |n| n.saturating_sub(1));
-    let datos_temporales = if autoprueba { datos_de_autoprueba() } else { None };
+    let datos_temporales = if autoprueba {
+        datos_de_autoprueba()
+    } else {
+        None
+    };
     let resultado = wxdragon::main(move |_| {
-        let modo = if prototipo { ventana::Modo::Prototipo(prototipo::secciones()) } else { ventana::Modo::Programa };
+        let modo = if prototipo {
+            ventana::Modo::Prototipo(prototipo::secciones())
+        } else {
+            ventana::Modo::Programa
+        };
         ventana::abrir(modo, inicial, autoprueba);
     });
     if let Some(carpeta) = datos_temporales {

@@ -10,7 +10,11 @@ pub struct ResultadoComando {
 
 impl ResultadoComando {
     pub fn nuevo(stdout: &str, stderr: &str, estado: i32) -> Self {
-        Self { stdout: stdout.to_string(), stderr: stderr.to_string(), estado }
+        Self {
+            stdout: stdout.to_string(),
+            stderr: stderr.to_string(),
+            estado,
+        }
     }
 
     /// El comando terminó sin error.
@@ -20,7 +24,11 @@ impl ResultadoComando {
 
     /// Texto para mostrar: la salida, o el error si no hubo salida.
     pub fn mensaje(&self) -> String {
-        let texto = if self.stdout.is_empty() { &self.stderr } else { &self.stdout };
+        let texto = if self.stdout.is_empty() {
+            &self.stderr
+        } else {
+            &self.stdout
+        };
         texto.trim().to_string()
     }
 }
@@ -31,7 +39,10 @@ mod tests {
 
     #[test]
     fn el_mensaje_es_la_salida_o_si_no_el_error() {
-        assert_eq!(ResultadoComando::nuevo(" hola\n", "err", 0).mensaje(), "hola");
+        assert_eq!(
+            ResultadoComando::nuevo(" hola\n", "err", 0).mensaje(),
+            "hola"
+        );
         assert_eq!(ResultadoComando::nuevo("", " err ", 1).mensaje(), "err");
     }
 }

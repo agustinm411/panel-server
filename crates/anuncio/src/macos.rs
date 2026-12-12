@@ -22,9 +22,11 @@ pub(crate) unsafe fn anunciar(ventana: *mut c_void, texto: &str, urgente: bool) 
         let Some(vista) = (ventana as *mut AnyObject).as_ref() else {
             return false;
         };
-        let texto: Retained<AnyObject> = Retained::into_super(Retained::into_super(NSString::from_str(texto)));
-        let prioridad: Retained<AnyObject> =
-            Retained::into_super(Retained::into_super(Retained::into_super(NSNumber::new_isize(prioridad.0))));
+        let texto: Retained<AnyObject> =
+            Retained::into_super(Retained::into_super(NSString::from_str(texto)));
+        let prioridad: Retained<AnyObject> = Retained::into_super(Retained::into_super(
+            Retained::into_super(NSNumber::new_isize(prioridad.0)),
+        ));
         let datos = NSDictionary::from_retained_objects(
             &[NSAccessibilityAnnouncementKey, NSAccessibilityPriorityKey],
             &[texto, prioridad],

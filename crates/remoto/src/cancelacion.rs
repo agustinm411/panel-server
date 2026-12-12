@@ -54,7 +54,10 @@ mod tests {
 
     #[test]
     fn esperar_termina_al_cancelar_y_si_ya_estaba_cancelada() {
-        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
         let a = Cancelacion::nueva();
         let b = a.clone();
         let hilo = std::thread::spawn(move || {
@@ -62,8 +65,12 @@ mod tests {
             b.cancelar();
         });
         runtime.block_on(async {
-            tokio::time::timeout(std::time::Duration::from_secs(2), a.esperar()).await.expect("no avisó");
-            tokio::time::timeout(std::time::Duration::from_secs(2), a.esperar()).await.expect("ya cancelada");
+            tokio::time::timeout(std::time::Duration::from_secs(2), a.esperar())
+                .await
+                .expect("no avisó");
+            tokio::time::timeout(std::time::Duration::from_secs(2), a.esperar())
+                .await
+                .expect("ya cancelada");
         });
         hilo.join().unwrap();
     }

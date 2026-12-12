@@ -44,13 +44,17 @@ impl Cola {
 #[derive(Clone)]
 pub struct Anunciador {
     barra: StatusBar,
+    /// El campo de la barra de estado donde se escribe.
+    campo: usize,
     ultimo: Rc<RefCell<String>>,
     cola: Rc<RefCell<Cola>>,
     espera: Rc<Timer<Frame>>,
 }
 
 impl Anunciador {
-    pub fn nuevo(marco: &Frame, barra: &StatusBar) -> Self {
+    /// `campo` es el campo de la barra de estado donde queda escrito el
+    /// último anuncio.
+    pub fn nuevo(marco: &Frame, barra: &StatusBar, campo: usize) -> Self {
         let cola: Rc<RefCell<Cola>> = Rc::default();
         let espera = Rc::new(Timer::new(marco));
         let pendientes = cola.clone();
@@ -65,7 +69,13 @@ impl Anunciador {
                 let _ = unsafe { ::anuncio::anunciar(marco.get_handle(), &texto, urgente) };
             }
         });
-        Self { barra: *barra, ultimo: Rc::default(), cola, espera }
+        Self {
+            barra: *barra,
+            campo,
+            ultimo: Rc::default(),
+            cola,
+            espera,
+        }
     }
 
     /// Anuncia `texto` cuando el lector termine lo que esté diciendo.
@@ -86,7 +96,7 @@ impl Anunciador {
     fn decir(&self, texto: &str, urgente: bool) {
         // La barra de estado tiene un solo renglón.
         let renglon = texto.split_whitespace().collect::<Vec<_>>().join(" ");
-        self.barra.set_status_text(&renglon, 0);
+        self.barra.set_status_text(&renglon, self.campo);
         self.ultimo.replace(renglon.clone());
         if self.cola.borrow_mut().agregar(&renglon, urgente) {
             self.espera.start(ESPERA_MS, true);
@@ -105,7 +115,10 @@ pub struct Limitador {
 
 impl Limitador {
     pub fn nuevo(intervalo: Duration) -> Self {
-        Self { intervalo, ultimo: None }
+        Self {
+            intervalo,
+            ultimo: None,
+        }
     }
 
     /// True si `texto` debe anunciarse en el momento `ahora`; en ese caso
@@ -132,9 +145,15 @@ mod tests {
     #[test]
     fn los_anuncios_esperan_en_orden() {
         let mut cola = Cola::default();
-        assert!(cola.agregar("uno", false), "el primero pone en marcha la espera");
+        assert!(
+            cola.agregar("uno", false),
+            "el primero pone en marcha la espera"
+        );
         assert!(!cola.agregar("dos", false));
-        assert_eq!(cola.vaciar(), vec![("uno".to_string(), false), ("dos".to_string(), false)]);
+        assert_eq!(
+            cola.vaciar(),
+            vec![("uno".to_string(), false), ("dos".to_string(), false)]
+        );
         assert!(cola.vaciar().is_empty());
         assert!(cola.agregar("tres", false));
     }
@@ -146,7 +165,10 @@ mod tests {
         cola.agregar("uno", false);
         cola.agregar("error", true);
         cola.agregar("dos", false);
-        assert_eq!(cola.vaciar(), vec![("error".to_string(), true), ("dos".to_string(), false)]);
+        assert_eq!(
+            cola.vaciar(),
+            vec![("error".to_string(), true), ("dos".to_string(), false)]
+        );
     }
 
     #[test]

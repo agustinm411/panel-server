@@ -8,14 +8,13 @@ use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use russh::keys::ssh_key::private::{Ed25519Keypair, KeypairData};
 use russh::keys::PrivateKey;
+use russh::keys::ssh_key::private::{Ed25519Keypair, KeypairData};
 use russh::server::{self, Auth, Msg, Session};
 use russh::{Channel, ChannelId};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::mpsc;
 use tokio::task::AbortHandle;
-
 
 #[derive(Clone, Default)]
 pub struct Opciones {
@@ -116,13 +115,19 @@ impl Servidor {
         runtime.spawn(async move {
             let escucha = tokio::net::TcpListener::from_std(escucha).expect("escucha");
             loop {
-                let Ok((flujo, _)) = escucha.accept().await else { break };
+                let Ok((flujo, _)) = escucha.accept().await else {
+                    break;
+                };
                 // Una copia del enchufe, para poder cortarlo desde fuera.
-                let Ok(flujo) = flujo.into_std() else { continue };
+                let Ok(flujo) = flujo.into_std() else {
+                    continue;
+                };
                 if let Ok(copia) = flujo.try_clone() {
                     lista.lock().unwrap().push(copia);
                 }
-                let Ok(flujo) = tokio::net::TcpStream::from_std(flujo) else { continue };
+                let Ok(flujo) = tokio::net::TcpStream::from_std(flujo) else {
+                    continue;
+                };
                 let config = config.clone();
                 let opciones = opciones.clone();
                 let ruta_extra = ruta_extra.clone();
@@ -132,14 +137,23 @@ impl Servidor {
                         std::future::pending::<()>().await;
                         return;
                     }
-                    let cliente = Cliente { opciones, ruta_extra, canales: HashMap::new() };
+                    let cliente = Cliente {
+                        opciones,
+                        ruta_extra,
+                        canales: HashMap::new(),
+                    };
                     if let Ok(sesion) = server::run_stream(config, flujo, cliente).await {
                         let _ = sesion.await;
                     }
                 });
             }
         });
-        Servidor { runtime: Some(runtime), puerto, conexiones, _caja: caja }
+        Servidor {
+            runtime: Some(runtime),
+            puerto,
+            conexiones,
+            _caja: caja,
+        }
     }
 
     pub fn puerto(&self) -> u16 {
@@ -175,7 +189,12 @@ struct Cliente {
 }
 
 fn misma_llave(a: &str, b: &str) -> bool {
-    let partes = |t: &str| t.split_whitespace().take(2).map(str::to_owned).collect::<Vec<_>>();
+    let partes = |t: &str| {
+        t.split_whitespace()
+            .take(2)
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
     partes(a) == partes(b)
 }
 
@@ -208,7 +227,13 @@ impl server::Handler for Cliente {
         respuesta: server::ChannelOpenHandle,
         _sesion: &mut Session,
     ) -> Result<(), Self::Error> {
-        self.canales.insert(canal.id(), Canal { entrada: None, proceso: None });
+        self.canales.insert(
+            canal.id(),
+            Canal {
+                entrada: None,
+                proceso: None,
+            },
+        );
         respuesta.accept().await;
         Ok(())
     }
@@ -267,7 +292,12 @@ impl server::Handler for Cliente {
             let leer_errores = async move {
                 let mut bloque = vec![0u8; 8192];
                 while let Ok(n) = errores.read(&mut bloque).await {
-                    if n == 0 || asa_errores.extended_data(canal, 1, bloque[..n].to_vec()).await.is_err() {
+                    if n == 0
+                        || asa_errores
+                            .extended_data(canal, 1, bloque[..n].to_vec())
+                            .await
+                            .is_err()
+                    {
                         break;
                     }
                 }
@@ -290,21 +320,34 @@ impl server::Handler for Cliente {
         Ok(())
     }
 
-    async fn data(&mut self, canal: ChannelId, datos: &[u8], _sesion: &mut Session) -> Result<(), Self::Error> {
+    async fn data(
+        &mut self,
+        canal: ChannelId,
+        datos: &[u8],
+        _sesion: &mut Session,
+    ) -> Result<(), Self::Error> {
         if let Some(Some(entrada)) = self.canales.get(&canal).map(|c| &c.entrada) {
             let _ = entrada.send(datos.to_vec());
         }
         Ok(())
     }
 
-    async fn channel_eof(&mut self, canal: ChannelId, _sesion: &mut Session) -> Result<(), Self::Error> {
+    async fn channel_eof(
+        &mut self,
+        canal: ChannelId,
+        _sesion: &mut Session,
+    ) -> Result<(), Self::Error> {
         if let Some(c) = self.canales.get_mut(&canal) {
             c.entrada = None;
         }
         Ok(())
     }
 
-    async fn channel_close(&mut self, canal: ChannelId, _sesion: &mut Session) -> Result<(), Self::Error> {
+    async fn channel_close(
+        &mut self,
+        canal: ChannelId,
+        _sesion: &mut Session,
+    ) -> Result<(), Self::Error> {
         if let Some(c) = self.canales.remove(&canal)
             && let Some(proceso) = c.proceso
         {

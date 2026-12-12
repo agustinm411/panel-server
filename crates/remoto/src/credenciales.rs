@@ -90,7 +90,10 @@ fn puerto(valor: Option<&Value>) -> u16 {
         Some(Value::String(texto)) => texto.trim().parse().ok(),
         _ => None,
     };
-    numero.and_then(|n| u16::try_from(n).ok()).filter(|p| *p != 0).unwrap_or(PUERTO_POR_DEFECTO)
+    numero
+        .and_then(|n| u16::try_from(n).ok())
+        .filter(|p| *p != 0)
+        .unwrap_or(PUERTO_POR_DEFECTO)
 }
 
 impl Guardado {
@@ -129,15 +132,24 @@ impl Credenciales {
     /// Las del programa: `credenciales.json` en la carpeta de datos, con
     /// el almacén de contraseñas del sistema.
     pub fn del_sistema() -> Credenciales {
-        Credenciales::nuevas(crate::datos::carpeta().join("credenciales.json"), almacen_del_sistema())
+        Credenciales::nuevas(
+            crate::datos::carpeta().join("credenciales.json"),
+            almacen_del_sistema(),
+        )
     }
 
     /// Lo que hay en el disco, ordenado por nombre. Vacío si no hay
     /// archivo o está dañado.
     fn leer(&self) -> Vec<Guardado> {
-        let Ok(bytes) = std::fs::read(&self.ruta) else { return Vec::new() };
-        let Ok(Value::Object(datos)) = serde_json::from_slice::<Value>(&bytes) else { return Vec::new() };
-        let Some(Value::Array(lista)) = datos.get("perfiles") else { return Vec::new() };
+        let Ok(bytes) = std::fs::read(&self.ruta) else {
+            return Vec::new();
+        };
+        let Ok(Value::Object(datos)) = serde_json::from_slice::<Value>(&bytes) else {
+            return Vec::new();
+        };
+        let Some(Value::Array(lista)) = datos.get("perfiles") else {
+            return Vec::new();
+        };
         let mut perfiles: Vec<Guardado> = lista.iter().filter_map(Guardado::de_disco).collect();
         perfiles.sort_by_key(Guardado::nombre);
         perfiles
@@ -148,8 +160,16 @@ impl Credenciales {
     fn escribir(&self, perfiles: &[Guardado]) -> Result<(), String> {
         let fallo = |e: std::io::Error| format!("No se pudieron guardar los perfiles: {e}");
         let mut salida = Vec::new();
-        let mut escritor = serde_json::Serializer::with_formatter(&mut salida, serde_json::ser::PrettyFormatter::new());
-        Archivo { version: VERSION, perfiles }.serialize(&mut escritor).map_err(|e| fallo(e.into()))?;
+        let mut escritor = serde_json::Serializer::with_formatter(
+            &mut salida,
+            serde_json::ser::PrettyFormatter::new(),
+        );
+        Archivo {
+            version: VERSION,
+            perfiles,
+        }
+        .serialize(&mut escritor)
+        .map_err(|e| fallo(e.into()))?;
         if let Some(carpeta) = self.ruta.parent() {
             std::fs::create_dir_all(carpeta).map_err(fallo)?;
         }
@@ -164,7 +184,10 @@ impl Credenciales {
             opciones.mode(0o600);
         }
         let mut archivo = opciones.open(&temporal).map_err(fallo)?;
-        archivo.write_all(&salida).and_then(|()| archivo.sync_all()).map_err(fallo)?;
+        archivo
+            .write_all(&salida)
+            .and_then(|()| archivo.sync_all())
+            .map_err(fallo)?;
         drop(archivo);
         std::fs::rename(&temporal, &self.ruta).map_err(fallo)
     }
@@ -214,7 +237,11 @@ impl Credenciales {
         let mut secreto = String::new();
         if con_clave {
             // Nunca se escribe una contraseña en claro como respaldo.
-            match self.almacen.disponible().then(|| self.almacen.guardar(&nombre, &perfil.clave)) {
+            match self
+                .almacen
+                .disponible()
+                .then(|| self.almacen.guardar(&nombre, &perfil.clave))
+            {
                 Some(Ok(guardado)) => secreto = guardado,
                 Some(Err(_)) | None => aviso = Some(AVISO_SIN_ALMACEN),
             }
@@ -230,7 +257,11 @@ impl Credenciales {
             llave: perfil.llave.clone(),
             secreto,
         };
-        let mut perfiles: Vec<Guardado> = self.leer().into_iter().filter(|p| p.nombre() != nombre).collect();
+        let mut perfiles: Vec<Guardado> = self
+            .leer()
+            .into_iter()
+            .filter(|p| p.nombre() != nombre)
+            .collect();
         let sin_secreto = nuevo.secreto.is_empty();
         perfiles.push(nuevo);
         perfiles.sort_by_key(Guardado::nombre);
@@ -246,7 +277,11 @@ impl Credenciales {
     /// existía.
     pub fn eliminar(&self, nombre: &str) -> Result<bool, String> {
         let perfiles = self.leer();
-        let restantes: Vec<Guardado> = perfiles.iter().filter(|p| p.nombre() != nombre).cloned().collect();
+        let restantes: Vec<Guardado> = perfiles
+            .iter()
+            .filter(|p| p.nombre() != nombre)
+            .cloned()
+            .collect();
         if restantes.len() == perfiles.len() {
             return Ok(false);
         }
@@ -279,11 +314,22 @@ mod pruebas {
             !self.0.no_disponible.load(Ordering::SeqCst)
         }
         fn guardar(&self, perfil: &str, clave: &str) -> Result<String, String> {
-            self.0.claves.lock().unwrap().insert(perfil.to_owned(), clave.to_owned());
+            self.0
+                .claves
+                .lock()
+                .unwrap()
+                .insert(perfil.to_owned(), clave.to_owned());
             Ok(format!("mem:{perfil}"))
         }
         fn leer(&self, perfil: &str, secreto: &str) -> Result<Option<String>, String> {
-            if self.0.falla_al_leer.lock().unwrap().iter().any(|p| p == perfil) {
+            if self
+                .0
+                .falla_al_leer
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|p| p == perfil)
+            {
                 return Err("viene de otra cuenta".into());
             }
             assert_eq!(secreto, format!("mem:{perfil}"));
@@ -298,8 +344,10 @@ mod pruebas {
     fn nuevas() -> (Credenciales, Arc<Memoria>, tempfile::TempDir) {
         let carpeta = tempfile::tempdir().unwrap();
         let memoria = Arc::new(Memoria::default());
-        let credenciales =
-            Credenciales::nuevas(carpeta.path().join("credenciales.json"), Box::new(DeMentira(memoria.clone())));
+        let credenciales = Credenciales::nuevas(
+            carpeta.path().join("credenciales.json"),
+            Box::new(DeMentira(memoria.clone())),
+        );
         (credenciales, memoria, carpeta)
     }
 
@@ -327,13 +375,17 @@ mod pruebas {
         let leidos = c.cargar();
         assert_eq!(leidos, vec![perfil("ana", "srv", 22, "s3creta-ñ")]);
         assert_eq!(leidos[0].nombre(), "ana@srv");
-        assert!(!texto(&carpeta).contains("s3creta"), "la contraseña quedó en claro en el disco");
+        assert!(
+            !texto(&carpeta).contains("s3creta"),
+            "la contraseña quedó en claro en el disco"
+        );
     }
 
     #[test]
     fn el_archivo_tiene_el_formato_del_original() {
         let (c, _m, carpeta) = nuevas();
-        c.guardar(perfil("ana", "señor.example", 2222, "x")).unwrap();
+        c.guardar(perfil("ana", "señor.example", 2222, "x"))
+            .unwrap();
         let mut con_llave = perfil("luis", "srv", 22, "");
         con_llave.autenticacion = Autenticacion::Llave;
         con_llave.llave = "/home/luis/.ssh/id".into();
@@ -392,7 +444,13 @@ mod pruebas {
         c.guardar(perfil("ana", "srv", 22, "vieja")).unwrap();
         c.guardar(perfil("ana", "srv", 22, "nueva")).unwrap();
         let leidos = c.cargar();
-        assert_eq!(leidos, vec![perfil("ana", "srv", 22, "nueva"), perfil("zoe", "srv", 22, "1")]);
+        assert_eq!(
+            leidos,
+            vec![
+                perfil("ana", "srv", 22, "nueva"),
+                perfil("zoe", "srv", 22, "1")
+            ]
+        );
     }
 
     #[test]
@@ -410,7 +468,10 @@ mod pruebas {
     fn sin_almacen_se_guarda_sin_clave() {
         let (c, m, carpeta) = nuevas();
         m.no_disponible.store(true, Ordering::SeqCst);
-        assert_eq!(c.guardar(perfil("ana", "srv", 22, "s3creta")), Ok(Some(AVISO_SIN_ALMACEN)));
+        assert_eq!(
+            c.guardar(perfil("ana", "srv", 22, "s3creta")),
+            Ok(Some(AVISO_SIN_ALMACEN))
+        );
         assert!(texto(&carpeta).contains(r#""secreto": """#));
         assert!(!texto(&carpeta).contains("s3creta"));
         assert_eq!(c.cargar(), vec![perfil("ana", "srv", 22, "")]);
@@ -456,7 +517,10 @@ mod pruebas {
         c.guardar(perfil("ana", "srv", 22, "x")).unwrap();
         m.falla_al_leer.lock().unwrap().push("ana@srv".into());
         c.guardar(perfil("zoe", "srv", 22, "y")).unwrap();
-        assert!(texto(&carpeta).contains("mem:ana@srv"), "se perdió el secreto de otro perfil");
+        assert!(
+            texto(&carpeta).contains("mem:ana@srv"),
+            "se perdió el secreto de otro perfil"
+        );
     }
 
     #[test]

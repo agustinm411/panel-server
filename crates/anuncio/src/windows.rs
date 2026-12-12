@@ -5,15 +5,18 @@ use std::ffi::c_void;
 use windows_sys::Win32::Foundation::{SysAllocString, SysFreeString};
 use windows_sys::Win32::UI::Accessibility::{
     NotificationKind_Other, NotificationProcessing_ImportantAll,
-    NotificationProcessing_ImportantMostRecent, UiaHostProviderFromHwnd,
-    UiaRaiseNotificationEvent,
+    NotificationProcessing_ImportantMostRecent, UiaHostProviderFromHwnd, UiaRaiseNotificationEvent,
 };
 
 /// Identifica los anuncios de esta aplicación ante el lector de pantalla.
 const ACTIVIDAD: &str = "panel-admin.estado";
 
 fn ancho(texto: &str) -> Vec<u16> {
-    texto.encode_utf16().filter(|&u| u != 0).chain(std::iter::once(0)).collect()
+    texto
+        .encode_utf16()
+        .filter(|&u| u != 0)
+        .chain(std::iter::once(0))
+        .collect()
 }
 
 /// Libera una interfaz COM llamando a `IUnknown::Release`.

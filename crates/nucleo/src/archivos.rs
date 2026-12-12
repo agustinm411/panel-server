@@ -41,7 +41,12 @@ mod tests {
     use super::*;
 
     fn entrada(nombre: &str, tipo: &str) -> Entrada {
-        Entrada { nombre: nombre.into(), tipo: tipo.into(), destino: tipo.into(), ..Entrada::default() }
+        Entrada {
+            nombre: nombre.into(),
+            tipo: tipo.into(),
+            destino: tipo.into(),
+            ..Entrada::default()
+        }
     }
 
     #[test]
@@ -84,6 +89,9 @@ mod tests {
     #[test]
     fn descripcion_de_lo_elegido() {
         assert_eq!(descripcion(&[&entrada("a", "f")]), "Elemento: a");
-        assert_eq!(descripcion(&[&entrada("a", "f"), &entrada("b", "d")]), "2 elementos seleccionados");
+        assert_eq!(
+            descripcion(&[&entrada("a", "f"), &entrada("b", "d")]),
+            "2 elementos seleccionados"
+        );
     }
 }

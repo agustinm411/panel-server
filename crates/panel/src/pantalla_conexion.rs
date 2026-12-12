@@ -9,7 +9,8 @@ use std::rc::Rc;
 use std::sync::{Arc, LazyLock};
 
 use nucleo::conexion::{
-    Autenticacion, CampoConexion, DatosConexion, FalloConexion, LLAVE_FRASE_INCORRECTA, LLAVE_PROTEGIDA, validar,
+    Autenticacion, CampoConexion, DatosConexion, FalloConexion, LLAVE_FRASE_INCORRECTA,
+    LLAVE_PROTEGIDA, validar,
 };
 use remoto::conexion::Conexion;
 use remoto::credenciales::{AVISO_ILEGIBLE, Credenciales, Perfil};
@@ -33,7 +34,7 @@ const R_OPCION_CLAVE: &str = "Con&traseña";
 const R_OPCION_LLAVE: &str = "&Llave SSH";
 const R_CLAVE: &str = "Cont&raseña:";
 const R_LLAVE: &str = "Arc&hivo de llave SSH:";
-const R_EXAMINAR: &str = "E&xaminar…";
+const R_EXAMINAR: &str = "Exa&minar…";
 const R_FRASE: &str = "&Frase de paso de la llave (si tiene):";
 const R_RECORDAR: &str = "Recor&dar estas credenciales";
 const R_CONECTAR: &str = "Con&ectar";
@@ -75,9 +76,15 @@ pub fn texto_llave_cambiada(servidor: &str, anterior: &str, nueva: &str) -> Stri
 /// Dónde va el foco después de un fallo al conectar.
 pub fn campo_tras_error(error: &ErrorConexion, autenticacion: Autenticacion) -> CampoConexion {
     match (error, autenticacion) {
-        (ErrorConexion::Fallo(FalloConexion::Autenticacion), Autenticacion::Clave) => CampoConexion::Clave,
-        (ErrorConexion::Fallo(FalloConexion::Autenticacion), Autenticacion::Llave) => CampoConexion::Llave,
-        (ErrorConexion::Llave(texto), _) if *texto == LLAVE_PROTEGIDA || *texto == LLAVE_FRASE_INCORRECTA => {
+        (ErrorConexion::Fallo(FalloConexion::Autenticacion), Autenticacion::Clave) => {
+            CampoConexion::Clave
+        }
+        (ErrorConexion::Fallo(FalloConexion::Autenticacion), Autenticacion::Llave) => {
+            CampoConexion::Llave
+        }
+        (ErrorConexion::Llave(texto), _)
+            if *texto == LLAVE_PROTEGIDA || *texto == LLAVE_FRASE_INCORRECTA =>
+        {
             CampoConexion::Frase
         }
         (ErrorConexion::Llave(_), _) => CampoConexion::Llave,
@@ -93,7 +100,8 @@ pub fn clave_guardada<'a>(perfil: Option<&'a Perfil>, datos: &DatosConexion) -> 
     let mismo = perfil.servidor == datos.servidor.trim()
         && u32::from(perfil.puerto) == datos.puerto
         && perfil.usuario == datos.usuario.trim();
-    (mismo && datos.autenticacion == Autenticacion::Clave && !perfil.clave.is_empty()).then(|| perfil.clave.as_str())
+    (mismo && datos.autenticacion == Autenticacion::Clave && !perfil.clave.is_empty())
+        .then(|| perfil.clave.as_str())
 }
 
 /// Lo que devuelve el hilo que conecta: el resultado, lo que pasó al
@@ -142,7 +150,11 @@ struct Pantalla {
 
 impl Pantalla {
     fn autenticacion(&self) -> Autenticacion {
-        if self.opcion_llave.get_value() { Autenticacion::Llave } else { Autenticacion::Clave }
+        if self.opcion_llave.get_value() {
+            Autenticacion::Llave
+        } else {
+            Autenticacion::Clave
+        }
     }
 
     fn perfil_elegido(&self) -> Option<Perfil> {
@@ -193,7 +205,11 @@ impl Pantalla {
 
     /// Vuelve a leer los perfiles guardados. Al terminar deja elegido el
     /// de nombre `elegir`, si está.
-    fn cargar_perfiles(self: &Rc<Self>, elegir: Option<String>, al_terminar: impl FnOnce() + 'static) {
+    fn cargar_perfiles(
+        self: &Rc<Self>,
+        elegir: Option<String>,
+        al_terminar: impl FnOnce() + 'static,
+    ) {
         let ficha = self.carga.renovar();
         let credenciales = self.credenciales.clone();
         let yo = self.clone();
@@ -271,7 +287,8 @@ impl Pantalla {
                     let otra = yo.clone();
                     yo.cargar_perfiles(None, move || {
                         otra.perfiles.set_focus();
-                        otra.anunciador.anunciar(&format!("Credenciales '{nombre}' eliminadas"));
+                        otra.anunciador
+                            .anunciar(&format!("Credenciales '{nombre}' eliminadas"));
                     });
                 }
             },
@@ -293,7 +310,11 @@ impl Pantalla {
         }
         let mut datos = self.leer();
         let elegido = self.perfil_elegido();
-        let guardada = if datos.clave.is_empty() { clave_guardada(elegido.as_ref(), &datos) } else { None };
+        let guardada = if datos.clave.is_empty() {
+            clave_guardada(elegido.as_ref(), &datos)
+        } else {
+            None
+        };
         if let Err((campo, motivo)) = validar(&datos, guardada.is_some()) {
             // El foco va al campo culpable y el motivo se dice sin abrir
             // un diálogo.
@@ -324,7 +345,8 @@ impl Pantalla {
                         let guardado = recordar.then(|| {
                             credenciales.guardar(Perfil {
                                 servidor: datos.servidor.trim().to_owned(),
-                                puerto: u16::try_from(datos.puerto).unwrap_or(nucleo::conexion::PUERTO_POR_DEFECTO),
+                                puerto: u16::try_from(datos.puerto)
+                                    .unwrap_or(nucleo::conexion::PUERTO_POR_DEFECTO),
                                 usuario: datos.usuario.trim().to_owned(),
                                 autenticacion: datos.autenticacion,
                                 llave: datos.ruta_llave.trim().to_owned(),
@@ -362,7 +384,8 @@ impl Pantalla {
                 self.frase.set_value("");
                 let descripcion = conexion.descripcion().to_owned();
                 (self.al_conectar)(conexion);
-                self.anunciador.anunciar(&format!("Conectado a {descripcion}."));
+                self.anunciador
+                    .anunciar(&format!("Conectado a {descripcion}."));
                 match &guardado {
                     Some(Ok(Some(aviso))) => dialogos::mensaje(&self.marco, "Credenciales", aviso),
                     Some(Err(motivo)) => dialogos::mensaje(
@@ -396,7 +419,8 @@ impl Pantalla {
                     olvidar(&mut datos);
                     liberar();
                     self.servidor.set_focus();
-                    self.anunciador.anunciar("No se conectó: la llave del servidor cambió.");
+                    self.anunciador
+                        .anunciar("No se conectó: la llave del servidor cambió.");
                 }
             }
             Err(error) => {
@@ -440,42 +464,66 @@ fn fila_con_boton<C: WxWidget>(
     let control = crear();
     let boton = Button::builder(padre).with_label(rotulo_boton).build();
     let caja = BoxSizer::builder(Orientation::Horizontal).build();
-    caja.add(&control, 1, SizerFlag::AlignCenterVertical | SizerFlag::Right, estilo::SEPARACION);
+    caja.add(
+        &control,
+        1,
+        SizerFlag::AlignCenterVertical | SizerFlag::Right,
+        estilo::SEPARACION,
+    );
     caja.add(&boton, 0, SizerFlag::AlignCenterVertical, 0);
     rejilla.add(&etiqueta, 0, SizerFlag::AlignCenterVertical, 0);
     rejilla.add_sizer(&caja, 1, SizerFlag::Expand, 0);
     (etiqueta, control, boton)
 }
 
-pub fn crear(padre: &Panel, contexto: &Contexto, al_conectar: Rc<dyn Fn(Arc<Conexion>)>) -> SeccionCreada {
+pub fn crear(
+    padre: &Panel,
+    contexto: &Contexto,
+    al_conectar: Rc<dyn Fn(Arc<Conexion>)>,
+) -> SeccionCreada {
     let exterior = Panel::builder(padre).build();
     let caja_exterior = BoxSizer::builder(Orientation::Vertical).build();
     let panel = Panel::builder(&exterior).build();
     panel.set_max_size(Size::new(ANCHO_MAXIMO, -1));
-    let rejilla = FlexGridSizer::builder(0, 2).with_vgap(estilo::SEPARACION).with_hgap(estilo::SEPARACION).build();
+    let rejilla = FlexGridSizer::builder(0, 2)
+        .with_vgap(estilo::SEPARACION)
+        .with_hgap(estilo::SEPARACION)
+        .build();
     rejilla.add_growable_col(1, 1);
 
     // El orden de creación es el orden de tabulación.
-    let (_, perfiles, eliminar) =
-        fila_con_boton(&rejilla, &panel, R_PERFILES, R_ELIMINAR, || Choice::builder(&panel).build());
+    let (_, perfiles, eliminar) = fila_con_boton(&rejilla, &panel, R_PERFILES, R_ELIMINAR, || {
+        Choice::builder(&panel).build()
+    });
     perfiles.append(NINGUNA);
     perfiles.set_selection(0);
-    let (_, servidor) = fila(&rejilla, &panel, R_SERVIDOR, || TextCtrl::builder(&panel).build());
+    let (_, servidor) = fila(&rejilla, &panel, R_SERVIDOR, || {
+        TextCtrl::builder(&panel).build()
+    });
     // El 0 se admite para poder decir por qué no vale, en vez de cambiarlo
     // en silencio.
     let (_, puerto) = fila(&rejilla, &panel, R_PUERTO, || {
-        SpinCtrl::builder(&panel).with_range(0, 65535).with_initial_value(22).build()
+        SpinCtrl::builder(&panel)
+            .with_range(0, 65535)
+            .with_initial_value(22)
+            .build()
     });
-    let (_, usuario) = fila(&rejilla, &panel, R_USUARIO, || TextCtrl::builder(&panel).build());
+    let (_, usuario) = fila(&rejilla, &panel, R_USUARIO, || {
+        TextCtrl::builder(&panel).build()
+    });
 
     // Un grupo con título: el lector dice a qué pertenece cada opción.
-    let grupo = StaticBoxSizerBuilder::new_with_label(Orientation::Horizontal, &panel, "Autenticación").build();
+    let grupo =
+        StaticBoxSizerBuilder::new_with_label(Orientation::Horizontal, &panel, "Autenticación")
+            .build();
     let recuadro = grupo.get_static_box().expect("el grupo tiene su recuadro");
     let opcion_clave = RadioButton::builder(&recuadro)
         .with_label(R_OPCION_CLAVE)
         .with_style(RadioButtonStyle::GroupStart)
         .build();
-    let opcion_llave = RadioButton::builder(&recuadro).with_label(R_OPCION_LLAVE).build();
+    let opcion_llave = RadioButton::builder(&recuadro)
+        .with_label(R_OPCION_LLAVE)
+        .build();
     opcion_clave.set_value(true);
     grupo.add(&opcion_clave, 0, SizerFlag::All, estilo::SEPARACION / 2);
     grupo.add(&opcion_llave, 0, SizerFlag::All, estilo::SEPARACION / 2);
@@ -484,17 +532,30 @@ pub fn crear(padre: &Panel, contexto: &Contexto, al_conectar: Rc<dyn Fn(Arc<Cone
 
     // El aviso va en la misma celda que la contraseña, debajo.
     let rotulo_clave = StaticText::builder(&panel).with_label(R_CLAVE).build();
-    let clave = TextCtrl::builder(&panel).with_style(TextCtrlStyle::Password).build();
-    let aviso = StaticText::builder(&panel).with_label(AVISO_GUARDADA).build();
+    let clave = TextCtrl::builder(&panel)
+        .with_style(TextCtrlStyle::Password)
+        .build();
+    let aviso = StaticText::builder(&panel)
+        .with_label(AVISO_GUARDADA)
+        .build();
     let celda_clave = BoxSizer::builder(Orientation::Vertical).build();
     celda_clave.add(&clave, 0, SizerFlag::Expand, 0);
-    celda_clave.add(&aviso, 0, SizerFlag::Expand | SizerFlag::Top, estilo::SEPARACION / 2);
+    celda_clave.add(
+        &aviso,
+        0,
+        SizerFlag::Expand | SizerFlag::Top,
+        estilo::SEPARACION / 2,
+    );
     rejilla.add(&rotulo_clave, 0, SizerFlag::Top, estilo::SEPARACION / 2);
     rejilla.add_sizer(&celda_clave, 1, SizerFlag::Expand, 0);
     let (rotulo_llave, llave, examinar) =
-        fila_con_boton(&rejilla, &panel, R_LLAVE, R_EXAMINAR, || TextCtrl::builder(&panel).build());
+        fila_con_boton(&rejilla, &panel, R_LLAVE, R_EXAMINAR, || {
+            TextCtrl::builder(&panel).build()
+        });
     let (rotulo_frase, frase) = fila(&rejilla, &panel, R_FRASE, || {
-        TextCtrl::builder(&panel).with_style(TextCtrlStyle::Password).build()
+        TextCtrl::builder(&panel)
+            .with_style(TextCtrlStyle::Password)
+            .build()
     });
 
     let recordar = CheckBox::builder(&panel).with_label(R_RECORDAR).build();
@@ -505,7 +566,12 @@ pub fn crear(padre: &Panel, contexto: &Contexto, al_conectar: Rc<dyn Fn(Arc<Cone
     rejilla.add(&conectar, 0, SizerFlag::Top, estilo::SEPARACION);
 
     panel.set_sizer(rejilla, true);
-    caja_exterior.add(&panel, 0, SizerFlag::Expand | SizerFlag::All, estilo::MARGEN);
+    caja_exterior.add(
+        &panel,
+        0,
+        SizerFlag::Expand | SizerFlag::All,
+        estilo::MARGEN,
+    );
     exterior.set_sizer(caja_exterior, true);
     // Enter en cualquier campo conecta.
     conectar.set_default();
@@ -588,7 +654,12 @@ pub fn crear(padre: &Panel, contexto: &Contexto, al_conectar: Rc<dyn Fn(Arc<Cone
                 tecla_local: None,
                 ejecutar: al_eliminar,
             },
-            Accion { etiqueta: "Examinar llave…", atajo: None, tecla_local: None, ejecutar: al_examinar },
+            Accion {
+                etiqueta: "Examinar llave…",
+                atajo: None,
+                tecla_local: None,
+                ejecutar: al_examinar,
+            },
         ],
         foco: Rc::new(servidor),
         rotulos: ROTULOS.to_vec(),
@@ -615,12 +686,18 @@ fn pruebas(pantalla: &Rc<Pantalla>, al_eliminar: &Rc<dyn Fn()>) -> Vec<Prueba> {
             (R_FRASE, p.frase.get_prev_sibling()),
         ];
         for (rotulo, anterior) in &rotulados {
-            let hallado = anterior.as_ref().and_then(|v| v.get_label()).unwrap_or_default();
+            let hallado = anterior
+                .as_ref()
+                .and_then(|v| v.get_label())
+                .unwrap_or_default();
             if hallado != *rotulo {
-                return Err(format!("el control de «{rotulo}» tiene delante «{hallado}»"));
+                return Err(format!(
+                    "el control de «{rotulo}» tiene delante «{hallado}»"
+                ));
             }
         }
-        if !p.clave.is_shown() || p.llave.is_shown() || p.frase.is_shown() || p.examinar.is_shown() {
+        if !p.clave.is_shown() || p.llave.is_shown() || p.frase.is_shown() || p.examinar.is_shown()
+        {
             return Err("al abrir no se ven los campos de la contraseña y solo esos".into());
         }
         if p.aviso.is_shown() {
@@ -646,7 +723,11 @@ fn pruebas(pantalla: &Rc<Pantalla>, al_eliminar: &Rc<dyn Fn()>) -> Vec<Prueba> {
         p.usuario.set_value("ana");
         p.usuario.set_focus();
         p.al_pulsar_conectar();
-        esperar("Servidor y usuario son obligatorios", p.servidor.has_focus(), "el servidor")?;
+        esperar(
+            "Servidor y usuario son obligatorios",
+            p.servidor.has_focus(),
+            "el servidor",
+        )?;
         p.servidor.set_value("srv.example");
         p.puerto.set_value(0);
         p.al_pulsar_conectar();
@@ -673,17 +754,25 @@ fn pruebas(pantalla: &Rc<Pantalla>, al_eliminar: &Rc<dyn Fn()>) -> Vec<Prueba> {
         p.opcion_llave.set_value(true);
         p.opcion_clave.set_value(false);
         p.actualizar_metodo();
-        if p.clave.is_shown() || !p.llave.is_shown() || !p.frase.is_shown() || !p.examinar.is_shown() {
-            return Err("con «Llave SSH» no quedaron a la vista el archivo y la frase, y solo ellos".into());
+        if p.clave.is_shown()
+            || !p.llave.is_shown()
+            || !p.frase.is_shown()
+            || !p.examinar.is_shown()
+        {
+            return Err(
+                "con «Llave SSH» no quedaron a la vista el archivo y la frase, y solo ellos".into(),
+            );
         }
         p.al_pulsar_conectar();
-        if p.anunciador.ultimo() != "Seleccione el archivo de la llave SSH" || !p.llave.has_focus() {
+        if p.anunciador.ultimo() != "Seleccione el archivo de la llave SSH" || !p.llave.has_focus()
+        {
             return Err("sin archivo de llave no se pidió elegirlo".into());
         }
         p.opcion_clave.set_value(true);
         p.opcion_llave.set_value(false);
         p.actualizar_metodo();
-        if !p.clave.is_shown() || p.llave.is_shown() || p.frase.is_shown() || p.examinar.is_shown() {
+        if !p.clave.is_shown() || p.llave.is_shown() || p.frase.is_shown() || p.examinar.is_shown()
+        {
             return Err("al volver a «Contraseña» no se ocultaron los campos de la llave".into());
         }
         Ok(true)
@@ -695,7 +784,8 @@ fn pruebas(pantalla: &Rc<Pantalla>, al_eliminar: &Rc<dyn Fn()>) -> Vec<Prueba> {
     let mut puerto_cerrado: Option<u16> = None;
     pasos.push(Box::new(move || {
         let Some(puerto) = puerto_cerrado else {
-            let escucha = std::net::TcpListener::bind(("127.0.0.1", 0)).map_err(|e| e.to_string())?;
+            let escucha =
+                std::net::TcpListener::bind(("127.0.0.1", 0)).map_err(|e| e.to_string())?;
             let puerto = escucha.local_addr().map_err(|e| e.to_string())?.port();
             drop(escucha);
             p.servidor.set_value("127.0.0.1");
@@ -705,7 +795,10 @@ fn pruebas(pantalla: &Rc<Pantalla>, al_eliminar: &Rc<dyn Fn()>) -> Vec<Prueba> {
             p.recordar.set_value(false);
             p.al_pulsar_conectar();
             if p.anunciador.ultimo() != CONECTANDO {
-                return Err(format!("al conectar se anunció «{}»", p.anunciador.ultimo()));
+                return Err(format!(
+                    "al conectar se anunció «{}»",
+                    p.anunciador.ultimo()
+                ));
             }
             if p.conectar.is_enabled() {
                 return Err("el botón Conectar siguió habilitado mientras conectaba".into());
@@ -718,7 +811,10 @@ fn pruebas(pantalla: &Rc<Pantalla>, al_eliminar: &Rc<dyn Fn()>) -> Vec<Prueba> {
         }
         let esperado = format!("El servidor rechazó la conexión en el puerto {puerto}");
         if p.anunciador.ultimo() != esperado {
-            return Err(format!("tras el rechazo se anunció «{}»", p.anunciador.ultimo()));
+            return Err(format!(
+                "tras el rechazo se anunció «{}»",
+                p.anunciador.ultimo()
+            ));
         }
         if !p.conectar.is_enabled() {
             return Err("tras el rechazo el botón Conectar no se volvió a habilitar".into());
@@ -740,10 +836,13 @@ fn pruebas(pantalla: &Rc<Pantalla>, al_eliminar: &Rc<dyn Fn()>) -> Vec<Prueba> {
                 if !p.cargados.get() {
                     return Ok(false);
                 }
-                let nombres: Vec<String> =
-                    (0..p.perfiles.get_count()).filter_map(|i| p.perfiles.get_string(i)).collect();
+                let nombres: Vec<String> = (0..p.perfiles.get_count())
+                    .filter_map(|i| p.perfiles.get_string(i))
+                    .collect();
                 if nombres != [NINGUNA, "ana@alfa", "root@zeta:2222"] {
-                    return Err(format!("la lista de credenciales guardadas trae {nombres:?}"));
+                    return Err(format!(
+                        "la lista de credenciales guardadas trae {nombres:?}"
+                    ));
                 }
                 // Sin perfil elegido, eliminar pide elegir uno.
                 p.perfiles.set_selection(0);
@@ -763,13 +862,20 @@ fn pruebas(pantalla: &Rc<Pantalla>, al_eliminar: &Rc<dyn Fn()>) -> Vec<Prueba> {
                     || !p.recordar.is_checked()
                     || !p.llave.is_shown()
                 {
-                    return Err(format!("elegir «root@zeta:2222» no llenó el formulario: {leido:?}"));
+                    return Err(format!(
+                        "elegir «root@zeta:2222» no llenó el formulario: {leido:?}"
+                    ));
                 }
                 p.perfiles.set_selection(1);
                 p.al_elegir();
                 let leido = p.leer();
-                if leido.servidor != "alfa" || leido.puerto != 22 || leido.autenticacion != Autenticacion::Clave {
-                    return Err(format!("elegir «ana@alfa» no llenó el formulario: {leido:?}"));
+                if leido.servidor != "alfa"
+                    || leido.puerto != 22
+                    || leido.autenticacion != Autenticacion::Clave
+                {
+                    return Err(format!(
+                        "elegir «ana@alfa» no llenó el formulario: {leido:?}"
+                    ));
                 }
                 dialogos::anotados();
                 dialogos::automatizar(true);
@@ -778,8 +884,13 @@ fn pruebas(pantalla: &Rc<Pantalla>, al_eliminar: &Rc<dyn Fn()>) -> Vec<Prueba> {
                 dialogos::automatizar(false);
                 let esperado = "¿Confirma la supresión de las credenciales 'ana@alfa'?";
                 match dialogos::anotados().as_slice() {
-                    [(titulo, texto)] if titulo == "Eliminar credenciales" && texto == esperado => {}
-                    otros => return Err(format!("eliminar no pidió la confirmación esperada: {otros:?}")),
+                    [(titulo, texto)] if titulo == "Eliminar credenciales" && texto == esperado => {
+                    }
+                    otros => {
+                        return Err(format!(
+                            "eliminar no pidió la confirmación esperada: {otros:?}"
+                        ));
+                    }
                 }
                 etapa = 1;
                 Ok(false)
@@ -788,13 +899,17 @@ fn pruebas(pantalla: &Rc<Pantalla>, al_eliminar: &Rc<dyn Fn()>) -> Vec<Prueba> {
                 if !p.cargados.get() {
                     return Ok(false);
                 }
-                let nombres: Vec<String> =
-                    (0..p.perfiles.get_count()).filter_map(|i| p.perfiles.get_string(i)).collect();
+                let nombres: Vec<String> = (0..p.perfiles.get_count())
+                    .filter_map(|i| p.perfiles.get_string(i))
+                    .collect();
                 if nombres != [NINGUNA, "root@zeta:2222"] {
                     return Err(format!("después de eliminar la lista trae {nombres:?}"));
                 }
                 if p.anunciador.ultimo() != "Credenciales 'ana@alfa' eliminadas" {
-                    return Err(format!("después de eliminar se anunció «{}»", p.anunciador.ultimo()));
+                    return Err(format!(
+                        "después de eliminar se anunció «{}»",
+                        p.anunciador.ultimo()
+                    ));
                 }
                 Ok(true)
             }
@@ -835,12 +950,27 @@ mod tests {
     #[test]
     fn la_clave_guardada_solo_vale_para_el_mismo_servidor_y_usuario() {
         let guardado = perfil("s3creta");
-        assert_eq!(clave_guardada(Some(&guardado), &datos(" srv ", 22, "ana")), Some("s3creta"));
-        assert_eq!(clave_guardada(Some(&guardado), &datos("otro", 22, "ana")), None);
-        assert_eq!(clave_guardada(Some(&guardado), &datos("srv", 2222, "ana")), None);
-        assert_eq!(clave_guardada(Some(&guardado), &datos("srv", 22, "root")), None);
+        assert_eq!(
+            clave_guardada(Some(&guardado), &datos(" srv ", 22, "ana")),
+            Some("s3creta")
+        );
+        assert_eq!(
+            clave_guardada(Some(&guardado), &datos("otro", 22, "ana")),
+            None
+        );
+        assert_eq!(
+            clave_guardada(Some(&guardado), &datos("srv", 2222, "ana")),
+            None
+        );
+        assert_eq!(
+            clave_guardada(Some(&guardado), &datos("srv", 22, "root")),
+            None
+        );
         assert_eq!(clave_guardada(None, &datos("srv", 22, "ana")), None);
-        assert_eq!(clave_guardada(Some(&perfil("")), &datos("srv", 22, "ana")), None);
+        assert_eq!(
+            clave_guardada(Some(&perfil("")), &datos("srv", 22, "ana")),
+            None
+        );
         let mut con_llave = datos("srv", 22, "ana");
         con_llave.autenticacion = Autenticacion::Llave;
         assert_eq!(clave_guardada(Some(&guardado), &con_llave), None);
@@ -850,16 +980,34 @@ mod tests {
     fn el_foco_tras_un_fallo_va_al_campo_que_hay_que_corregir() {
         use nucleo::conexion::LLAVE_NO_RECONOCIDA;
         let auth = ErrorConexion::Fallo(FalloConexion::Autenticacion);
-        assert_eq!(campo_tras_error(&auth, Autenticacion::Clave), CampoConexion::Clave);
-        assert_eq!(campo_tras_error(&auth, Autenticacion::Llave), CampoConexion::Llave);
+        assert_eq!(
+            campo_tras_error(&auth, Autenticacion::Clave),
+            CampoConexion::Clave
+        );
+        assert_eq!(
+            campo_tras_error(&auth, Autenticacion::Llave),
+            CampoConexion::Llave
+        );
         let protegida = ErrorConexion::Llave(LLAVE_PROTEGIDA);
-        assert_eq!(campo_tras_error(&protegida, Autenticacion::Llave), CampoConexion::Frase);
+        assert_eq!(
+            campo_tras_error(&protegida, Autenticacion::Llave),
+            CampoConexion::Frase
+        );
         let frase = ErrorConexion::Llave(LLAVE_FRASE_INCORRECTA);
-        assert_eq!(campo_tras_error(&frase, Autenticacion::Llave), CampoConexion::Frase);
+        assert_eq!(
+            campo_tras_error(&frase, Autenticacion::Llave),
+            CampoConexion::Frase
+        );
         let rara = ErrorConexion::Llave(LLAVE_NO_RECONOCIDA);
-        assert_eq!(campo_tras_error(&rara, Autenticacion::Llave), CampoConexion::Llave);
+        assert_eq!(
+            campo_tras_error(&rara, Autenticacion::Llave),
+            CampoConexion::Llave
+        );
         let red = ErrorConexion::Fallo(FalloConexion::Rechazada);
-        assert_eq!(campo_tras_error(&red, Autenticacion::Clave), CampoConexion::Servidor);
+        assert_eq!(
+            campo_tras_error(&red, Autenticacion::Clave),
+            CampoConexion::Servidor
+        );
     }
 
     #[test]
@@ -874,7 +1022,11 @@ mod tests {
 
     #[test]
     fn las_teclas_de_acceso_de_la_pantalla_no_se_repiten() {
-        let todos: Vec<&str> = crate::ventana::ROTULOS.iter().chain(ROTULOS).copied().collect();
+        let todos: Vec<&str> = crate::ventana::ROTULOS_PROGRAMA
+            .iter()
+            .chain(ROTULOS)
+            .copied()
+            .collect();
         assert_eq!(crate::ventana::teclas_repetidas(&todos), Vec::<char>::new());
     }
 }
