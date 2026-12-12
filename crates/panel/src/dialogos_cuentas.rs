@@ -10,7 +10,7 @@ use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
-use nucleo::formularios_cuentas::{self as formularios, Bandera, Datos, Tipo, Valores};
+use nucleo::formularios_cuentas::{self as formularios, Bandera, Datos, Formulario, Tipo, Valores};
 use remoto::operaciones::usuarios::Solicitud;
 use wxdragon::keycode::{WXK_NUMPAD_ENTER, WXK_RETURN, WXK_SPACE};
 use wxdragon::prelude::*;
@@ -103,6 +103,16 @@ pub fn rotulos(tipo: Tipo) -> Vec<&'static str> {
     }
     rotulos.extend([R_COMANDO, R_ACEPTAR]);
     rotulos
+}
+
+/// La opción que no puede ir junto con `bandera`.
+pub fn incompatible(formulario: &'static Formulario, bandera: &str) -> Option<&'static Bandera> {
+    let conflicto = formulario.banderas.iter().find(|b| b.bandera == bandera)?.conflicto?;
+    formulario.banderas.iter().find(|b| b.bandera == conflicto)
+}
+
+pub fn texto_desmarcada(etiqueta: &str) -> String {
+    format!("Se desmarcó «{etiqueta}», que es incompatible con esta opción")
 }
 
 /// Lo que se dice al marcar o desmarcar un renglón con el teclado.
@@ -199,16 +209,16 @@ impl Cuadro {
         }
     }
 
-    /// La bandera incompatible con una marcada queda desmarcada y sin
-    /// poder marcarse.
-    fn aplicar_conflictos(&self) {
-        let bloqueadas = formularios::bloqueadas(self.tipo.formulario(), &self.banderas_marcadas());
-        for (bandera, casilla) in &self.banderas {
-            let bloqueada = bloqueadas.contains(bandera);
-            if bloqueada {
-                casilla.set_value(false);
-            }
-            casilla.enable(!bloqueada);
+    /// Al marcar una opción se desmarca la incompatible, y se dice. Las dos
+    /// quedan siempre al alcance del teclado.
+    fn al_marcar_bandera(&self, bandera: &str) {
+        let marcada = self.banderas.iter().any(|(b, casilla)| *b == bandera && casilla.get_value());
+        let Some(otra) = incompatible(self.tipo.formulario(), bandera).filter(|_| marcada) else {
+            return;
+        };
+        if let Some((_, casilla)) = self.banderas.iter().find(|(b, casilla)| *b == otra.bandera && casilla.get_value()) {
+            casilla.set_value(false);
+            self.anunciador.anunciar(&texto_desmarcada(otra.etiqueta));
         }
     }
 
@@ -399,7 +409,6 @@ pub fn pedir(
         aceptada: RefCell::default(),
     });
     cuadro.poner_lista();
-    cuadro.aplicar_conflictos();
     cuadro.refrescar();
 
     for (_, campo) in &cuadro.campos {
@@ -430,10 +439,10 @@ pub fn pedir(
             c.al_marcar(indice);
         }
     });
-    for (_, casilla) in &cuadro.banderas {
-        let c = cuadro.clone();
+    for (bandera, casilla) in &cuadro.banderas {
+        let (c, bandera) = (cuadro.clone(), *bandera);
         casilla.on_toggled(move |_| {
-            c.aplicar_conflictos();
+            c.al_marcar_bandera(bandera);
             c.refrescar();
         });
     }

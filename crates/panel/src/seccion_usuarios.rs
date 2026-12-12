@@ -97,6 +97,12 @@ pub fn reabrir(error: &ErrorOperacion) -> bool {
     matches!(error, ErrorOperacion::Validacion(_) | ErrorOperacion::Fallo { .. })
 }
 
+/// Tras este error la lista puede haber cambiado: se llegó a pedir algo
+/// al servidor.
+pub fn releer(error: &ErrorOperacion) -> bool {
+    matches!(error, ErrorOperacion::Fallo { .. } | ErrorOperacion::NoExiste(_) | ErrorOperacion::Remoto(_))
+}
+
 pub fn tipo_de(clase: Clase, modifica: bool) -> Tipo {
     match (clase, modifica) {
         (Clase::Usuario, false) => Tipo::UsuarioNuevo,
@@ -217,7 +223,7 @@ impl Usuarios {
     /// está, vuelve a leer las listas.
     fn fallo(self: &Rc<Self>, titulo: &str, error: &ErrorOperacion) {
         self.contexto.sesion.mostrar_fallo(titulo, error);
-        if matches!(error, ErrorOperacion::NoExiste(_)) {
+        if releer(error) {
             self.cargar(None);
         }
     }

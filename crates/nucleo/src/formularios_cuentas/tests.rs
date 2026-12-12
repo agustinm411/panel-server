@@ -259,3 +259,13 @@ fn los_formularios_son_los_del_original() {
     assert!(Tipo::UsuarioNuevo.de_usuario() && !Tipo::UsuarioNuevo.modifica());
     assert!(!Tipo::GrupoModificar.de_usuario() && Tipo::GrupoModificar.modifica());
 }
+
+#[test]
+fn bloquear_y_cambiar_la_clave_a_la_vez_no_se_puede() {
+    let mut d = ana_sin_cambios();
+    d.banderas = t(&["-L"]);
+    assert_eq!(armar(&d, &ana(), "", "").1, None);
+    assert_eq!(armar(&d, &ana(), "nueva", "nueva").1.unwrap(), BLOQUEO_CON_CLAVE);
+    d.banderas = t(&["-U"]);
+    assert_eq!(armar(&d, &ana(), "nueva", "nueva").1, None);
+}

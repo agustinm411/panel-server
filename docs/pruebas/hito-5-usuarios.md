@@ -34,7 +34,9 @@ hitos. El programa se descarga igual que en el hito 1
   marca o desmarca; se anuncia «NOMBRE, marcado» o «NOMBRE, sin marcar».
   El filtro deja a la vista lo que coincide y lo que ya está marcado.
 - Las casillas de opciones dicen entre paréntesis la opción del comando.
-  Al marcar una, su incompatible se desmarca y se deshabilita.
+  Al marcar una, su incompatible se desmarca y se anuncia; las dos siguen
+  al alcance del teclado. Bloquear la cuenta y cambiarle la contraseña a
+  la vez no se permite.
 - «Comando que se ejecutará» (Alt+J): se rehace con cada cambio. La
   contraseña nunca aparece ahí: va aparte, por la entrada de `chpasswd`.
 - «Aceptar» (Alt+A, Intro) y «Cancelar» (Escape). Si algo no vale, el error
@@ -53,7 +55,7 @@ hitos. El programa se descarga igual que en el hito 1
    Intro ahí no acepta el formulario. Pasar a la lista y marcar un grupo
    con la barra espaciadora. El comando muestra `-G grupo`.
 5. Marcar «No crear el directorio personal (-M)»: «Crear el directorio
-   personal (-m)» queda desmarcada y deshabilitada. Volver a dejarlo como
+   personal (-m)» queda desmarcada y se anuncia. Volver a dejarlo como
    estaba.
 6. Aceptar. Si la sesión no tiene privilegios, se pide la contraseña de
    sudo. Al terminar se anuncia «Usuario 'prueba5' creado correctamente» y

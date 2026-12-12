@@ -26,6 +26,8 @@ pub struct Doble {
     reglas: RefCell<Vec<(String, VecDeque<ResultadoComando>)>>,
     /// Lo que devuelven por su salida los comandos binarios.
     datos: RefCell<Vec<(String, Vec<u8>)>>,
+    /// Comandos que no llegan a responder, con su error.
+    caidas: RefCell<Vec<(String, String)>>,
     pub pedidos: RefCell<Vec<Pedido>>,
     pub root: Cell<bool>,
     pub contenedor: Option<String>,
@@ -33,7 +35,7 @@ pub struct Doble {
 
 impl Doble {
     pub fn nuevo() -> Self {
-        Doble { reglas: RefCell::new(Vec::new()), datos: RefCell::new(Vec::new()), pedidos: RefCell::new(Vec::new()), root: Cell::new(true), contenedor: None }
+        Doble { reglas: RefCell::new(Vec::new()), datos: RefCell::new(Vec::new()), caidas: RefCell::new(Vec::new()), pedidos: RefCell::new(Vec::new()), root: Cell::new(true), contenedor: None }
     }
 
     /// A los comandos que empiezan con `comienzo` se les responde, en orden,
@@ -46,6 +48,12 @@ impl Doble {
     /// Los comandos binarios que empiezan con `comienzo` devuelven `datos`.
     pub fn con_datos(self, comienzo: &str, datos: &[u8]) -> Self {
         self.datos.borrow_mut().push((comienzo.to_owned(), datos.to_vec()));
+        self
+    }
+
+    /// Los comandos que empiezan con `comienzo` fallan sin responder.
+    pub fn con_error(self, comienzo: &str, error: &str) -> Self {
+        self.caidas.borrow_mut().push((comienzo.to_owned(), error.to_owned()));
         self
     }
 
@@ -88,6 +96,9 @@ impl Remoto for Doble {
     ) -> Result<ResultadoComando, ErrorRemoto> {
         if como_root && !self.root.get() {
             return Err(ErrorRemoto::NecesitaRoot);
+        }
+        if let Some((_, error)) = self.caidas.borrow().iter().find(|(comienzo, _)| comando.starts_with(comienzo.as_str())) {
+            return Err(ErrorRemoto::Otro(error.clone()));
         }
         Ok(self.responder(Pedido { comando: comando.to_owned(), como_root, entrada: entrada.map(str::to_owned), tiempo, recibido: None }))
     }

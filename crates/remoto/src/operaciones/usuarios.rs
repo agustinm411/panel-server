@@ -163,7 +163,22 @@ pub fn aplicar(r: &dyn Remoto, solicitud: &Solicitud) -> Result<Fin, ErrorOperac
     let primero = !modifica || !formularios::sin_parametros(&datos, &inicial);
     if primero {
         let tiempo = if tipo == Tipo::UsuarioModificar { TIEMPO_LARGO } else { TIEMPO };
-        exigir(&r.correr(&comando, true, None, tiempo)?, formulario.comando)?;
+        if let Err(error) = exigir(&r.correr(&comando, true, None, tiempo)?, formulario.comando) {
+            // Un alta puede fallar después de haber escrito la cuenta (al
+            // crear la carpeta personal, por ejemplo): repetirla no sirve.
+            let quedo = !modifica && valores_de(&cuentas, clase, &nombre).is_err() && {
+                let ahora = listar(r)?;
+                valores_de(&ahora, clase, &nombre).is_ok()
+            };
+            if !quedo {
+                return Err(error);
+            }
+            let sin_clave = if solicitud.clave.is_empty() { "" } else { " No se asignó la contraseña." };
+            return Ok(Fin::Parcial(format!(
+                "{} '{nombre}' quedó creado, pero {} informó un error: {error}.{sin_clave}",
+                textos.el, formulario.comando
+            )));
+        }
     }
 
     // Segundo paso: la contraseña o los miembros, al nombre con el que quedó.
@@ -173,7 +188,7 @@ pub fn aplicar(r: &dyn Remoto, solicitud: &Solicitud) -> Result<Fin, ErrorOperac
             None
         } else {
             let entrada = Zeroizing::new(logica::entrada_clave(&final_, &solicitud.clave));
-            Some(r.correr("chpasswd", true, Some(&entrada), TIEMPO)?)
+            Some(r.correr("chpasswd", true, Some(&entrada), TIEMPO))
         }
     } else {
         let mut miembros = datos.miembros.clone();
@@ -181,13 +196,18 @@ pub fn aplicar(r: &dyn Remoto, solicitud: &Solicitud) -> Result<Fin, ErrorOperac
         let mut antes = formularios::separar(inicial.get("members").map_or("", String::as_str));
         antes.sort();
         let cambian = if modifica { miembros != antes } else { !miembros.is_empty() };
-        if cambian { Some(r.correr(&logica::comando_miembros(&final_, &miembros), true, None, TIEMPO)?) } else { None }
+        if cambian { Some(r.correr(&logica::comando_miembros(&final_, &miembros), true, None, TIEMPO)) } else { None }
     };
 
-    if let Some(resultado) = segundo
-        && !resultado.ok()
-    {
-        let motivo = mensaje_fallo(&resultado, Some(textos.herramienta));
+    // Si el segundo paso falla o ni siquiera responde, lo del primero ya
+    // está hecho y hay que decirlo.
+    let motivo = match segundo {
+        Some(Err(error)) if primero => Some(error.to_string()),
+        Some(Err(error)) => return Err(error.into()),
+        Some(Ok(resultado)) if !resultado.ok() => Some(mensaje_fallo(&resultado, Some(textos.herramienta))),
+        _ => None,
+    };
+    if let Some(motivo) = motivo {
         let (hecho, falta) = if modifica { ("modificó", textos.cambiar) } else { ("creó", textos.asignar) };
         return if primero {
             Ok(Fin::Parcial(format!("{} '{nombre}' se {hecho}, pero {falta}: {motivo}", textos.el)))

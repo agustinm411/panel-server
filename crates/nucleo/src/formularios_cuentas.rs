@@ -25,6 +25,7 @@ pub const INVALIDO_GRUPO: &str = "Nombre de grupo inválido. Debe empezar con un
                                   contener solo minúsculas, dígitos, guiones o guiones bajos.";
 /// `chpasswd` lee una cuenta por línea: un salto en la contraseña sería
 /// otra cuenta.
+pub const BLOQUEO_CON_CLAVE: &str = "No se puede bloquear la cuenta y cambiarle la contraseña a la vez: la contraseña nueva la dejaría desbloqueada";
 pub const CLAVE_CON_SALTO: &str = "La contraseña no puede tener saltos de línea";
 const SIN_CAMBIOS: &str = "No hay ningún cambio que aplicar";
 
@@ -352,6 +353,10 @@ fn validar_usuario(datos: &Datos, inicial: &Valores, clave: &str, repetida: &str
     }
 
     let marcadas = normalizar_banderas(formulario, &datos.banderas);
+    // chpasswd reemplaza la contraseña entera, también la marca del bloqueo.
+    if datos.tipo.modifica() && marcadas.contains(&"-L") && !clave.is_empty() {
+        return Some(BLOQUEO_CON_CLAVE.to_owned());
+    }
     if !datos.tipo.modifica() {
         // -U crea un grupo con el nombre del usuario: no tiene sentido pedirlo
         // y a la vez elegir otro grupo primario.

@@ -311,3 +311,56 @@ fn la_solicitud_no_muestra_las_claves() {
     let texto = format!("{s:?}");
     assert!(texto.contains("luis") && !texto.contains("supersecreta"), "{texto}");
 }
+
+#[test]
+fn si_el_segundo_paso_no_responde_lo_hecho_se_dice() {
+    let r = servidor().con_error("chpasswd", "El comando superó el tiempo límite de 30s");
+    let s = solicitud(Tipo::UsuarioNuevo, &[("username", "luis")], "x");
+    assert_eq!(
+        aplicar(&r, &s).unwrap(),
+        Fin::Parcial(
+            "El usuario 'luis' se creó, pero no se pudo asignar la contraseña: El comando superó el tiempo límite de 30s"
+                .into()
+        )
+    );
+    let r = servidor().con_error("gpasswd", "se cortó");
+    let mut s = solicitud(Tipo::GrupoNuevo, &[("groupname", "obra")], "");
+    s.datos.miembros = t(&["ana"]);
+    assert_eq!(
+        aplicar(&r, &s).unwrap(),
+        Fin::Parcial("El grupo 'obra' se creó, pero no se pudieron asignar los miembros: se cortó".into())
+    );
+    // Si no hubo primer paso, no hay nada hecho que contar.
+    let r = servidor().con_error("chpasswd", "se cortó");
+    assert!(matches!(aplicar(&r, &ana("nueva")).unwrap_err(), ErrorOperacion::Remoto(_)));
+}
+
+#[test]
+fn si_useradd_falla_pero_dejo_la_cuenta_se_dice_que_quedo_creada() {
+    let con_luis = format!("{PASSWD}luis:x:1502:1502::/mnt/nfs/luis:/bin/sh\n");
+    let r = Doble::nuevo()
+        .con("getent passwd", &[bien(PASSWD), bien(&con_luis)])
+        .con("getent group", &[bien(GROUP)])
+        .con("useradd", &[mal("useradd: cannot create directory /mnt/nfs/luis\n", 12)]);
+    let s = solicitud(Tipo::UsuarioNuevo, &[("username", "luis"), ("home", "/mnt/nfs/luis")], "x");
+    assert_eq!(
+        aplicar(&r, &s).unwrap(),
+        Fin::Parcial(
+            "El usuario 'luis' quedó creado, pero useradd informó un error: useradd: cannot create directory \
+             /mnt/nfs/luis. No se asignó la contraseña."
+                .into()
+        )
+    );
+    assert_eq!(r.como_root().len(), 1);
+
+    let con_obra = format!("{GROUP}obra:x:2001:\n");
+    let r = Doble::nuevo()
+        .con("getent passwd", &[bien(PASSWD)])
+        .con("getent group", &[bien(GROUP), bien(&con_obra)])
+        .con("groupadd", &[mal("groupadd: fallo raro\n", 10)]);
+    let s = solicitud(Tipo::GrupoNuevo, &[("groupname", "obra")], "");
+    assert_eq!(
+        aplicar(&r, &s).unwrap(),
+        Fin::Parcial("El grupo 'obra' quedó creado, pero groupadd informó un error: groupadd: fallo raro.".into())
+    );
+}

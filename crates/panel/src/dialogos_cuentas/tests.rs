@@ -71,3 +71,15 @@ fn al_marcar_con_el_teclado_se_dice_como_quedo() {
     assert_eq!(texto_marca("sudo", true), "sudo, marcado");
     assert_eq!(texto_marca("sudo", false), "sudo, sin marcar");
 }
+
+#[test]
+fn marcar_una_opcion_desmarca_la_incompatible_y_lo_dice() {
+    let formulario = Tipo::UsuarioNuevo.formulario();
+    let otra = incompatible(formulario, "-m").unwrap();
+    assert_eq!(otra.bandera, "-M");
+    assert!(incompatible(formulario, "-r").is_none());
+    assert_eq!(
+        texto_desmarcada(otra.etiqueta),
+        format!("Se desmarcó «{}», que es incompatible con esta opción", otra.etiqueta)
+    );
+}

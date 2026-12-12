@@ -51,3 +51,12 @@ fn las_teclas_de_acceso_no_chocan_con_las_de_la_ventana() {
     let todos: Vec<&str> = crate::ventana::ROTULOS_PROGRAMA.iter().chain(ROTULOS).copied().collect();
     assert_eq!(crate::ventana::teclas_repetidas(&todos), Vec::<char>::new());
 }
+
+#[test]
+fn la_lista_se_vuelve_a_leer_si_algo_pudo_cambiar() {
+    assert!(releer(&ErrorOperacion::Fallo { mensaje: "useradd: falló".into(), salida: String::new() }));
+    assert!(releer(&ErrorOperacion::NoExiste("no está".into())));
+    assert!(releer(&ErrorOperacion::Remoto(ErrorRemoto::Otro("tiempo".into()))));
+    assert!(!releer(&ErrorOperacion::Validacion("mal".into())));
+    assert!(!releer(&ErrorOperacion::FaltaPermiso { mensaje: String::new(), pregunta: String::new() }));
+}
