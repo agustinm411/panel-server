@@ -1,6 +1,6 @@
 # Panel de Administración: versión de escritorio en Rust
 
-Fecha: 2026-12-12. Estado: pendiente de aprobación.
+Fecha: 2026-12-12. Estado: aprobado por el dueño el 2026-12-12.
 
 Convención: lo marcado **(decidido)** lo dijo el dueño del proyecto; lo
 marcado **(propuesta)** es una decisión de quien escribió este documento y
@@ -308,7 +308,34 @@ la siguiente.
   control alternativo para ese caso; si falla de forma general, se vuelve a
   este documento.
 
-## 10. Queda a criterio de quien construya
+## 10. Origen del código y licencias
+
+**(decidido)** El original fue generado en gran parte por IA siguiendo
+instrucciones del dueño. Si alguna parte resulta estar bajo GPL u otra
+licencia que impida el código cerrado, esa función se rehace desde cero.
+
+Revisión hecha el 2026-12-12 sobre todo el original:
+
+- No hay avisos de copyright ni de licencia, ni cabeceras SPDX, ni
+  atribuciones a terceros en ningún archivo.
+- No hay librerías de terceros copiadas dentro del proyecto: el JavaScript
+  y el CSS son propios, sin archivos minificados ni carpetas de proveedores.
+- Dependencias de Python: `paramiko` es LGPL-2.1; `cryptography`, `fastapi`,
+  `uvicorn` y `python-multipart` son permisivas. Ninguna pasa a la versión
+  en Rust, así que la LGPL de `paramiko` no la alcanza.
+
+Límite de esta revisión: confirma que no hay código de terceros
+identificable, no puede demostrar que ningún fragmento generado se parezca a
+uno ajeno. Por eso el port es una reimplementación del comportamiento en
+otro lenguaje y no una copia. Regla durante el trabajo: si un fragmento
+parece venir de un proyecto conocido, se reescribe a partir de la
+documentación de la herramienta que maneja (por ejemplo, el manual de
+`postconf` o de `lsblk`) y no del original.
+
+**(decidido)** Lectores de pantalla con los que prueba el dueño y que tienen
+que funcionar: NVDA, JAWS, VoiceOver y Orca.
+
+## 11. Queda a criterio de quien construya
 
 - La estructura interna de módulos de cada crate.
 - Qué control de wxWidgets usar para cada lista o formulario, mientras
