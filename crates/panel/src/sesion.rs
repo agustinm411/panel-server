@@ -396,8 +396,6 @@ impl Sesion {
 
     /// Corre `trabajo`; si pide root y la sesión no está elevada, eleva y
     /// lo repite. Entrega `None` si no se quiso o no se pudo elevar.
-    /// Lo usan las secciones a partir del hito 3.
-    #[allow(dead_code)]
     pub fn como_root<T: Send + 'static>(
         &self,
         trabajo: impl Fn(&Conexion) -> Result<T, ErrorRemoto> + Send + Sync + 'static,
@@ -437,8 +435,6 @@ impl Sesion {
     }
 
     /// Como `como_root`, para las operaciones de `remoto::operaciones`.
-    /// Lo usa la sección de discos.
-    #[allow(dead_code)]
     pub fn operar_como_root<T: Send + 'static>(
         &self,
         trabajo: impl Fn(&Conexion) -> Result<T, ErrorOperacion> + Send + Sync + 'static,

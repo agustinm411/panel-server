@@ -40,7 +40,7 @@ pub fn anotados() -> Vec<(String, String)> {
 }
 
 /// Si los diálogos están automatizados, anota este y devuelve la respuesta.
-fn automatico(titulo: &str, texto: &str) -> Option<bool> {
+pub(crate) fn automatico(titulo: &str, texto: &str) -> Option<bool> {
     AUTOMATICO.with_borrow_mut(|a| {
         let a = a.as_mut()?;
         a.mostrados.push((titulo.to_string(), texto.to_string()));
@@ -129,6 +129,22 @@ pub fn texto_largo(padre: &dyn WxWidget, titulo: &str, encabezado: &str, texto: 
     if automatico(titulo, texto).is_some() {
         return;
     }
+    cuadro_de_texto(padre, titulo, encabezado, texto, None);
+}
+
+/// Como [`texto_largo`], pero pregunta: muestra lo que se va a hacer y
+/// devuelve si se aceptó. `etiqueta_si` nombra lo que se va a hacer. El
+/// botón por omisión es Cancelar.
+pub fn confirmar_texto(padre: &dyn WxWidget, titulo: &str, encabezado: &str, texto: &str, etiqueta_si: &str) -> bool {
+    if let Some(respuesta) = automatico(titulo, texto) {
+        return respuesta;
+    }
+    cuadro_de_texto(padre, titulo, encabezado, texto, Some(etiqueta_si))
+}
+
+/// El diálogo de [`texto_largo`] y [`confirmar_texto`]. Con `etiqueta_si`
+/// tiene dos botones y devuelve si se eligió ese.
+fn cuadro_de_texto(padre: &dyn WxWidget, titulo: &str, encabezado: &str, texto: &str, etiqueta_si: Option<&str>) -> bool {
     let (ancho, alto) = estilo::TAMANO_DIALOGO_ANCHO;
     let dialogo = Dialog::builder(padre, titulo)
         .with_style(DialogStyle::DefaultDialogStyle | DialogStyle::ResizeBorder)
@@ -137,6 +153,7 @@ pub fn texto_largo(padre: &dyn WxWidget, titulo: &str, encabezado: &str, texto: 
     let caja = BoxSizer::builder(Orientation::Vertical).build();
 
     let rotulo = StaticText::builder(&dialogo).with_label(encabezado).build();
+    rotulo.wrap(ancho - 2 * estilo::MARGEN);
     caja.add(&rotulo, 0, SizerFlag::All | SizerFlag::Expand, estilo::MARGEN);
 
     let cuadro = TextCtrl::builder(&dialogo)
@@ -150,16 +167,25 @@ pub fn texto_largo(padre: &dyn WxWidget, titulo: &str, encabezado: &str, texto: 
         estilo::MARGEN,
     );
 
-    let cerrar = Button::builder(&dialogo).with_id(ID_CANCEL).with_label("Cerrar").build();
+    let botones = BoxSizer::builder(Orientation::Horizontal).build();
+    if let Some(etiqueta_si) = etiqueta_si {
+        let si = Button::builder(&dialogo).with_id(ID_OK).with_label(etiqueta_si).build();
+        botones.add(&si, 0, SizerFlag::Right, estilo::SEPARACION);
+    }
+    let rotulo_cerrar = if etiqueta_si.is_some() { "Cancelar" } else { "Cerrar" };
+    let cerrar = Button::builder(&dialogo).with_id(ID_CANCEL).with_label(rotulo_cerrar).build();
     cerrar.set_default();
-    caja.add(&cerrar, 0, SizerFlag::All | SizerFlag::AlignRight, estilo::MARGEN);
+    botones.add(&cerrar, 0, SizerFlag::empty(), 0);
+    caja.add_sizer(&botones, 0, SizerFlag::All | SizerFlag::AlignRight, estilo::MARGEN);
 
     dialogo.set_sizer(caja, true);
     dialogo.set_escape_id(ID_CANCEL);
-    dialogo.set_affirmative_id(ID_CANCEL);
+    // En una confirmación Enter no acepta: el botón por omisión es Cancelar.
+    dialogo.set_affirmative_id(if etiqueta_si.is_some() { ID_OK } else { ID_CANCEL });
     cuadro.set_focus();
     cuadro.set_insertion_point(0);
     let _pausa = hilo::Pausa::nueva();
-    dialogo.show_modal();
+    let respuesta = dialogo.show_modal();
     dialogo.destroy();
+    respuesta == ID_OK
 }

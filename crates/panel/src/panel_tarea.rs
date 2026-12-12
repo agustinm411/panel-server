@@ -62,7 +62,7 @@ pub fn texto_final(estado: Estado, titulo: &str, error: Option<&str>) -> String 
     }
 }
 
-const R_SALIDA: &str = "Sa&lida de la operación:";
+pub const R_SALIDA: &str = "Sa&lida de la operación:";
 pub const R_CANCELAR: &str = "Ca&ncelar";
 
 /// Los rótulos con tecla de acceso del panel.
@@ -203,6 +203,30 @@ impl PanelTarea {
     /// El texto del cuadro de salida.
     pub fn salida(&self) -> String {
         self.interno.salida.get_value()
+    }
+
+    /// Muestra cómo salió una operación corta, que no fue una tarea: su
+    /// título, el resumen y lo que respondió el servidor.
+    pub fn mostrar_resultado(&self, titulo: &str, resumen: &str, salida: &str) {
+        let i = &self.interno;
+        *i.tarea.borrow_mut() = None;
+        i.final_anunciado.set(true);
+        i.titulo.set_label(titulo);
+        i.avance.set_label(resumen);
+        i.barra.set_value(0);
+        i.salida.set_value(salida);
+        i.salida.set_insertion_point(0);
+        i.leidas.set(0);
+        i.mostradas.set(salida.lines().count());
+        if i.cancelar.has_focus() {
+            i.salida.set_focus();
+        }
+        i.cancelar.enable(false);
+    }
+
+    /// El resumen que se ve bajo el título.
+    pub fn resumen(&self) -> String {
+        self.interno.avance.get_label()
     }
 
     /// Pasa a mostrar `tarea` desde su primera línea guardada. Si recién
