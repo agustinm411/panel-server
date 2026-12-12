@@ -1879,6 +1879,7 @@ dependencies = [
  "remoto",
  "serde_json",
  "wxdragon",
+ "zeroize",
 ]
 
 [[package]]

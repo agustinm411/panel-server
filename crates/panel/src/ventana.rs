@@ -6,11 +6,12 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use remoto::conexion::Conexion;
 use remoto::tareas::Tareas;
 use wxdragon::prelude::*;
 
 use crate::anuncio::Anunciador;
-use crate::{dialogos, estilo, hilo};
+use crate::{dialogos, estilo, hilo, pantalla_conexion};
 
 pub const NOMBRE_PROGRAMA: &str = "Panel de Administración";
 
@@ -44,6 +45,9 @@ pub struct Accion {
 /// `Ok(true)`; `Err` hace fallar la autoprueba.
 pub type Prueba = Box<dyn FnMut() -> Result<bool, String>>;
 
+/// Lo que se hace con una conexión recién abierta.
+type AlConectar = Rc<dyn Fn(Arc<Conexion>)>;
+
 type Oyentes = Rc<RefCell<Vec<Rc<dyn Fn()>>>>;
 
 /// Lo que una sección entrega al crearse.
@@ -59,6 +63,14 @@ pub struct SeccionCreada {
     pub al_mostrar: Option<Rc<dyn Fn()>>,
     /// Pasos de la autoprueba de esta sección, en orden.
     pub pruebas: Vec<Prueba>,
+}
+
+/// Con qué abre la ventana.
+pub enum Modo {
+    /// El programa: empieza en la pantalla de conexión.
+    Programa,
+    /// Las secciones de ensayo, sin conexión a ningún servidor.
+    Prototipo(Vec<Seccion>),
 }
 
 pub struct Seccion {
@@ -85,6 +97,16 @@ impl Contexto {
 
 struct Estado {
     marco: Frame,
+    /// El fondo de la ventana: contiene las dos vistas.
+    raiz: Panel,
+    /// La vista principal: lista de secciones y contenido.
+    divisor: SplitterWindow,
+    /// La vista «Conectar a un servidor», si el programa la tiene.
+    conexion: Option<SeccionCreada>,
+    /// Se está viendo la vista de conexión y no la principal.
+    en_conexion: Cell<bool>,
+    /// La conexión abierta.
+    abierta: RefCell<Option<Arc<Conexion>>>,
     lista: ListBox,
     contenedor: Panel,
     anunciador: Anunciador,
@@ -110,7 +132,7 @@ impl Estado {
             self.lista.set_selection(indice as u32, true);
         }
         self.marco.set_title(&format!("{} — {NOMBRE_PROGRAMA}", self.nombres[indice]));
-        self.poner_menu_acciones(indice);
+        self.poner_menu_acciones(&self.creadas[indice].acciones);
         if anunciar {
             self.anunciador.anunciar(self.nombres[indice]);
         }
@@ -133,12 +155,36 @@ impl Estado {
         }
     }
 
-    fn poner_menu_acciones(&self, indice: usize) {
+    /// Pasa a la vista «Conectar a un servidor».
+    fn mostrar_conexion(&self) {
+        let Some(vista) = &self.conexion else {
+            return;
+        };
+        self.en_conexion.set(true);
+        self.divisor.show(false);
+        vista.panel.show(true);
+        self.raiz.layout();
+        self.marco.set_title(&format!("{} — {NOMBRE_PROGRAMA}", pantalla_conexion::TITULO));
+        self.poner_menu_acciones(&vista.acciones);
+        if let Some(al_mostrar) = &vista.al_mostrar {
+            al_mostrar();
+        }
+        vista.foco.set_focus();
+    }
+
+    /// Las acciones de lo que se está viendo.
+    fn acciones(&self) -> &[Accion] {
+        match &self.conexion {
+            Some(vista) if self.en_conexion.get() => &vista.acciones,
+            _ => self.creadas.get(self.actual.get()).map_or(&[], |seccion| &seccion.acciones),
+        }
+    }
+
+    fn poner_menu_acciones(&self, acciones: &[Accion]) {
         let Some(barra) = self.marco.get_menu_bar() else {
             return;
         };
         let menu = Menu::builder().build();
-        let acciones = &self.creadas[indice].acciones;
         for (i, accion) in acciones.iter().enumerate() {
             menu.append(ID_ACCION + i as Id, &rotulo_de_menu(accion), "", ItemKind::Normal);
         }
@@ -153,13 +199,16 @@ impl Estado {
     }
 
     fn ejecutar_accion(&self, indice: usize) {
-        let accion = self.creadas[self.actual.get()].acciones.get(indice).map(|a| a.ejecutar.clone());
+        let accion = self.acciones().get(indice).map(|a| a.ejecutar.clone());
         if let Some(ejecutar) = accion {
             ejecutar();
         }
     }
 
     fn alternar_foco(&self) {
+        if self.en_conexion.get() || self.creadas.is_empty() {
+            return;
+        }
         if self.lista.has_focus() {
             self.enfocar_contenido(self.actual.get());
         } else {
@@ -220,10 +269,15 @@ pub fn rotulo_de_menu(accion: &Accion) -> String {
 /// Hay novedades de tareas sin atender. Lo marca el hilo de cada tarea.
 static TAREAS_CON_NOVEDADES: AtomicBool = AtomicBool::new(false);
 
-/// Abre la ventana principal con estas secciones, mostrando la de índice
-/// `inicial`. Con `autoprueba`, la
-/// ventana se recorre sola, informa el resultado por la salida y se cierra.
-pub fn abrir(secciones: Vec<Seccion>, inicial: usize, autoprueba: bool) {
+/// Abre la ventana. En modo programa empieza en la pantalla de conexión;
+/// con las secciones de ensayo, en la de índice `inicial`. Con
+/// `autoprueba`, la ventana se recorre sola, informa el resultado por la
+/// salida y se cierra.
+pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
+    let (secciones, con_conexion) = match modo {
+        Modo::Programa => (Vec::new(), true),
+        Modo::Prototipo(secciones) => (secciones, false),
+    };
     hilo::iniciar();
     if autoprueba {
         dialogos::automatizar(false);
@@ -245,7 +299,9 @@ pub fn abrir(secciones: Vec<Seccion>, inicial: usize, autoprueba: bool) {
     };
 
     // --- Lista de secciones a la izquierda, contenido a la derecha -------
-    let divisor = SplitterWindow::builder(&marco).with_style(SplitterWindowStyle::LiveUpdate).build();
+    let raiz = Panel::builder(&marco).build();
+    let caja_raiz = BoxSizer::builder(Orientation::Vertical).build();
+    let divisor = SplitterWindow::builder(&raiz).with_style(SplitterWindowStyle::LiveUpdate).build();
     let lateral = Panel::builder(&divisor).build();
     let caja_lateral = BoxSizer::builder(Orientation::Vertical).build();
     let rotulo = StaticText::builder(&lateral).with_label(R_SECCIONES).build();
@@ -281,6 +337,29 @@ pub fn abrir(secciones: Vec<Seccion>, inicial: usize, autoprueba: bool) {
     divisor.split_vertically(&lateral, &contenedor, estilo::ANCHO_LISTA_SECCIONES);
     divisor.set_minimum_pane_size(140);
 
+    // --- La vista de conexión, en el mismo marco --------------------------
+    // Lo que se hace al conectar se conoce recién con el estado armado.
+    let al_conectar: Rc<RefCell<Option<AlConectar>>> = Rc::default();
+    let mut vista_conexion = con_conexion.then(|| {
+        let puente = al_conectar.clone();
+        pantalla_conexion::crear(
+            &raiz,
+            &contexto,
+            Rc::new(move |conexion| {
+                let destino = puente.borrow().clone();
+                if let Some(destino) = destino {
+                    destino(conexion);
+                }
+            }),
+        )
+    });
+    if let Some(vista) = &vista_conexion {
+        caja_raiz.add(&vista.panel, 1, SizerFlag::Expand, 0);
+        divisor.show(false);
+    }
+    caja_raiz.add(&divisor, 1, SizerFlag::Expand, 0);
+    raiz.set_sizer(caja_raiz, true);
+
     // --- Menús -----------------------------------------------------------
     let menu_archivo = Menu::builder().build();
     menu_archivo.append(ID_EXIT, "&Salir\tCtrl+Q", "", ItemKind::Normal);
@@ -288,13 +367,21 @@ pub fn abrir(secciones: Vec<Seccion>, inicial: usize, autoprueba: bool) {
     for (i, nombre) in nombres.iter().enumerate().take(9) {
         menu_seccion.append(ID_SECCION + i as Id, &format!("{nombre}\tCtrl+{}", i + 1), "", ItemKind::Normal);
     }
-    menu_seccion.append_separator();
-    menu_seccion.append(
-        ID_ALTERNAR_FOCO,
-        "Pasar de la lista de secciones al contenido\tF6",
-        "",
-        ItemKind::Normal,
-    );
+    if nombres.is_empty() {
+        if let Some(item) =
+            menu_seccion.append(ID_SECCION, "(Conéctese a un servidor para ver las secciones)", "", ItemKind::Normal)
+        {
+            item.enable(false);
+        }
+    } else {
+        menu_seccion.append_separator();
+        menu_seccion.append(
+            ID_ALTERNAR_FOCO,
+            "Pasar de la lista de secciones al contenido\tF6",
+            "",
+            ItemKind::Normal,
+        );
+    }
     let menu_ayuda = Menu::builder().build();
     menu_ayuda.append(ID_ABOUT, "&Acerca de", "", ItemKind::Normal);
     let barra_menus = MenuBar::builder()
@@ -306,15 +393,41 @@ pub fn abrir(secciones: Vec<Seccion>, inicial: usize, autoprueba: bool) {
     marco.set_menu_bar(barra_menus);
 
     // Las pruebas de cada sección se sacan antes de compartir el estado.
-    let mut pruebas: Vec<(usize, Prueba)> = Vec::new();
+    let mut pruebas: Vec<(Option<usize>, Prueba)> = Vec::new();
+    if let Some(vista) = vista_conexion.as_mut() {
+        for prueba in vista.pruebas.drain(..) {
+            pruebas.push((None, prueba));
+        }
+    }
     for (i, creada) in creadas.iter_mut().enumerate() {
         for prueba in creada.pruebas.drain(..) {
-            pruebas.push((i, prueba));
+            pruebas.push((Some(i), prueba));
         }
     }
 
     let cantidad = creadas.len();
-    let estado = Rc::new(Estado { marco, lista, contenedor, anunciador, nombres, creadas, actual: Cell::new(0) });
+    let estado = Rc::new(Estado {
+        marco,
+        raiz,
+        divisor,
+        conexion: vista_conexion,
+        en_conexion: Cell::new(false),
+        abierta: RefCell::new(None),
+        lista,
+        contenedor,
+        anunciador,
+        nombres,
+        creadas,
+        actual: Cell::new(0),
+    });
+
+    // Al conectar, la ventana se queda con la conexión.
+    let e = Rc::downgrade(&estado);
+    al_conectar.replace(Some(Rc::new(move |conexion| {
+        if let Some(e) = e.upgrade() {
+            e.abierta.replace(Some(conexion));
+        }
+    })));
 
     let e = estado.clone();
     lista.on_selection_changed(move |evento| {
@@ -427,18 +540,25 @@ pub fn abrir(secciones: Vec<Seccion>, inicial: usize, autoprueba: bool) {
     });
     reloj_hilos.start(PERIODO_ATENCION, false);
 
-    estado.mostrar(inicial.min(cantidad.saturating_sub(1)), false);
-    marco.show(true);
-    marco.centre();
-    estado.lista.set_focus();
+    if con_conexion {
+        marco.show(true);
+        marco.centre();
+        estado.mostrar_conexion();
+    } else {
+        estado.mostrar(inicial.min(cantidad.saturating_sub(1)), false);
+        marco.show(true);
+        marco.centre();
+        estado.lista.set_focus();
+    }
 }
 
 /// Recorre la ventana sola para comprobar que arma y responde.
 struct Autoprueba {
     estado: Rc<Estado>,
     tareas: Arc<Tareas>,
-    pruebas: Vec<(usize, Prueba)>,
+    pruebas: Vec<(Option<usize>, Prueba)>,
     paso: usize,
+    vista_revisada: bool,
     inicio: Instant,
     ultima_vuelta: Instant,
     mayor_pausa: Duration,
@@ -455,7 +575,7 @@ impl Autoprueba {
     fn nueva(
         estado: Rc<Estado>,
         tareas: Arc<Tareas>,
-        pruebas: Vec<(usize, Prueba)>,
+        pruebas: Vec<(Option<usize>, Prueba)>,
     ) -> Self {
         let ahora = Instant::now();
         Self {
@@ -463,6 +583,7 @@ impl Autoprueba {
             tareas,
             pruebas,
             paso: 0,
+            vista_revisada: false,
             inicio: ahora,
             ultima_vuelta: ahora,
             mayor_pausa: Duration::ZERO,
@@ -532,10 +653,17 @@ impl Autoprueba {
             return Ok(());
         }
 
-        // Luego las pruebas de cada sección, en orden.
+        // Luego las pruebas de la vista de conexión y de cada sección, en
+        // orden.
+        if self.paso == secciones && !self.vista_revisada {
+            self.vista_revisada = true;
+            self.revisar_vista_conexion()?;
+        }
         if let Some((indice, prueba)) = self.pruebas.get_mut(self.paso - secciones) {
-            if self.estado.actual.get() != *indice {
-                self.estado.mostrar(*indice, false);
+            if let Some(indice) = *indice
+                && self.estado.actual.get() != indice
+            {
+                self.estado.mostrar(indice, false);
             }
             if prueba()? {
                 self.paso += 1;
@@ -552,6 +680,29 @@ impl Autoprueba {
             ));
         }
         self.terminar(Ok(()));
+        Ok(())
+    }
+
+    /// La vista de conexión, si es la que se ve: título, teclas de acceso
+    /// y foco.
+    fn revisar_vista_conexion(&self) -> Result<(), String> {
+        let Some(vista) = self.estado.conexion.as_ref().filter(|_| self.estado.en_conexion.get()) else {
+            return Ok(());
+        };
+        let repetidas = teclas_repetidas(&ROTULOS.iter().chain(&vista.rotulos).copied().collect::<Vec<_>>());
+        if !repetidas.is_empty() {
+            return Err(format!("en la pantalla de conexión se repiten las teclas de acceso {repetidas:?}"));
+        }
+        let esperado = format!("{} — {NOMBRE_PROGRAMA}", pantalla_conexion::TITULO);
+        if self.estado.marco.get_title() != esperado {
+            return Err(format!("el título no es «{esperado}»"));
+        }
+        if !vista.panel.is_shown() || self.estado.divisor.is_shown() {
+            return Err("al abrir no se ve la pantalla de conexión, o se ve también la lista de secciones".into());
+        }
+        if vista.foco.can_accept_focus() && !vista.foco.has_focus() {
+            return Err("al abrir el foco no quedó en el servidor".into());
+        }
         Ok(())
     }
 

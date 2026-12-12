@@ -47,7 +47,7 @@ jobs:
       - name: Compilar
         run: cargo build --release -p panel
       - name: Autoprueba de la interfaz
-        run: xvfb-run -a target/release/panel-admin --autoprueba
+        run: xvfb-run -a target/release/panel-admin --autoprueba && xvfb-run -a target/release/panel-admin --prototipo --autoprueba
       - name: Juntar lo que se entrega
         run: |
           mkdir entrega
@@ -69,7 +69,7 @@ jobs:
         run: cargo build --release -p panel
       - name: Autoprueba de la interfaz
         shell: bash
-        run: ./target/release/panel-admin.exe --autoprueba
+        run: ./target/release/panel-admin.exe --autoprueba && ./target/release/panel-admin.exe --prototipo --autoprueba
       - name: Juntar lo que se entrega
         shell: bash
         run: |
@@ -97,7 +97,7 @@ jobs:
           cargo build --release -p panel --target aarch64-apple-darwin
           cargo build --release -p panel --target x86_64-apple-darwin
       - name: Autoprueba de la interfaz
-        run: target/aarch64-apple-darwin/release/panel-admin --autoprueba
+        run: target/aarch64-apple-darwin/release/panel-admin --autoprueba && target/aarch64-apple-darwin/release/panel-admin --prototipo --autoprueba
       - name: Armar la aplicación universal
         run: bash empaquetar/macos.sh
       - uses: actions/upload-artifact@v4

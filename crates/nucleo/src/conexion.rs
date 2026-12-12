@@ -40,6 +40,8 @@ pub enum CampoConexion {
     Usuario,
     Clave,
     Llave,
+    /// La frase de paso de la llave.
+    Frase,
 }
 
 /// El primer error que impide conectar, con el campo que hay que corregir.

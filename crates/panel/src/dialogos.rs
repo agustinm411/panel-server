@@ -108,6 +108,20 @@ pub fn pedir_clave(padre: &dyn WxWidget, titulo: &str, etiqueta: &str) -> Option
     if dialogo.show_modal() == ID_OK { dialogo.get_value() } else { None }
 }
 
+/// Pide elegir un archivo que ya exista, con el diálogo del sistema.
+/// `None` si se canceló.
+pub fn elegir_archivo(padre: &dyn WxWidget, titulo: &str) -> Option<String> {
+    if automatico(titulo, "").is_some() {
+        return None;
+    }
+    let dialogo = FileDialog::builder(padre)
+        .with_message(titulo)
+        .with_style(FileDialogStyle::Open | FileDialogStyle::FileMustExist)
+        .build();
+    let _pausa = hilo::Pausa::nueva();
+    if dialogo.show_modal() == ID_OK { dialogo.get_path() } else { None }
+}
+
 /// Muestra un texto de varias líneas en un cuadro de solo lectura, que el
 /// lector de pantalla recorre línea por línea. Para vistas previas de
 /// comandos y propiedades.
