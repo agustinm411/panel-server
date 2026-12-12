@@ -59,6 +59,8 @@ jobs:
 
   windows:
     runs-on: windows-latest
+    env:
+      CARGO_PROFILE_RELEASE_DEBUG: line-tables-only
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -70,6 +72,13 @@ jobs:
       - name: Autoprueba de la interfaz
         shell: bash
         run: ./target/release/panel-admin.exe --autoprueba && ./target/release/panel-admin.exe --prototipo --autoprueba
+      - name: Pila del fallo
+        if: failure()
+        shell: pwsh
+        run: |
+          $cdb = "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe"
+          & $cdb -g -G -c ".lines; kp 60; q" target\release\panel-admin.exe --autoprueba
+          exit 0
       - name: Juntar lo que se entrega
         shell: bash
         run: |

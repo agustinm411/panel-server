@@ -922,6 +922,8 @@ struct Autoprueba {
     inicio: Instant,
     ultima_vuelta: Instant,
     mayor_pausa: Duration,
+    /// Paso que se había dado justo antes de la pausa más larga.
+    paso_pausa: usize,
     terminada: bool,
 }
 
@@ -952,6 +954,7 @@ impl Autoprueba {
             inicio: ahora,
             ultima_vuelta: ahora,
             mayor_pausa: Duration::ZERO,
+            paso_pausa: 0,
             terminada: false,
         }
     }
@@ -961,7 +964,11 @@ impl Autoprueba {
             return;
         }
         let ahora = Instant::now();
-        self.mayor_pausa = self.mayor_pausa.max(ahora - self.ultima_vuelta);
+        let pausa = ahora - self.ultima_vuelta;
+        if pausa > self.mayor_pausa {
+            self.mayor_pausa = pausa;
+            self.paso_pausa = self.paso;
+        }
         if let Err(motivo) = self.vuelta() {
             self.terminar(Err(motivo));
         }
@@ -1016,8 +1023,9 @@ impl Autoprueba {
         self.probar_cierre()?;
         if self.mayor_pausa > PAUSA_MAXIMA {
             return Err(format!(
-                "la interfaz estuvo {} ms sin atender eventos",
-                self.mayor_pausa.as_millis()
+                "la interfaz estuvo {} ms sin atender eventos (antes del paso {})",
+                self.mayor_pausa.as_millis(),
+                self.paso_pausa
             ));
         }
         self.terminar(Ok(()));
