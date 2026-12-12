@@ -10,9 +10,11 @@ use crate::cancelacion::Cancelacion;
 use crate::conexion::{Conexion, Opciones};
 use crate::error::ErrorRemoto;
 
+pub mod archivos;
 pub mod discos;
 #[cfg(test)]
 pub(crate) mod doble;
+pub mod editor;
 pub mod servidor;
 
 /// Lo mínimo de una conexión que usan las operaciones.
@@ -117,6 +119,12 @@ pub enum ErrorOperacion {
     Fallo { mensaje: String, salida: String },
     /// Ya hay otra operación del mismo grupo en curso.
     Ocupado(String),
+    /// Sin root no se puede. La interfaz muestra el mensaje y la pregunta,
+    /// y si se acepta lo repite como root.
+    FaltaPermiso { mensaje: String, pregunta: String },
+    /// El archivo cambió en el servidor desde que se abrió: el texto es la
+    /// pregunta antes de pisarlo.
+    Conflicto(String),
 }
 
 impl ErrorOperacion {
@@ -132,6 +140,8 @@ impl fmt::Display for ErrorOperacion {
             ErrorOperacion::Validacion(mensaje)
             | ErrorOperacion::EnContenedor(mensaje)
             | ErrorOperacion::Ocupado(mensaje)
+            | ErrorOperacion::Conflicto(mensaje)
+            | ErrorOperacion::FaltaPermiso { mensaje, .. }
             | ErrorOperacion::Fallo { mensaje, .. } => f.write_str(mensaje),
         }
     }
