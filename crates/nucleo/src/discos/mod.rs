@@ -24,10 +24,13 @@
 
 pub mod fstab;
 pub mod lectura;
+pub mod planes;
 #[cfg(test)]
 mod pruebas;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_planes;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
