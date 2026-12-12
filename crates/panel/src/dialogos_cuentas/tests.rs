@@ -65,3 +65,9 @@ fn la_casilla_de_la_carpeta_dice_cual_es() {
     assert_eq!(rotulo_borrar_home("/home/ana"), "&Eliminar también la carpeta personal (/home/ana)");
     assert_eq!(rotulo_borrar_home("/srv/a&b"), "&Eliminar también la carpeta personal (/srv/a&&b)");
 }
+
+#[test]
+fn al_marcar_con_el_teclado_se_dice_como_quedo() {
+    assert_eq!(texto_marca("sudo", true), "sudo, marcado");
+    assert_eq!(texto_marca("sudo", false), "sudo, sin marcar");
+}

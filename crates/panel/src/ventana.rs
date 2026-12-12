@@ -13,7 +13,7 @@ use wxdragon::prelude::*;
 use crate::anuncio::Anunciador;
 use crate::sesion::{self, Sesion};
 use crate::{
-    dialogos, estilo, hilo, pantalla_conexion, seccion_archivos, seccion_conexion, seccion_discos, seccion_info,
+    dialogos, estilo, hilo, pantalla_conexion, seccion_archivos, seccion_conexion, seccion_discos, seccion_info, seccion_usuarios,
 };
 
 pub const NOMBRE_PROGRAMA: &str = "Panel de Administración";
@@ -507,6 +507,10 @@ fn secciones_del_programa() -> Vec<Seccion> {
         Seccion {
             nombre: seccion_discos::NOMBRE,
             crear: seccion_discos::crear,
+        },
+        Seccion {
+            nombre: seccion_usuarios::NOMBRE,
+            crear: seccion_usuarios::crear,
         },
     ]
 }

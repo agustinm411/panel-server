@@ -12,7 +12,7 @@ use std::rc::Rc;
 
 use nucleo::formularios_cuentas::{self as formularios, Bandera, Datos, Tipo, Valores};
 use remoto::operaciones::usuarios::Solicitud;
-use wxdragon::keycode::{WXK_NUMPAD_ENTER, WXK_RETURN};
+use wxdragon::keycode::{WXK_NUMPAD_ENTER, WXK_RETURN, WXK_SPACE};
 use wxdragon::prelude::*;
 use zeroize::Zeroizing;
 
@@ -87,6 +87,7 @@ pub fn con_marcadas(disponibles: &[String], marcadas: &[String]) -> Vec<String> 
 }
 
 /// Todos los rótulos con tecla de acceso del formulario.
+#[cfg(test)]
 pub fn rotulos(tipo: Tipo) -> Vec<&'static str> {
     let mut rotulos: Vec<&str> = tipo.formulario().campos.iter().map(|c| rotulo_campo(tipo, c.clave)).collect();
     if tipo.de_usuario() {
@@ -102,6 +103,11 @@ pub fn rotulos(tipo: Tipo) -> Vec<&'static str> {
     }
     rotulos.extend([R_COMANDO, R_ACEPTAR]);
     rotulos
+}
+
+/// Lo que se dice al marcar o desmarcar un renglón con el teclado.
+pub fn texto_marca(opcion: &str, marcada: bool) -> String {
+    format!("{opcion}, {}", if marcada { "marcado" } else { "sin marcar" })
 }
 
 pub fn rotulo_borrar_home(home: &str) -> String {
@@ -180,6 +186,19 @@ impl Cuadro {
         self.refrescar();
     }
 
+    /// Marca o desmarca el renglón elegido de la lista, y lo dice.
+    fn alternar(&self) {
+        let Some(indice) = self.lista.get_selection() else {
+            return;
+        };
+        let marcar = !self.lista.is_checked(indice);
+        self.lista.check(indice, marcar);
+        self.al_marcar(indice);
+        if let Some(opcion) = self.lista.get_string(indice as usize) {
+            self.anunciador.anunciar(&texto_marca(&opcion, marcar));
+        }
+    }
+
     /// La bandera incompatible con una marcada queda desmarcada y sin
     /// poder marcarse.
     fn aplicar_conflictos(&self) {
@@ -198,6 +217,10 @@ impl Cuadro {
         let (comando, _) = formularios::armar(&self.datos(), &self.inicial, "", "");
         if self.comando.get_value() != comando {
             self.comando.change_value(&comando);
+        }
+        // El error que se había dicho ya no describe lo que hay escrito.
+        if !self.error.get_label().is_empty() {
+            self.error.set_label("");
         }
     }
 
@@ -391,6 +414,16 @@ pub fn pedir(
     filtro.on_text_changed(move |_| c.poner_lista());
     // Intro en el filtro no acepta el formulario entero.
     teclas::al_pulsar(&filtro, |tecla| tecla.codigo == WXK_RETURN || tecla.codigo == WXK_NUMPAD_ENTER);
+    // La barra espaciadora marca y desmarca. Se atiende aquí porque no en
+    // todos los sistemas lo hace la lista por su cuenta.
+    let c = cuadro.clone();
+    teclas::al_pulsar(&lista, move |tecla| {
+        let es_espacio = tecla.codigo == WXK_SPACE && !tecla.control && !tecla.alt;
+        if es_espacio {
+            c.alternar();
+        }
+        es_espacio
+    });
     let c = cuadro.clone();
     lista.on_toggled(move |evento| {
         if let Some(indice) = evento.get_selection() {
