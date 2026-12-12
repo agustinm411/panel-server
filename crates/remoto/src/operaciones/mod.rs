@@ -149,6 +149,17 @@ impl fmt::Display for ErrorOperacion {
 
 impl std::error::Error for ErrorOperacion {}
 
+/// Para el trabajo de una tarea: la cancelación y la conexión perdida
+/// siguen siendo lo que son; lo demás queda como su texto.
+impl From<ErrorOperacion> for crate::tareas::ErrorTarea {
+    fn from(error: ErrorOperacion) -> Self {
+        match error {
+            ErrorOperacion::Remoto(error) => error.into(),
+            otro => crate::tareas::ErrorTarea::Otro(otro.to_string()),
+        }
+    }
+}
+
 impl From<ErrorRemoto> for ErrorOperacion {
     fn from(error: ErrorRemoto) -> Self {
         ErrorOperacion::Remoto(error)

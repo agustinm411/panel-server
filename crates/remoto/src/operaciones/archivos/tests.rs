@@ -331,3 +331,17 @@ fn con_la_sesion_elevada_un_rechazo_de_sftp_pasa_a_root_sin_preguntar() {
     descargar(&r, &cerrado, &rutas(&["/s.txt"]), local.path(), false, None, &mut nada).unwrap();
     assert_eq!(std::fs::read(local.path().join("s.txt")).unwrap(), b"secreto");
 }
+
+#[test]
+fn el_error_de_una_operacion_dentro_de_una_tarea_conserva_cancelacion_y_conexion_perdida() {
+    use crate::tareas::ErrorTarea;
+    assert!(matches!(ErrorTarea::from(ErrorOperacion::Remoto(ErrorRemoto::Cancelada)), ErrorTarea::Cancelada(_)));
+    assert!(matches!(
+        ErrorTarea::from(ErrorOperacion::Remoto(ErrorRemoto::ConexionPerdida)),
+        ErrorTarea::ConexionPerdida(_)
+    ));
+    assert_eq!(
+        ErrorTarea::from(ErrorOperacion::fallo("Subir al servidor: no se pudo")),
+        ErrorTarea::Otro("Subir al servidor: no se pudo".to_owned())
+    );
+}

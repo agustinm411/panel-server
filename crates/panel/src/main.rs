@@ -5,6 +5,7 @@
 
 mod anuncio;
 mod dialogos;
+mod dialogos_archivos;
 mod dialogos_discos;
 mod estilo;
 mod hilo;
@@ -12,9 +13,11 @@ mod panel_tarea;
 mod pantalla_conexion;
 mod prototipo;
 mod seccion_conexion;
+mod seccion_archivos;
 mod seccion_discos;
 mod seccion_info;
 mod sesion;
+mod teclas;
 mod ventana;
 
 /// Los perfiles de ejemplo con los que corre la autoprueba, para no tocar

@@ -315,10 +315,12 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     let f = al_ver.clone();
     lista.on_item_activated(move |_| f());
     let f = al_eliminar.clone();
-    lista.on_key_down(move |evento| {
-        if evento.get_key_code() == Some(wxdragon::keycode::WXK_DELETE) {
+    crate::teclas::al_pulsar(&lista, move |tecla| {
+        let es_supr = tecla.codigo == wxdragon::keycode::WXK_DELETE && !tecla.control && !tecla.alt;
+        if es_supr {
             f();
         }
+        es_supr
     });
 
     // La primera vez que se muestra, se carga y se anuncia cuánto hay.

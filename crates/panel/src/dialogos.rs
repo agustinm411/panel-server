@@ -8,6 +8,7 @@
 //! ([`hilo::Pausa`]): lo que se está confirmando no cambia por debajo.
 
 use std::cell::RefCell;
+use std::path::PathBuf;
 
 use wxdragon::prelude::*;
 
@@ -120,6 +121,29 @@ pub fn elegir_archivo(padre: &dyn WxWidget, titulo: &str) -> Option<String> {
         .build();
     let _pausa = hilo::Pausa::nueva();
     if dialogo.show_modal() == ID_OK { dialogo.get_path() } else { None }
+}
+
+/// Pide elegir uno o más archivos de este equipo. Vacío si se canceló.
+pub fn elegir_archivos(padre: &dyn WxWidget, titulo: &str) -> Vec<PathBuf> {
+    if automatico(titulo, "").is_some() {
+        return Vec::new();
+    }
+    let dialogo = FileDialog::builder(padre)
+        .with_message(titulo)
+        .with_style(FileDialogStyle::Open | FileDialogStyle::FileMustExist | FileDialogStyle::Multiple)
+        .build();
+    let _pausa = hilo::Pausa::nueva();
+    if dialogo.show_modal() == ID_OK { dialogo.get_paths().into_iter().map(PathBuf::from).collect() } else { Vec::new() }
+}
+
+/// Pide elegir una carpeta de este equipo. `None` si se canceló.
+pub fn elegir_carpeta(padre: &dyn WxWidget, titulo: &str) -> Option<PathBuf> {
+    if automatico(titulo, "").is_some() {
+        return None;
+    }
+    let dialogo = DirDialog::builder(padre, titulo, "").build();
+    let _pausa = hilo::Pausa::nueva();
+    if dialogo.show_modal() == ID_OK { dialogo.get_path().filter(|ruta| !ruta.is_empty()).map(PathBuf::from) } else { None }
 }
 
 /// Muestra un texto de varias líneas en un cuadro de solo lectura, que el

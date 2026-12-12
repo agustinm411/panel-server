@@ -71,6 +71,11 @@ pub fn etiqueta_clave(usuario: &str) -> String {
     format!("Contraseña de sudo para {quien}:")
 }
 
+/// Lo que se pregunta cuando falta permiso: qué pasó y qué se ofrece.
+pub fn texto_permiso(mensaje: &str, pregunta: &str) -> String {
+    if pregunta.is_empty() { mensaje.to_owned() } else { format!("{mensaje}\n\n{pregunta}") }
+}
+
 /// Si tiene sentido pedir la elevación: con conexión viva, sin ser ya
 /// root y fuera de un contenedor (dentro, lo de root va con `-u 0`).
 pub fn puede_elevar(activa: bool, root: bool, en_contenedor: bool) -> bool {
@@ -443,6 +448,34 @@ impl Sesion {
         self.como_root(move |conexion| separar(trabajo(conexion)), move |resultado| al_volver(resultado.map(juntar)));
     }
 
+    /// Corre `trabajo(conexion, false)`, con la identidad del usuario
+    /// conectado; si falta permiso, pregunta y lo repite como root
+    /// (`trabajo(conexion, true)`), elevando si hace falta. Entrega `None`
+    /// si no se quiso o no se pudo elevar.
+    pub fn con_permiso<T: Send + 'static>(
+        &self,
+        trabajo: impl Fn(&Conexion, bool) -> Result<T, ErrorOperacion> + Send + Sync + 'static,
+        al_volver: impl FnOnce(Option<Result<T, ErrorOperacion>>) + 'static,
+    ) {
+        let trabajo = Arc::new(trabajo);
+        let primero = trabajo.clone();
+        let yo = self.clone();
+        self.operar_como_root(
+            move |conexion| primero(conexion, false),
+            move |resultado| match resultado {
+                Some(Err(ErrorOperacion::FaltaPermiso { mensaje, pregunta })) => {
+                    let texto = texto_permiso(&mensaje, &pregunta);
+                    if dialogos::confirmar(&yo.0.marco, "Permiso denegado", &texto, "Usar root") {
+                        yo.operar_como_root(move |conexion| trabajo(conexion, true), al_volver);
+                    } else {
+                        al_volver(None);
+                    }
+                }
+                otro => al_volver(otro),
+            },
+        );
+    }
+
     /// Dice por qué no se hizo una operación. Si el servidor respondió
     /// algo, se muestra entero, para leerlo con calma.
     pub fn mostrar_fallo(&self, titulo: &str, error: &ErrorOperacion) {
@@ -508,6 +541,12 @@ mod tests {
         assert_eq!(separar(de_operacion.clone()), Ok(de_operacion.clone()));
         assert_eq!(juntar(separar(de_operacion.clone())), de_operacion);
         assert_eq!(juntar(separar(Ok::<u8, ErrorOperacion>(7))), Ok(7));
+    }
+
+    #[test]
+    fn la_pregunta_por_falta_de_permiso_junta_el_mensaje_y_la_pregunta() {
+        assert_eq!(texto_permiso("No se pudo abrir.", "¿Desea reintentarlo?"), "No se pudo abrir.\n\n¿Desea reintentarlo?");
+        assert_eq!(texto_permiso("No se pudo abrir.", ""), "No se pudo abrir.");
     }
 
     #[test]

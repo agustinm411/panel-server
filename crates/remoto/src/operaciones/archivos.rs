@@ -14,6 +14,7 @@ use nucleo::permisos::{self, Comprobacion};
 
 use super::{ErrorOperacion, Remoto};
 use crate::cancelacion::Cancelacion;
+use crate::conexion::Conexion;
 use crate::error::ErrorRemoto;
 use crate::sftp::{ErrorSftp, PorComandos, Sftp};
 use crate::transferencia::{self, PlanSubida, Progreso};
@@ -98,6 +99,12 @@ pub(crate) fn error_sftp(error: ErrorSftp, titulo: &str) -> ErrorOperacion {
         )),
         ErrorSftp::NoExiste(detalle) | ErrorSftp::Otro(detalle) => ErrorOperacion::fallo(format!("{titulo}: {detalle}")),
     }
+}
+
+/// El SFTP de la conexión (dentro de un contenedor, el hecho con
+/// comandos), para las transferencias. `titulo` encabeza el error.
+pub fn abrir_sftp<'a>(conexion: &'a Conexion, titulo: &str) -> Result<Box<dyn Sftp + 'a>, ErrorOperacion> {
+    conexion.abrir_sftp().map_err(|error| error_sftp(error, titulo))
 }
 
 // --- Listado ---------------------------------------------------------------------
