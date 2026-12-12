@@ -129,6 +129,25 @@ pub fn texto_cantidad(filas: usize) -> String {
     format!("{filas} discos y particiones.")
 }
 
+/// Cuántas operaciones tienen ocupada la sección. Es una cuenta y no un sí
+/// o no: si dos se superponen, la primera en terminar no la deja libre.
+#[derive(Default)]
+struct Ocupacion(Cell<u32>);
+
+impl Ocupacion {
+    fn tomar(&self) {
+        self.0.set(self.0.get() + 1);
+    }
+
+    fn soltar(&self) {
+        self.0.set(self.0.get().saturating_sub(1));
+    }
+
+    fn hay(&self) -> bool {
+        self.0.get() > 0
+    }
+}
+
 struct Discos {
     contexto: Contexto,
     panel: Panel,
@@ -143,7 +162,7 @@ struct Discos {
     aviso: RefCell<Option<String>>,
     /// El contenedor (o ninguno) del que se pidió lo que se muestra.
     pedido_en: RefCell<Option<String>>,
-    ocupado: Cell<bool>,
+    ocupacion: Ocupacion,
     /// Se está rehaciendo la tabla: los cambios de selección no cuentan.
     armando: Cell<bool>,
     /// Solo vale la respuesta del último pedido de la lista.
@@ -160,7 +179,7 @@ impl Discos {
     fn situacion(&self) -> Situacion {
         let resumen = self.contexto.sesion.resumen();
         Situacion {
-            ocupado: self.ocupado.get(),
+            ocupado: self.ocupacion.hay(),
             en_contenedor: self.aviso.borrow().is_some(),
             perdida: resumen.descripcion.is_some() && !resumen.activa,
         }
@@ -232,7 +251,11 @@ impl Discos {
     }
 
     fn ocupar(&self, si: bool) {
-        self.ocupado.set(si);
+        if si {
+            self.ocupacion.tomar();
+        } else {
+            self.ocupacion.soltar();
+        }
         self.actualizar_disponibilidad(false);
     }
 
@@ -307,6 +330,24 @@ impl Discos {
                     yo.contexto.sesion.mostrar_fallo(&titulo, &error);
                 }
             }
+        });
+    }
+
+    /// Lee el estado actual para armar la vista previa. Mientras tanto la
+    /// sección queda ocupada y lo dice: entre el diálogo y la vista previa
+    /// no se puede empezar otra operación.
+    fn con_vista(
+        self: &Rc<Self>,
+        titulo: &str,
+        leer: impl Fn(&Conexion) -> Result<VistaPrevia, ErrorOperacion> + Send + Sync + 'static,
+        luego: impl FnOnce(Result<VistaPrevia, ErrorOperacion>) + 'static,
+    ) {
+        self.ocupar(true);
+        self.anunciar(&format!("{titulo}: preparando…"));
+        let yo = self.clone();
+        self.contexto.sesion.operar(leer, move |resultado| {
+            yo.ocupar(false);
+            luego(resultado);
         });
     }
 
@@ -419,7 +460,8 @@ impl Discos {
         let titulo = format!("Ampliar {}", fila.ruta);
         let (para_vista, para_trabajo) = (fila.id.clone(), fila.id);
         let yo = self.clone();
-        self.contexto.sesion.operar(
+        self.con_vista(
+            &titulo.clone(),
             move |conexion| operaciones::vista_previa_ampliar(conexion, &para_vista),
             move |resultado| match resultado {
                 Err(error) => yo.contexto.sesion.mostrar_fallo(&titulo, &error),
@@ -444,7 +486,8 @@ impl Discos {
         let titulo = format!("Montar {}", fila.ruta);
         let para_vista = datos.clone();
         let yo = self.clone();
-        self.contexto.sesion.operar(
+        self.con_vista(
+            &titulo.clone(),
             move |conexion| operaciones::vista_previa_montar(conexion, &para_vista),
             move |resultado| match resultado {
                 Err(error) => {
@@ -487,7 +530,8 @@ impl Discos {
         let titulo = format!("Formatear {}", fila.ruta);
         let para_vista = datos.clone();
         let yo = self.clone();
-        self.contexto.sesion.operar(
+        self.con_vista(
+            &titulo.clone(),
             move |conexion| operaciones::vista_previa_formatear(conexion, &para_vista),
             move |resultado| match resultado {
                 Err(error) => {
@@ -510,7 +554,7 @@ impl Discos {
     fn pedir(self: &Rc<Self>, boton: Boton) {
         let fila = self.elegida();
         if !habilitado(boton, fila.as_ref(), self.situacion()) {
-            let motivo = if self.ocupado.get() {
+            let motivo = if self.ocupacion.hay() {
                 "Hay una operación de discos en curso.".to_owned()
             } else {
                 self.texto_detalle(fila.as_ref())
@@ -589,7 +633,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         filas: RefCell::default(),
         aviso: RefCell::default(),
         pedido_en: RefCell::default(),
-        ocupado: Cell::new(false),
+        ocupacion: Ocupacion::default(),
         armando: Cell::new(false),
         vigencia: Vigencia::default(),
         siguiendo: RefCell::default(),
@@ -744,6 +788,21 @@ mod tests {
         Boton::Sobre(AccionDisco::Desmontar),
         Boton::Sobre(AccionDisco::Formatear),
     ];
+
+    #[test]
+    fn dos_operaciones_superpuestas_ocupan_hasta_que_termina_la_ultima() {
+        let ocupacion = Ocupacion::default();
+        assert!(!ocupacion.hay());
+        ocupacion.tomar();
+        ocupacion.tomar();
+        ocupacion.soltar();
+        assert!(ocupacion.hay());
+        ocupacion.soltar();
+        assert!(!ocupacion.hay());
+        ocupacion.soltar();
+        ocupacion.tomar();
+        assert!(ocupacion.hay());
+    }
 
     fn libre() -> Situacion {
         Situacion { ocupado: false, en_contenedor: false, perdida: false }

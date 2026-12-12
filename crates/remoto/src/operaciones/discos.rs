@@ -28,7 +28,13 @@ fn leer(r: &dyn Remoto) -> Result<Lectura, ErrorOperacion> {
     let resultado = r.correr(logica::COMANDO, false, None, logica::TIEMPO)?;
     let lectura = logica::leer(&resultado.stdout);
     if lectura.lsblk_falla {
-        let detalle = if lectura.lsblk.is_empty() { resultado.mensaje() } else { lectura.lsblk };
+        let detalle = if !lectura.lsblk.is_empty() {
+            lectura.lsblk
+        } else if resultado.stdout.contains("==LSBLK==") {
+            "lsblk no devolvió ningún disco.".to_owned()
+        } else {
+            resultado.mensaje()
+        };
         let mut mensaje = "No se pudo leer la lista de discos (lsblk).".to_owned();
         if !detalle.is_empty() {
             mensaje.push(' ');
@@ -43,8 +49,11 @@ fn validar<T>(resultado: Result<T, String>) -> Result<T, ErrorOperacion> {
     resultado.map_err(ErrorOperacion::Validacion)
 }
 
+/// Lo que se escribe termina siempre en salto de línea: sin él, la próxima
+/// línea que alguien agregue queda pegada a la última.
 fn escribir_fstab(r: &dyn Remoto, texto: &str) -> Result<ResultadoComando, ErrorRemoto> {
-    r.correr(fstab::ESCRIBIR_FSTAB, true, Some(texto), logica::TIEMPO)
+    let completo = if texto.is_empty() || texto.ends_with('\n') { texto.to_owned() } else { format!("{texto}\n") };
+    r.correr(fstab::ESCRIBIR_FSTAB, true, Some(&completo), logica::TIEMPO)
 }
 
 fn junto(resultado: &ResultadoComando) -> String {

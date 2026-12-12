@@ -139,8 +139,29 @@ fn herramientas_y_fstab_de_la_lectura() {
     let lectura = leer(&salida());
     assert!(lectura.herramientas.contains("growpart"));
     assert!(!lectura.herramientas.contains("mkfs.vfat"));
-    assert_eq!(lectura.fstab, FSTAB.trim_end_matches('\n'));
+    assert_eq!(lectura.fstab, FSTAB);
     assert!(!lectura.lsblk_falla);
+}
+
+#[test]
+fn un_fstab_sin_salto_final_no_se_come_las_herramientas() {
+    let lectura = leer(&salida_con(LSBLK, FSTAB.trim_end_matches('\n')));
+    assert!(lectura.herramientas.contains("growpart"));
+    assert_eq!(lectura.fstab, FSTAB);
+    assert_eq!(fstab::entradas(&lectura.fstab).len(), fstab::entradas(FSTAB).len());
+}
+
+#[test]
+fn un_fstab_vacio_queda_vacio() {
+    assert_eq!(leer(&salida_con(LSBLK, "")).fstab, "");
+}
+
+#[test]
+fn quitar_una_linea_del_medio_del_fstab_leido_deja_el_salto_final() {
+    let lectura = leer(&salida());
+    let (nuevo, quitadas) = fstab::quitar(&lectura.fstab, fila(&lectura, "sda15"), "/boot/efi");
+    assert_eq!(quitadas, ["LABEL=UEFI /boot/efi vfat umask=0077 0 1"]);
+    assert!(nuevo.ends_with("0 0\n"), "{nuevo:?}");
 }
 
 // --- Diferencias -------------------------------------------------------------

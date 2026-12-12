@@ -237,6 +237,27 @@ fn desmontar_y_quitar_de_fstab() {
 }
 
 #[test]
+fn el_fstab_que_se_escribe_siempre_termina_en_salto() {
+    let fstab_medio = "# /etc/fstab\nUUID=4444-dddd /srv/web xfs defaults,nofail 0 0\nLABEL=cloudimg-rootfs / ext4 discard 0 1";
+    let r = Doble::nuevo().con(logica::COMANDO, &[discos_con(LSBLK, fstab_medio)]);
+    let hecho = desmontar(&r, "sdc", true).unwrap();
+    assert_eq!(hecho.mensaje, "/srv/web quedó desmontado. Se quitó de /etc/fstab.");
+    assert_eq!(
+        r.pedido(fstab::ESCRIBIR_FSTAB).entrada.as_deref(),
+        Some("# /etc/fstab\nLABEL=cloudimg-rootfs / ext4 discard 0 1\n")
+    );
+}
+
+#[test]
+fn si_lsblk_no_devuelve_discos_no_se_vuelca_toda_la_salida() {
+    let r = Doble::nuevo().con(logica::COMANDO, &[discos_con("", FSTAB)]);
+    assert_eq!(
+        listar(&r).unwrap_err().to_string(),
+        "No se pudo leer la lista de discos (lsblk). lsblk no devolvió ningún disco."
+    );
+}
+
+#[test]
 fn desmontar_sin_tocar_fstab() {
     let r = servidor();
     assert_eq!(desmontar(&r, "sdc", false).unwrap().mensaje, "/srv/web quedó desmontado.");

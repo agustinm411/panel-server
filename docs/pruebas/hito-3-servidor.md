@@ -76,6 +76,20 @@ Anotar en cada punto: bien, o qué se oyó y qué se esperaba.
     del servidor: se anuncia, los botones se deshabilitan y el detalle dice
     que se perdió la conexión.
 
+11. **`/etc/fstab` sin salto de línea final.** En una máquina virtual,
+    dejar el archivo sin el salto final (`printf '%s' "$(cat /etc/fstab)"
+    > /etc/fstab`, como root). La tabla se sigue leyendo bien y los
+    botones siguen disponibles. Montar algo con «al arrancar»: la línea
+    nueva queda en su propio renglón.
+12. **Quitar una línea del medio de `/etc/fstab`.** Desmontar, con la
+    casilla marcada, algo cuya línea no sea la última. Revisar el archivo:
+    las demás líneas quedan iguales, termina en salto de línea y hay una
+    copia con fecha al lado.
+
+Montar, desmontar, ampliar y formatear se probaron contra un servidor
+simulado, no contra discos de verdad: los puntos 5 a 8, 11 y 12 hay que
+hacerlos en una máquina virtual que se pueda perder.
+
 ## Lo que todavía no está
 
 - En «Montar» no hay botón «Examinar…»: el selector de carpetas del

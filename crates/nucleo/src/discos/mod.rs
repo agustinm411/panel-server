@@ -495,10 +495,16 @@ pub fn leer(salida: &str) -> Lectura {
     let partes = marcadores::partes(salida);
     let parte = |clave: &str| partes.get(clave).map_or("", String::as_str);
     let filas = filas(&partes);
+    // Las partes llegan sin el salto final, y un fstab sin él deja pegada
+    // la línea siguiente al escribirlo de vuelta.
+    let mut fstab = parte("FSTAB").to_owned();
+    if !fstab.is_empty() && !fstab.ends_with('\n') {
+        fstab.push('\n');
+    }
     Lectura {
         lsblk_falla: filas.is_empty(),
         filas,
-        fstab: parte("FSTAB").to_owned(),
+        fstab,
         herramientas: lectura::leer_herramientas(parte("HERRAMIENTAS")),
         lsblk: parte("LSBLK").trim().to_owned(),
     }
