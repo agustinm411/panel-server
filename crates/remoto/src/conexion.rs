@@ -14,7 +14,8 @@ use nucleo::conexion::{
     Autenticacion, DatosConexion, FalloConexion, LLAVE_FRASE_INCORRECTA, LLAVE_NO_RECONOCIDA, LLAVE_PROTEGIDA,
     nombre_perfil,
 };
-use russh::client::{self, Handle};
+use russh::client::{self, AuthResult, Handle, KeyboardInteractiveAuthResponse};
+use russh::MethodKind;
 use russh::keys::{HashAlg, PrivateKey, PrivateKeyWithHashAlg, PublicKeyOrCertificate};
 use zeroize::{Zeroize, Zeroizing};
 
@@ -184,6 +185,34 @@ async fn abrir_tcp(direcciones: &[SocketAddr]) -> Result<tokio::net::TcpStream, 
     Err(ultimo)
 }
 
+/// Cuántas preguntas seguidas se le contestan al servidor.
+const PREGUNTAS_MAXIMAS: usize = 4;
+
+/// Autentica contestando con la contraseña a la pregunta del servidor
+/// («keyboard-interactive»). Solo contesta a una pregunta única y sin
+/// eco, que es la de la contraseña; cualquier otra cosa no se adivina.
+async fn clave_por_teclado<H: client::Handler>(
+    sesion: &mut Handle<H>,
+    usuario: &str,
+    clave: &str,
+) -> Result<bool, FalloConexion> {
+    let mut respuesta =
+        sesion.authenticate_keyboard_interactive_start(usuario, None::<String>).await.map_err(fallo_de_ssh)?;
+    for _ in 0..PREGUNTAS_MAXIMAS {
+        let contestar = match respuesta {
+            KeyboardInteractiveAuthResponse::Success => return Ok(true),
+            KeyboardInteractiveAuthResponse::Failure { .. } => return Ok(false),
+            KeyboardInteractiveAuthResponse::InfoRequest { prompts, .. } => match prompts.as_slice() {
+                [] => Vec::new(),
+                [pregunta] if !pregunta.echo => vec![clave.to_owned()],
+                _ => return Ok(false),
+            },
+        };
+        respuesta = sesion.authenticate_keyboard_interactive_respond(contestar).await.map_err(fallo_de_ssh)?;
+    }
+    Ok(false)
+}
+
 impl Conexion {
     /// Abre la conexión y se autentica con lo que digan los datos, y con
     /// nada más: ni el agente SSH ni las llaves de `~/.ssh`. Bloquea.
@@ -231,6 +260,7 @@ impl Conexion {
             ..Default::default()
         });
 
+        let con_clave = llave.is_none();
         let pasos = async {
             let direcciones = resolver(&servidor, puerto).await?;
             let flujo = abrir_tcp(&direcciones).await?;
@@ -246,7 +276,18 @@ impl Conexion {
                 None => sesion.authenticate_password(usuario.as_str(), clave.as_str()).await,
             }
             .map_err(fallo_de_ssh)?;
-            if resultado.success() { Ok(sesion) } else { Err(FalloConexion::Autenticacion) }
+            let entro = match resultado {
+                AuthResult::Success => true,
+                // Hay servidores (PAM con `PasswordAuthentication no`) que solo
+                // reciben la contraseña como respuesta a una pregunta.
+                AuthResult::Failure { remaining_methods, .. }
+                    if con_clave && remaining_methods.contains(&MethodKind::KeyboardInteractive) =>
+                {
+                    clave_por_teclado(&mut sesion, &usuario, &clave).await?
+                }
+                AuthResult::Failure { .. } => false,
+            };
+            if entro { Ok(sesion) } else { Err(FalloConexion::Autenticacion) }
         };
         let resultado = runtime.block_on(async {
             match tokio::time::timeout(tiempo, pasos).await {

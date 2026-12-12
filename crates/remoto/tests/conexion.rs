@@ -70,6 +70,18 @@ fn clave_equivocada() {
 }
 
 #[test]
+fn conecta_con_clave_si_el_servidor_solo_la_pide_por_teclado() {
+    let carpeta = tempfile::tempdir().unwrap();
+    let srv =
+        Servidor::iniciar(Opciones { clave: Some("s3creta".into()), solo_teclado: true, ..Default::default() });
+    let conexion = Conexion::conectar(&con_clave(srv.puerto(), "s3creta"), &hosts(&carpeta), None).unwrap();
+    assert!(conexion.activa());
+    conexion.cerrar();
+    let error = falla(Conexion::conectar(&con_clave(srv.puerto(), "otra"), &hosts(&carpeta), None));
+    assert!(matches!(error, ErrorConexion::Fallo(FalloConexion::Autenticacion)), "{error:?}");
+}
+
+#[test]
 fn conecta_con_llave_ed25519_con_y_sin_frase() {
     let carpeta = tempfile::tempdir().unwrap();
     let mut azar = rand::rng();

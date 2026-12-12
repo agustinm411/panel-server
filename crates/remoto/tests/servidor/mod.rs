@@ -30,6 +30,10 @@ pub struct Opciones {
     /// Si está, los comandos ven un `sudo` de mentira que acepta esta
     /// contraseña (vacía: no pide ninguna).
     pub sudo: Option<String>,
+    /// La contraseña no se acepta con el método «password», solo
+    /// contestando a la pregunta de «keyboard-interactive» (como un
+    /// servidor con PAM y `PasswordAuthentication no`).
+    pub solo_teclado: bool,
 }
 
 pub struct Servidor {
@@ -183,10 +187,32 @@ impl server::Handler for Cliente {
     type Error = russh::Error;
 
     async fn auth_password(&mut self, _usuario: &str, clave: &str) -> Result<Auth, Self::Error> {
-        if self.opciones.clave.as_deref() == Some(clave) {
+        if !self.opciones.solo_teclado && self.opciones.clave.as_deref() == Some(clave) {
             Ok(Auth::Accept)
         } else {
             Ok(Auth::reject())
+        }
+    }
+
+    async fn auth_keyboard_interactive<'a>(
+        &'a mut self,
+        _usuario: &str,
+        _submetodos: &str,
+        respuesta: Option<server::Response<'a>>,
+    ) -> Result<Auth, Self::Error> {
+        if !self.opciones.solo_teclado {
+            return Ok(Auth::reject());
+        }
+        match respuesta {
+            None => Ok(Auth::Partial {
+                name: "".into(),
+                instructions: "".into(),
+                prompts: vec![("Password: ".into(), false)].into(),
+            }),
+            Some(mut respuesta) => {
+                let dada = respuesta.next().map(|b| String::from_utf8_lossy(&b).into_owned());
+                if dada.is_some() && dada == self.opciones.clave { Ok(Auth::Accept) } else { Ok(Auth::reject()) }
+            }
         }
     }
 

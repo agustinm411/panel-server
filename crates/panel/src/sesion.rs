@@ -102,6 +102,45 @@ pub struct Resumen {
 
 type Oyentes = RefCell<Vec<Rc<dyn Fn()>>>;
 
+/// Lo que se llama con el resultado de una elevación.
+type AlElevar = Box<dyn FnOnce(bool)>;
+
+/// Los que esperan el resultado de la elevación en curso. Mientras hay
+/// una, los pedidos nuevos se suman a ella: la contraseña se pide una
+/// sola vez aunque varias operaciones necesiten root a la vez.
+#[derive(Default)]
+struct Espera(RefCell<Option<Vec<AlElevar>>>);
+
+impl Espera {
+    /// Anota a quien espera. Dice si le toca empezar la elevación.
+    fn anotar(&self, al_terminar: AlElevar) -> bool {
+        let mut lista = self.0.borrow_mut();
+        match lista.as_mut() {
+            Some(lista) => {
+                lista.push(al_terminar);
+                false
+            }
+            None => {
+                *lista = Some(vec![al_terminar]);
+                true
+            }
+        }
+    }
+
+    /// Entrega el resultado a todos los que esperaban.
+    fn terminar(&self, elevada: bool) {
+        let lista = self.0.borrow_mut().take();
+        for al_terminar in lista.into_iter().flatten() {
+            al_terminar(elevada);
+        }
+    }
+
+    /// Deja de esperar sin avisar a nadie: la conexión ya no existe.
+    fn olvidar(&self) {
+        self.0.borrow_mut().take();
+    }
+}
+
 struct Interior {
     marco: Frame,
     anunciador: Anunciador,
@@ -111,6 +150,8 @@ struct Interior {
     /// Cambia al conectar y al desconectar: lo que llega de una conexión
     /// anterior se descarta.
     epoca: Cell<u64>,
+    /// Los que esperan la elevación en curso.
+    espera: Espera,
     /// Los de las secciones: se olvidan al desconectar.
     oyentes: Oyentes,
     /// Los de la ventana: quedan siempre.
@@ -138,6 +179,7 @@ impl Sesion {
             conexion: RefCell::new(None),
             perdida: Cell::new(false),
             epoca: Cell::new(0),
+            espera: Espera::default(),
             oyentes: RefCell::default(),
             fijos: RefCell::default(),
             al_desconectar: RefCell::new(None),
@@ -180,6 +222,7 @@ impl Sesion {
         self.0.perdida.set(false);
         self.0.epoca.set(self.0.epoca.get() + 1);
         self.0.oyentes.borrow_mut().clear();
+        self.0.espera.olvidar();
         self.avisar();
         conexion
     }
@@ -252,7 +295,16 @@ impl Sesion {
 
     /// Consigue privilegios de root, pidiendo la contraseña de sudo si
     /// hace falta. `al_terminar` recibe si quedaron disponibles.
+    /// Si ya hay una elevación en curso, se suma a ella.
     pub fn elevar(&self, al_terminar: impl FnOnce(bool) + 'static) {
+        if !self.0.espera.anotar(Box::new(al_terminar)) {
+            return;
+        }
+        let yo = self.clone();
+        self.empezar_elevacion(move |elevada| yo.0.espera.terminar(elevada));
+    }
+
+    fn empezar_elevacion(&self, al_terminar: impl FnOnce(bool) + 'static) {
         let yo = self.clone();
         self.en_fondo(
             |conexion| {
@@ -475,5 +527,33 @@ mod tests {
             pregunta_con_tareas("Comprimir", "Cerrar"),
             "Hay una operación en curso: Comprimir. Si cierra el programa se interrumpe. ¿Cerrar de todos modos?"
         );
+    }
+
+    #[test]
+    fn varios_pedidos_de_elevacion_comparten_una_sola() {
+        let espera = Espera::default();
+        let vistos = Rc::new(RefCell::new(Vec::new()));
+        let anotar = |nombre: &'static str| {
+            let vistos = vistos.clone();
+            espera.anotar(Box::new(move |elevada| vistos.borrow_mut().push((nombre, elevada))))
+        };
+        assert!(anotar("primero"), "al primero le toca empezar la elevación");
+        assert!(!anotar("segundo"), "el segundo espera a la que ya está en curso");
+        assert!(vistos.borrow().is_empty());
+        espera.terminar(true);
+        assert_eq!(*vistos.borrow(), vec![("primero", true), ("segundo", true)]);
+        assert!(anotar("tercero"), "terminada la anterior, se puede empezar otra");
+    }
+
+    #[test]
+    fn al_desconectar_los_que_esperaban_la_elevacion_se_olvidan() {
+        let espera = Espera::default();
+        let llamado = Rc::new(Cell::new(false));
+        let l = llamado.clone();
+        assert!(espera.anotar(Box::new(move |_| l.set(true))));
+        espera.olvidar();
+        espera.terminar(true);
+        assert!(!llamado.get());
+        assert!(espera.anotar(Box::new(|_| {})));
     }
 }
