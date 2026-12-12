@@ -92,7 +92,5 @@ hacerlos en una máquina virtual que se pueda perder.
 
 ## Lo que todavía no está
 
-- En «Montar» no hay botón «Examinar…»: el selector de carpetas del
-  servidor llega con el hito 4 (Archivos).
 - Dentro de un contenedor la información es la del contenedor y los discos
   no se administran: se podrá probar cuando exista el hito 9.

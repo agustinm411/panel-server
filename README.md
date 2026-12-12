@@ -9,12 +9,14 @@ legal definitivo lo pone el titular.
 
 ## Estado
 
-Hito 3 de 10: el programa se conecta por SSH (contraseña o llave), recuerda
+Hito 4 de 10: el programa se conecta por SSH (contraseña o llave), recuerda
 credenciales y la llave del servidor, eleva privilegios con sudo y avisa si
-se pierde la conexión; muestra la información del sistema y administra los
-discos (reconocer cambios, ampliar, montar, desmontar, formatear). Las demás
-secciones llegan en los hitos siguientes. Guías de prueba:
-`docs/pruebas/hito-2-conexion.md` y `docs/pruebas/hito-3-servidor.md`.
+se pierde la conexión; muestra la información del sistema, administra los
+discos (reconocer cambios, ampliar, montar, desmontar, formatear) y los
+archivos del servidor (navegar, subir, descargar, copiar, mover, eliminar,
+permisos, propietario) con un editor de texto. Las demás secciones llegan en
+los hitos siguientes. Guías de prueba: `docs/pruebas/hito-2-conexion.md`,
+`docs/pruebas/hito-3-servidor.md` y `docs/pruebas/hito-4-archivos.md`.
 
 ## Estructura
 
