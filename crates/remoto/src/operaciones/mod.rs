@@ -16,6 +16,7 @@ pub mod discos;
 pub(crate) mod doble;
 pub mod editor;
 pub mod servidor;
+pub mod usuarios;
 
 /// Lo mínimo de una conexión que usan las operaciones.
 pub trait Remoto {
@@ -126,6 +127,8 @@ pub enum ErrorOperacion {
     /// El archivo cambió en el servidor desde que se abrió: el texto es la
     /// pregunta antes de pisarlo.
     Conflicto(String),
+    /// Aquello sobre lo que se iba a operar ya no está en el servidor.
+    NoExiste(String),
 }
 
 impl ErrorOperacion {
@@ -142,6 +145,7 @@ impl fmt::Display for ErrorOperacion {
             | ErrorOperacion::EnContenedor(mensaje)
             | ErrorOperacion::Ocupado(mensaje)
             | ErrorOperacion::Conflicto(mensaje)
+            | ErrorOperacion::NoExiste(mensaje)
             | ErrorOperacion::FaltaPermiso { mensaje, .. }
             | ErrorOperacion::Fallo { mensaje, .. } => f.write_str(mensaje),
         }
