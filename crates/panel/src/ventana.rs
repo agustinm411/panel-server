@@ -1011,7 +1011,13 @@ impl Autoprueba {
             );
         }
         if vista.foco.can_accept_focus() && !vista.foco.has_focus() {
-            return Err("al abrir el foco no quedó en el servidor".into());
+            // Donde la ventana no llega a estar activa (macOS sin sesión de
+            // escritorio) ningún control tiene el foco: solo es un fallo si
+            // el control puede tenerlo y al abrir no lo tenía.
+            vista.foco.set_focus();
+            if vista.foco.has_focus() {
+                return Err("al abrir el foco no quedó en el servidor".into());
+            }
         }
         Ok(())
     }
