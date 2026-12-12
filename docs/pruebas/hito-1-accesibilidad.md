@@ -49,11 +49,16 @@ Linux. Para cada punto anotar: **funciona**, **funciona con molestias**
    - En «Cantidad de entradas» elegir 50.000: carga al instante y moverse
      por la tabla sigue siendo fluido.
    - Hay una fila cuyo nombre contiene un tabulador: se lee entera.
+   - F5 vuelve a cargar y se anuncia la cantidad de elementos.
 6. **Confirmación.** Con una fila elegida, Supr abre la confirmación. Se lee
    el texto completo, el foco está en «Cancelar», Escape la cierra y el foco
    vuelve a la fila.
-7. **Propiedades.** Alt+Enter abre un cuadro con texto de varias líneas que
-   se puede recorrer línea por línea. Escape lo cierra.
+7. **Propiedades y renombrar.**
+   - Alt+Enter abre un cuadro con texto de varias líneas que se puede
+     recorrer línea por línea. Escape lo cierra.
+   - F2 abre «Renombrar»: se lee la etiqueta «Nombre nuevo», el campo trae
+     el nombre actual, Enter acepta y se anuncia «Renombrado a…»; Escape
+     cancela. En los dos casos el foco vuelve a la fila.
 8. **Formulario.**
    - Con Tab, cada control se anuncia con su etiqueta y su tipo: cuadro de
      texto, contraseña, lista desplegable, cuadro combinado, casilla, botones
@@ -63,6 +68,12 @@ Linux. Para cada punto anotar: **funciona**, **funciona con molestias**
    - «Validar» con el nombre vacío anuncia «Falta el nombre» y deja el foco
      en el campo «Nombre».
    - «Validar» con el nombre escrito muestra un mensaje con los valores.
+     También se alcanza con Ctrl+Enter.
+   - «Solicitar elevación de privilegios…» (Ctrl+L) abre un cuadro que pide
+     la contraseña de sudo: se lee la etiqueta, el lector indica que es un
+     campo de contraseña y no lee lo que se escribe. Al aceptar se anuncia
+     «Privilegios de administrador obtenidos». Cualquier texto sirve; no se
+     envía a ningún lado.
 9. **Tarea.**
    - «Iniciar tarea de ejemplo»: se anuncia el inicio, luego el avance cada
      pocos segundos sin saturar, y al final «terminada». Dura 15 segundos.
@@ -79,7 +90,7 @@ Linux. Para cada punto anotar: **funciona**, **funciona con molestias**
 
 ## Qué mirar con más atención
 
-Los **anuncios sin mover el foco** (puntos 2, 5, 8 y 9) usan un mecanismo
+Los **anuncios sin mover el foco** (puntos 2, 5, 7, 8 y 9) usan un mecanismo
 distinto en cada sistema y no se pudieron probar con un lector real durante
 el desarrollo. Si en algún lector no se oyen, el texto igual aparece en la
 barra de estado; anotarlo, porque hay técnicas alternativas.

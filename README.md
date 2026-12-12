@@ -14,3 +14,52 @@ legal definitivo lo pone el titular.
 - `crates/panel`: el ejecutable `panel-admin`.
 - `referencia/original`: la aplicación original, solo como especificación.
 - `docs/superpowers`: diseño y planes.
+
+## Compilar
+
+Hace falta Rust 1.97 o posterior. La primera compilación tarda bastante
+porque construye wxWidgets.
+
+- **Windows:** Visual Studio Build Tools (C++) y CMake.
+- **macOS:** las herramientas de línea de comandos de Xcode y CMake. Para la
+  aplicación universal firmada, compilar los dos destinos y ejecutar
+  `empaquetar/macos.sh`, como hace `.github/workflows/ci.yml`.
+- **Linux (Debian o Ubuntu):**
+
+  ```bash
+  sudo apt-get install -y cmake libclang-dev pkg-config libgtk-3-dev libpng-dev libjpeg-dev libgl1-mesa-dev libglu1-mesa-dev libxkbcommon-dev libexpat1-dev libtiff-dev
+  ```
+
+En los tres:
+
+```bash
+cargo build --release -p panel
+```
+
+El ejecutable queda en `target/release/panel-admin`.
+
+## Comprobaciones
+
+```bash
+cargo test --workspace
+```
+
+```bash
+cargo clippy --workspace --all-targets -- -D warnings
+```
+
+```bash
+cargo deny check licenses
+```
+
+`panel-admin --autoprueba` recorre la interfaz sola y termina con
+`autoprueba ok`.
+
+Al cambiar dependencias hay que regenerar los avisos de terceros con
+`bash empaquetar/terceros.sh` (requiere `cargo-about`).
+
+## Estado
+
+Hito 1 de 10: cimientos y prototipo de interfaz, sin conexión a servidores.
+La prueba con lectores de pantalla está en
+[`docs/pruebas/hito-1-accesibilidad.md`](docs/pruebas/hito-1-accesibilidad.md).
