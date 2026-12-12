@@ -66,13 +66,20 @@ pub fn resumen_listado(paquetes: &[Paquete], aviso: &str) -> String {
     format!("{} paquetes en total, {instalados} instalados.{aviso}", paquetes.len())
 }
 
-/// Filtra en memoria: no se le vuelve a preguntar nada al servidor.
-pub fn filtrar<'a>(paquetes: &'a [Paquete], texto: &str, modo: Modo) -> Vec<&'a Paquete> {
+/// Las posiciones de los paquetes que pasan el filtro. Es en memoria: no
+/// se le vuelve a preguntar nada al servidor.
+pub fn posiciones(paquetes: &[Paquete], texto: &str, modo: Modo) -> Vec<usize> {
     let texto = texto.trim().to_lowercase();
     paquetes
         .iter()
-        .filter(|p| modo.admite(p.estado) && (texto.is_empty() || p.nombre.to_lowercase().contains(&texto)))
+        .enumerate()
+        .filter(|(_, p)| modo.admite(p.estado) && (texto.is_empty() || p.nombre.to_lowercase().contains(&texto)))
+        .map(|(i, _)| i)
         .collect()
+}
+
+pub fn filtrar<'a>(paquetes: &'a [Paquete], texto: &str, modo: Modo) -> Vec<&'a Paquete> {
+    posiciones(paquetes, texto, modo).into_iter().map(|i| &paquetes[i]).collect()
 }
 
 pub fn resumen_visibles(cantidad: usize) -> String {

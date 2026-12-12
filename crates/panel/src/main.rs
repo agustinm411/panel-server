@@ -19,6 +19,7 @@ mod seccion_conexion;
 mod seccion_archivos;
 mod seccion_discos;
 mod seccion_info;
+mod seccion_programas;
 mod seccion_usuarios;
 mod sesion;
 mod teclas;

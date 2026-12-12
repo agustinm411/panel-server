@@ -30,6 +30,7 @@ fn el_filtro_es_por_texto_y_por_estado() {
     assert_eq!(nombres(&filtrar(&l, "", Modo::Disponibles)), ["Hello", "zsh"]);
     assert_eq!(nombres(&filtrar(&l, "hello", Modo::Disponibles)), ["Hello"]);
     assert!(filtrar(&l, "nada", Modo::Todos).is_empty());
+    assert_eq!(posiciones(&l, "", Modo::Disponibles), [0, 3]);
     assert_eq!(Modo::TODOS.map(Modo::texto), ["Todos", "Instalados", "Disponibles"]);
 }
 
