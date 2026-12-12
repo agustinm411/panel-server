@@ -40,6 +40,12 @@ pub struct Accion {
     pub ejecutar: Rc<dyn Fn()>,
 }
 
+/// Un paso de la autoprueba. Se llama en cada vuelta hasta que devuelve
+/// `Ok(true)`; `Err` hace fallar la autoprueba.
+pub type Prueba = Box<dyn FnMut() -> Result<bool, String>>;
+
+type Oyentes = Rc<RefCell<Vec<Rc<dyn Fn()>>>>;
+
 /// Lo que una sección entrega al crearse.
 pub struct SeccionCreada {
     pub panel: Panel,
@@ -48,9 +54,8 @@ pub struct SeccionCreada {
     pub enfocar: Rc<dyn Fn()>,
     /// Se llama cada vez que la sección pasa a ser la visible.
     pub al_mostrar: Option<Rc<dyn Fn()>>,
-    /// Pasos de la autoprueba. Cada uno se llama en cada vuelta hasta que
-    /// devuelve `Ok(true)`; `Err` hace fallar la autoprueba.
-    pub pruebas: Vec<Box<dyn FnMut() -> Result<bool, String>>>,
+    /// Pasos de la autoprueba de esta sección, en orden.
+    pub pruebas: Vec<Prueba>,
 }
 
 pub struct Seccion {
@@ -64,7 +69,7 @@ pub struct Contexto {
     pub marco: Frame,
     pub anunciador: Anunciador,
     pub tareas: Arc<Tareas>,
-    oyentes_tareas: Rc<RefCell<Vec<Rc<dyn Fn()>>>>,
+    oyentes_tareas: Oyentes,
 }
 
 impl Contexto {
@@ -117,10 +122,10 @@ impl Estado {
         for (i, accion) in acciones.iter().enumerate() {
             menu.append(ID_ACCION + i as Id, &rotulo_de_menu(accion), "", ItemKind::Normal);
         }
-        if acciones.is_empty() {
-            if let Some(item) = menu.append(ID_ACCION, "(Esta sección no tiene acciones)", "", ItemKind::Normal) {
-                item.enable(false);
-            }
+        if acciones.is_empty()
+            && let Some(item) = menu.append(ID_ACCION, "(Esta sección no tiene acciones)", "", ItemKind::Normal)
+        {
+            item.enable(false);
         }
         if let Some(mut anterior) = barra.replace(MENU_ACCIONES, menu, "A&cciones") {
             anterior.destroy_menu();
@@ -242,7 +247,7 @@ pub fn abrir(secciones: Vec<Seccion>, inicial: usize, autoprueba: bool) {
     marco.set_menu_bar(barra_menus);
 
     // Las pruebas de cada sección se sacan antes de compartir el estado.
-    let mut pruebas: Vec<(usize, Box<dyn FnMut() -> Result<bool, String>>)> = Vec::new();
+    let mut pruebas: Vec<(usize, Prueba)> = Vec::new();
     for (i, creada) in creadas.iter_mut().enumerate() {
         for prueba in creada.pruebas.drain(..) {
             pruebas.push((i, prueba));
@@ -314,10 +319,17 @@ pub fn abrir(secciones: Vec<Seccion>, inicial: usize, autoprueba: bool) {
     let oyentes = contexto.oyentes_tareas.clone();
     let mut prueba = autoprueba.then(|| Autoprueba::nueva(estado.clone(), tareas.clone(), pruebas));
     let reloj_vivo = reloj.clone();
+    let tareas_reloj = tareas.clone();
+    let ultimo_aviso = Cell::new(Instant::now());
     reloj.on_tick(move |_| {
         let _ = &reloj_vivo;
         hilo::atender();
-        if TAREAS_CON_NOVEDADES.swap(false, Ordering::SeqCst) {
+        // Sin novedades también se avisa una vez por segundo mientras haya
+        // tareas corriendo, para que el tiempo transcurrido avance.
+        let novedades = TAREAS_CON_NOVEDADES.swap(false, Ordering::SeqCst);
+        let toca = tareas_reloj.hay_en_curso() && ultimo_aviso.get().elapsed() >= Duration::from_secs(1);
+        if novedades || toca {
+            ultimo_aviso.set(Instant::now());
             let lista: Vec<_> = oyentes.borrow().clone();
             for oyente in lista {
                 oyente();
@@ -339,7 +351,7 @@ pub fn abrir(secciones: Vec<Seccion>, inicial: usize, autoprueba: bool) {
 struct Autoprueba {
     estado: Rc<Estado>,
     tareas: Arc<Tareas>,
-    pruebas: Vec<(usize, Box<dyn FnMut() -> Result<bool, String>>)>,
+    pruebas: Vec<(usize, Prueba)>,
     paso: usize,
     inicio: Instant,
     ultima_vuelta: Instant,
@@ -357,7 +369,7 @@ impl Autoprueba {
     fn nueva(
         estado: Rc<Estado>,
         tareas: Arc<Tareas>,
-        pruebas: Vec<(usize, Box<dyn FnMut() -> Result<bool, String>>)>,
+        pruebas: Vec<(usize, Prueba)>,
     ) -> Self {
         let ahora = Instant::now();
         Self {

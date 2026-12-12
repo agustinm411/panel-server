@@ -14,8 +14,8 @@ use nucleo::archivos::{elementos, mensaje_supresion, plural};
 use nucleo::listado::{Entrada, descripcion_tipo, es_navegable, parsear, tamano_legible};
 use wxdragon::prelude::*;
 
-use crate::ventana::{Accion, Contexto, SeccionCreada};
-use crate::{dialogos, estilo};
+use crate::ventana::{Accion, Contexto, Prueba, SeccionCreada};
+use crate::{dialogos, estilo, hilo};
 
 /// Encabezado y ancho inicial de cada columna.
 const COLUMNAS: [(&str, i32); 7] = [
@@ -96,14 +96,23 @@ struct Tabla {
 }
 
 impl Tabla {
-    fn cargar(&self, anunciar: bool) {
+    /// Trae el listado en segundo plano, como hará el administrador de
+    /// archivos con el servidor, y lo muestra al volver.
+    fn cargar(self: &Rc<Self>, anunciar: bool) {
         let elegida = self.cantidad.get_selection().unwrap_or(0) as usize;
         let (cantidad, _) = CANTIDADES[elegida.min(CANTIDADES.len() - 1)];
-        *self.entradas.borrow_mut() = parsear(&generar(cantidad));
-        self.refrescar();
-        if anunciar {
-            self.contexto.anunciador.anunciar(&format!("{cantidad} elemento{}", plural(cantidad)));
-        }
+        let este = self.clone();
+        hilo::en_fondo(
+            move || parsear(&generar(cantidad)),
+            move |entradas| {
+                let total = entradas.len();
+                *este.entradas.borrow_mut() = entradas;
+                este.refrescar();
+                if anunciar {
+                    este.contexto.anunciador.anunciar(&format!("{total} elemento{}", plural(total)));
+                }
+            },
+        );
     }
 
     fn refrescar(&self) {
@@ -160,6 +169,21 @@ impl Tabla {
             }
             self.refrescar();
             self.contexto.anunciador.anunciar(&elementos(elegidas.len(), "eliminado"));
+        }
+        self.lista.set_focus();
+    }
+
+    fn renombrar(&self) {
+        let Some(elegidas) = self.exigir_seleccion("Renombrar") else {
+            return;
+        };
+        let indice = elegidas[0];
+        let actual = self.entradas.borrow()[indice].nombre.clone();
+        let nuevo = dialogos::pedir_texto(&self.contexto.marco, "Renombrar", "Nombre nuevo:", &actual);
+        if let Some(nuevo) = nuevo.map(|n| n.trim().to_string()).filter(|n| !n.is_empty() && *n != actual) {
+            self.entradas.borrow_mut()[indice].nombre = nuevo.clone();
+            self.lista.refresh_item(indice as i64);
+            self.contexto.anunciador.anunciar(&format!("Renombrado a {nuevo}"));
         }
         self.lista.set_focus();
     }
@@ -238,9 +262,11 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     let fila_botones = BoxSizer::builder(Orientation::Horizontal).build();
     let actualizar = Button::builder(&panel).with_label("&Actualizar").build();
     let eliminar = Button::builder(&panel).with_label("&Eliminar").build();
+    let renombrar = Button::builder(&panel).with_label("Re&nombrar…").build();
     let ver = Button::builder(&panel).with_label("&Propiedades").build();
     fila_botones.add(&actualizar, 0, SizerFlag::Right, estilo::SEPARACION);
     fila_botones.add(&eliminar, 0, SizerFlag::Right, estilo::SEPARACION);
+    fila_botones.add(&renombrar, 0, SizerFlag::Right, estilo::SEPARACION);
     fila_botones.add(&ver, 0, SizerFlag::empty(), 0);
     caja.add_sizer(&fila_botones, 0, SizerFlag::empty(), 0);
     panel.set_sizer(caja, true);
@@ -251,6 +277,8 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     let al_actualizar: Rc<dyn Fn()> = Rc::new(move || t.cargar(true));
     let t = tabla.clone();
     let al_eliminar: Rc<dyn Fn()> = Rc::new(move || t.eliminar());
+    let t = tabla.clone();
+    let al_renombrar: Rc<dyn Fn()> = Rc::new(move || t.renombrar());
     let t = tabla.clone();
     let al_ver: Rc<dyn Fn()> = Rc::new(move || t.mostrar_propiedades());
 
@@ -264,6 +292,8 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     cantidad.on_selection_changed(move |_| f());
     let f = al_eliminar.clone();
     eliminar.on_click(move |_| f());
+    let f = al_renombrar.clone();
+    renombrar.on_click(move |_| f());
     let f = al_ver.clone();
     ver.on_click(move |_| f());
     let f = al_ver.clone();
@@ -286,19 +316,27 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
 
     let t = tabla.clone();
     let mut inicio: Option<Instant> = None;
-    let prueba_carga: Box<dyn FnMut() -> Result<bool, String>> = Box::new(move || {
+    let prueba_carga: Prueba = Box::new(move || {
         // Review Focus 2: 50.000 entradas no congelan la tabla.
-        let comienzo = *inicio.get_or_insert_with(Instant::now);
-        t.cantidad.set_selection(1);
-        t.cargar(true);
-        let tardo = comienzo.elapsed();
+        let Some(comienzo) = inicio else {
+            inicio = Some(Instant::now());
+            t.cantidad.set_selection(1);
+            t.cargar(true);
+            return Ok(false);
+        };
         if t.lista.get_item_count() != 50_000 {
-            return Err(format!("la tabla tiene {} filas y no 50.000", t.lista.get_item_count()));
-        }
-        if tardo.as_secs_f64() > 2.0 {
-            return Err(format!("cargar 50.000 entradas tardó {tardo:?}"));
+            if comienzo.elapsed().as_secs_f64() > 2.0 {
+                return Err(format!(
+                    "a los 2 s la tabla tiene {} filas y no 50.000",
+                    t.lista.get_item_count()
+                ));
+            }
+            return Ok(false);
         }
         t.lista.ensure_visible(49_999);
+        if t.contexto.anunciador.ultimo() != "50000 elementos" {
+            return Err(format!("se anunció «{}»", t.contexto.anunciador.ultimo()));
+        }
         t.cantidad.set_selection(0);
         t.cargar(false);
         Ok(true)
@@ -310,6 +348,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         acciones: vec![
             Accion { etiqueta: "&Actualizar", atajo: Some("F5"), tecla_local: None, ejecutar: al_actualizar },
             Accion { etiqueta: "&Eliminar", atajo: None, tecla_local: Some("Supr"), ejecutar: al_eliminar },
+            Accion { etiqueta: "Re&nombrar…", atajo: Some("F2"), tecla_local: None, ejecutar: al_renombrar },
             Accion { etiqueta: "&Propiedades", atajo: Some("Alt+Enter"), tecla_local: None, ejecutar: al_ver },
         ],
         enfocar: Rc::new(move || foco.set_focus()),

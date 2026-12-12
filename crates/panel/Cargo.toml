@@ -14,3 +14,4 @@ nucleo.workspace = true
 remoto.workspace = true
 wxdragon = { version = "0.9.25", default-features = false }
 anuncio.workspace = true
+serde_json.workspace = true

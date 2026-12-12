@@ -883,6 +883,7 @@ dependencies = [
  "anuncio",
  "nucleo",
  "remoto",
+ "serde_json",
  "wxdragon",
 ]
 

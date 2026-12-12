@@ -7,6 +7,7 @@ mod anuncio;
 mod dialogos;
 mod estilo;
 mod hilo;
+mod panel_tarea;
 mod prototipo;
 mod ventana;
 

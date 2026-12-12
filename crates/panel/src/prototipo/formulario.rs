@@ -8,7 +8,7 @@ use std::rc::Rc;
 
 use wxdragon::prelude::*;
 
-use crate::ventana::{Accion, Contexto, SeccionCreada};
+use crate::ventana::{Accion, Contexto, Prueba, SeccionCreada};
 use crate::{dialogos, estilo};
 
 /// Lo que hay en el formulario en un momento dado.
@@ -141,8 +141,12 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     }
     caja.add(&pestanas, 0, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION);
 
+    let fila_botones = BoxSizer::builder(Orientation::Horizontal).build();
     let validar_boton = Button::builder(&panel).with_label("&Validar").build();
-    caja.add(&validar_boton, 0, SizerFlag::empty(), 0);
+    let elevar_boton = Button::builder(&panel).with_label("Solicitar e&levación de privilegios…").build();
+    fila_botones.add(&validar_boton, 0, SizerFlag::Right, estilo::SEPARACION);
+    fila_botones.add(&elevar_boton, 0, SizerFlag::empty(), 0);
+    caja.add_sizer(&fila_botones, 0, SizerFlag::empty(), 0);
     panel.set_sizer(caja, true);
 
     let leer = {
@@ -181,10 +185,23 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     let f = al_validar.clone();
     validar_boton.on_click(move |_| f());
 
+    // El pedido de contraseña que usará la elevación con sudo.
+    let ctx = contexto.clone();
+    let al_elevar: Rc<dyn Fn()> = Rc::new(move || {
+        match dialogos::pedir_clave(&ctx.marco, "Elevación de privilegios", "Contraseña de sudo:") {
+            Some(clave) if !clave.is_empty() => ctx.anunciador.anunciar("Privilegios de administrador obtenidos"),
+            Some(_) => ctx.anunciador.anunciar_urgente("La contraseña está vacía"),
+            None => {}
+        }
+        elevar_boton.set_focus();
+    });
+    let f = al_elevar.clone();
+    elevar_boton.on_click(move |_| f());
+
     // Autoprueba: sin nombre el foco vuelve al campo y se avisa.
     let f = al_validar.clone();
     let anunciador = contexto.anunciador.clone();
-    let prueba: Box<dyn FnMut() -> Result<bool, String>> = Box::new(move || {
+    let prueba: Prueba = Box::new(move || {
         nombre.set_value("");
         f();
         let estado = anunciador.ultimo();
@@ -202,12 +219,15 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
 
     SeccionCreada {
         panel,
-        acciones: vec![Accion {
-            etiqueta: "&Validar",
-            atajo: Some("Ctrl+Enter"),
-            tecla_local: None,
-            ejecutar: al_validar,
-        }],
+        acciones: vec![
+            Accion { etiqueta: "&Validar", atajo: Some("Ctrl+Enter"), tecla_local: None, ejecutar: al_validar },
+            Accion {
+                etiqueta: "Solicitar e&levación de privilegios…",
+                atajo: Some("Ctrl+L"),
+                tecla_local: None,
+                ejecutar: al_elevar,
+            },
+        ],
         enfocar: Rc::new(move || nombre.set_focus()),
         al_mostrar: None,
         pruebas: vec![prueba],

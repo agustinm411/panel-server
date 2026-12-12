@@ -5,6 +5,7 @@
 
 mod formulario;
 mod tabla;
+mod tarea;
 
 use crate::ventana::Seccion;
 
@@ -13,5 +14,6 @@ pub fn secciones() -> Vec<Seccion> {
     vec![
         Seccion { nombre: "Tabla", crear: tabla::crear },
         Seccion { nombre: "Formulario", crear: formulario::crear },
+        Seccion { nombre: "Tarea", crear: tarea::crear },
     ]
 }
