@@ -3,3 +3,7 @@
 
 pub mod cancelacion;
 pub mod tareas;
+pub mod conexion;
+pub mod datos;
+pub mod error;
+pub mod hosts;
