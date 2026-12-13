@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use nucleo::compose::formulario::Crudo;
 use nucleo::contenedores::{self as logica, Fila, Motor, OCUPADO, Operacion};
 use nucleo::rutas;
 use remoto::actualizacion::Estado;
@@ -24,6 +25,8 @@ use serde_json::Value;
 use wxdragon::keycode::WXK_DELETE;
 use wxdragon::prelude::*;
 
+use crate::asistente_compose::{self, Salida};
+use crate::formulario_compose::nombre_proyecto;
 use crate::hilo::Vigencia;
 use crate::panel_tarea::{self, PanelTarea};
 use crate::selector::{self, Elegido, Modo};
@@ -39,6 +42,7 @@ pub const NOMBRE: &str = "Contenedores";
 const GRUPO: &str = "contenedores";
 
 const R_MOTOR: &str = "&Motor:";
+const R_ANADIR: &str = "Añad&ir contenedor…";
 const R_ELIMINAR: &str = "Eliminar con&tenedor";
 const R_DETENER: &str = "&Detener contenedor";
 const R_REINICIAR: &str = "&Reiniciar contenedor";
@@ -51,6 +55,7 @@ const R_TABLA: &str = "Contenedores del ser&vidor:";
 /// Los rótulos con tecla de acceso de la sección.
 pub const ROTULOS: &[&str] = &[
     R_MOTOR,
+    R_ANADIR,
     R_ELIMINAR,
     R_DETENER,
     R_REINICIAR,
@@ -69,13 +74,22 @@ const COLUMNAS: [(&str, i32); 6] =
 pub const SIN_ELECCION: &str = "Seleccione un contenedor de la lista";
 const SIN_ROOT: &str = "Hacen falta privilegios de root para usar Docker en este servidor.";
 const T_LISTA: &str = "No se pudo leer la lista de contenedores";
+const T_ANADIR: &str = "Añadir contenedor";
 const T_ARRANCAR: &str = "Arrancar proyecto";
+const T_GUARDAR: &str = "Guardar archivo Compose";
+const T_VALIDACION: &str = "Validación del archivo Compose";
+const CONSULTANDO: &str = "Consultando las imágenes, redes y volúmenes del servidor…";
+pub const NO_GUARDADO: &str = "No se guardó el archivo Compose. Lo rellenado se puede retomar con Añadir.";
+pub const PREGUNTA_BORRADOR: &str = "Hay un proyecto Compose sin guardar de la vez anterior.\n\n¿Desea seguir con él? Si elige No, se empieza \
+                                     uno nuevo y el anterior se descarta.";
+const PREGUNTA_ARRANCAR_GUARDADO: &str = "El archivo está guardado y es válido.\n\n¿Arrancar el proyecto ahora?";
 const T_ENTRAR: &str = "Entrar a este contenedor";
 const T_COMPROBAR: &str = "Comprobar actualizaciones";
 
 /// Lo que se puede pedir en la sección.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Boton {
+    Anadir,
     Operar(Operacion),
     Arrancar,
     Entrar,
@@ -86,6 +100,7 @@ pub enum Boton {
 pub fn titulo(boton: Boton) -> &'static str {
     match boton {
         Boton::Operar(operacion) => operacion.titulo(),
+        Boton::Anadir => T_ANADIR,
         Boton::Arrancar => T_ARRANCAR,
         Boton::Entrar => T_ENTRAR,
         Boton::Comprobar => T_COMPROBAR,
@@ -96,6 +111,7 @@ pub fn titulo(boton: Boton) -> &'static str {
 /// Qué botones se pueden usar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Botones {
+    pub anadir: bool,
     pub eliminar: bool,
     pub detener: bool,
     pub reiniciar: bool,
@@ -111,6 +127,7 @@ impl Botones {
             Boton::Operar(Operacion::Eliminar) => self.eliminar,
             Boton::Operar(Operacion::Detener) => self.detener,
             Boton::Operar(Operacion::Reiniciar) => self.reiniciar,
+            Boton::Anadir => self.anadir,
             Boton::Arrancar => self.arrancar,
             Boton::Entrar => self.entrar,
             Boton::Comprobar => self.comprobar,
@@ -125,6 +142,7 @@ pub fn disponibilidad(gestionable: bool, ocupado: bool, fila: Option<&Fila>, cua
     let libre = gestionable && !ocupado;
     let en_marcha = fila.filter(|_| libre).map(Fila::en_marcha);
     Botones {
+        anadir: libre,
         eliminar: en_marcha == Some(false),
         detener: en_marcha == Some(true),
         reiniciar: en_marcha.is_some(),
@@ -176,6 +194,14 @@ pub fn pregunta_borrar_imagen(texto: &str) -> String {
 
 /// Dónde se abre el selector de «Arrancar proyecto»: en la carpeta del
 /// último archivo Compose, o en la personal.
+pub fn pregunta_carpeta(proyecto: &str, dentro: &str, ruta: &str) -> String {
+    format!("¿Guardarlo dentro de una carpeta nueva «{proyecto}»?\n\nSí: {dentro}\nNo: {ruta}")
+}
+
+pub fn pregunta_reemplazar(ruta: &str) -> String {
+    format!("Ya existe {ruta}.\n\n¿Reemplazarlo?")
+}
+
 pub fn carpeta_inicial(ultimo: Option<&str>) -> String {
     ultimo.map(|ruta| rutas::carpeta_de(ruta).to_owned()).unwrap_or_default()
 }
@@ -245,6 +271,8 @@ struct Contenedores {
     siguiendo: RefCell<Option<Arc<Tarea>>>,
     /// El último archivo Compose guardado o arrancado.
     ultimo_compose: RefCell<Option<String>>,
+    /// Lo rellenado en el asistente de Compose que no se llegó a guardar.
+    borrador: RefCell<Option<Crudo>>,
     /// Solo vale la respuesta de la última lista pedida.
     vigencia: Vigencia,
 }
@@ -347,6 +375,7 @@ impl Contenedores {
         self.filas.borrow_mut().clear();
         self.actualizaciones.borrow_mut().clear();
         self.ultimo_compose.replace(None);
+        self.borrador.replace(None);
         self.ocupado.set(false);
         self.dibujar_motores();
         self.dibujar();
@@ -550,6 +579,123 @@ impl Contenedores {
         );
     }
 
+    // ---- Añadir: el asistente de Compose ----
+
+    fn anadir(self: &Rc<Self>) {
+        if !self.libre(T_ANADIR) {
+            return;
+        }
+        let Some(motor) = self.motor_actual().filter(Motor::gestionable) else {
+            return;
+        };
+        let mut borrador = self.borrador.borrow().clone();
+        if borrador.is_some() && !dialogos::si_no(&self.contexto.marco, asistente_compose::TITULO, PREGUNTA_BORRADOR) {
+            borrador = None;
+        }
+        self.anunciar(CONSULTANDO);
+        self.ocupar(true);
+        let (yo, para_consultar) = (self.clone(), motor.clone());
+        self.contexto.sesion.operar_como_root(
+            move |conexion| operaciones::asistente(conexion, Hub::global(), &para_consultar),
+            move |resultado| {
+                yo.ocupar(false);
+                let datos = match resultado {
+                    None => return,
+                    Some(Err(error)) => return yo.contexto.sesion.mostrar_fallo(T_ANADIR, &error),
+                    Some(Ok(datos)) => datos,
+                };
+                if !datos.aviso.is_empty() {
+                    yo.anunciar(&datos.aviso);
+                }
+                let contexto = &yo.contexto;
+                match asistente_compose::abrir(&contexto.marco, &contexto.anunciador, datos, borrador.as_ref()) {
+                    Salida::Cancelado(crudo) => {
+                        yo.borrador.replace(Some(crudo));
+                        yo.anunciar(NO_GUARDADO);
+                    }
+                    Salida::Guardar { crudo, yaml } => {
+                        let proyecto = nombre_proyecto(&crudo);
+                        // Hasta que el archivo esté escrito, se puede retomar.
+                        yo.borrador.replace(Some(crudo));
+                        yo.guardar_proyecto(motor, &proyecto, yaml);
+                    }
+                }
+            },
+        );
+    }
+
+    /// Pregunta dónde guardar el archivo y lo escribe.
+    fn guardar_proyecto(self: &Rc<Self>, motor: Motor, proyecto: &str, yaml: String) {
+        let marco = &self.contexto.marco;
+        let titulo = "Guardar el archivo Compose en el servidor";
+        let Some(Elegido::Ruta(mut ruta)) = selector::abrir(marco, &self.contexto, Modo::Guardar, titulo, "", "compose.yaml") else {
+            return self.anunciar(NO_GUARDADO);
+        };
+        // El selector no crea carpetas; se ofrece una para el proyecto.
+        if let Some(dentro) = logica::ruta_en_carpeta_propia(&ruta, proyecto)
+            && dialogos::si_no(marco, "Carpeta del proyecto", &pregunta_carpeta(proyecto, &dentro, &ruta))
+        {
+            ruta = dentro;
+        }
+        self.escribir_compose(motor, ruta, yaml, false);
+    }
+
+    fn escribir_compose(self: &Rc<Self>, motor: Motor, ruta: String, yaml: String, sobrescribir: bool) {
+        self.anunciar(&format!("Guardando {ruta}…"));
+        self.ocupar(true);
+        let (yo, para_escribir, destino, texto) = (self.clone(), motor.clone(), ruta.clone(), yaml.clone());
+        self.contexto.sesion.operar_como_root(
+            move |conexion| operaciones::guardar_compose(conexion, &para_escribir, &destino, &texto, sobrescribir),
+            move |resultado| {
+                yo.ocupar(false);
+                match resultado {
+                    None => {}
+                    Some(Err(error)) => yo.contexto.sesion.mostrar_fallo(T_GUARDAR, &error),
+                    Some(Ok(operaciones::Guardado::YaExiste)) => {
+                        if dialogos::confirmar(&yo.contexto.marco, T_GUARDAR, &pregunta_reemplazar(&ruta), "Reemplazar") {
+                            yo.escribir_compose(motor, ruta, yaml, true);
+                        } else {
+                            yo.anunciar(NO_GUARDADO);
+                        }
+                    }
+                    Some(Ok(operaciones::Guardado::Hecho(ruta))) => {
+                        yo.borrador.replace(None);
+                        yo.ultimo_compose.replace(Some(ruta.clone()));
+                        yo.validar_compose(motor, ruta);
+                    }
+                }
+            },
+        );
+    }
+
+    /// Le pregunta a Compose si entiende el archivo y ofrece arrancarlo.
+    fn validar_compose(self: &Rc<Self>, motor: Motor, ruta: String) {
+        self.anunciar("Validando el archivo con Docker Compose…");
+        self.ocupar(true);
+        let (yo, para_validar) = (self.clone(), ruta.clone());
+        self.contexto.sesion.operar_como_root(
+            move |conexion| operaciones::validar_compose(conexion, &motor, &para_validar),
+            move |resultado| {
+                yo.ocupar(false);
+                let marco = &yo.contexto.marco;
+                match resultado {
+                    None => {}
+                    Some(Err(error)) => yo.contexto.sesion.mostrar_fallo(T_GUARDAR, &error),
+                    Some(Ok(validacion)) => {
+                        yo.anunciar(&validacion.mensaje);
+                        if validacion.valido {
+                            if dialogos::confirmar(marco, T_ARRANCAR, PREGUNTA_ARRANCAR_GUARDADO, "Arrancar") {
+                                yo.arrancar(ruta, false);
+                            }
+                        } else if !validacion.sin_compose {
+                            dialogos::mensaje(marco, T_VALIDACION, &validacion.mensaje);
+                        }
+                    }
+                }
+            },
+        );
+    }
+
     // ---- Arrancar un proyecto ----
 
     fn elegir_y_arrancar(self: &Rc<Self>) {
@@ -738,6 +884,7 @@ impl Contenedores {
     fn pedir(self: &Rc<Self>, boton: Boton) {
         match boton {
             Boton::Operar(operacion) => self.operar(operacion),
+            Boton::Anadir => self.anadir(),
             Boton::Arrancar => self.elegir_y_arrancar(),
             Boton::Entrar => self.entrar(),
             Boton::Comprobar => self.comprobar(),
@@ -751,7 +898,8 @@ impl Contenedores {
 }
 
 /// Los botones, en el orden del original.
-const BOTONES: [(Boton, &str); 7] = [
+const BOTONES: [(Boton, &str); 8] = [
+    (Boton::Anadir, R_ANADIR),
     (Boton::Operar(Operacion::Eliminar), R_ELIMINAR),
     (Boton::Operar(Operacion::Detener), R_DETENER),
     (Boton::Operar(Operacion::Reiniciar), R_REINICIAR),
@@ -828,6 +976,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         armando: Cell::new(false),
         siguiendo: RefCell::default(),
         ultimo_compose: RefCell::default(),
+        borrador: RefCell::default(),
         vigencia: Vigencia::default(),
     });
     seccion.actualizar_disponibilidad();
@@ -885,6 +1034,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     };
     let acciones = vec![
         accion(Boton::Actualizar, Some("F5"), None),
+        accion(Boton::Anadir, None, None),
         accion(Boton::Operar(Operacion::Eliminar), None, Some("Supr")),
         accion(Boton::Operar(Operacion::Detener), None, None),
         accion(Boton::Operar(Operacion::Reiniciar), None, None),
@@ -994,7 +1144,40 @@ fn pruebas(seccion: &Rc<Contenedores>) -> Vec<Prueba> {
         }
         Ok(true)
     });
-    vec![lista]
+    // El asistente de Compose: retoma un borrador y muestra cómo queda.
+    let s = seccion.clone();
+    let asistente: Prueba = Box::new(move || {
+        let texto = |valor: &str| Crudo::Texto(valor.to_owned());
+        let mut construccion = Crudo::default();
+        construccion.poner("context", texto("./app"));
+        let mut servicio = Crudo::default();
+        servicio.poner("_nombre", texto("web"));
+        servicio.poner("build", construccion);
+        servicio.poner("restart", texto("always"));
+        let mut borrador = Crudo::default();
+        borrador.poner("name", texto("tienda"));
+        borrador.poner("services", Crudo::Elementos(vec![servicio.clone()]));
+
+        let contexto = &s.contexto;
+        let armado = asistente_compose::armar(&contexto.marco, &contexto.anunciador, Default::default(), Some(&borrador));
+        let comprobar = || {
+            let leido = armado.formulario.leer();
+            if nombre_proyecto(&leido) != "tienda" || leido.obtener("services").elementos() != [servicio.clone()] {
+                return Err("el asistente de Compose no retomó el borrador".to_owned());
+            }
+            armado.cuaderno.set_selection(armado.pagina_vista);
+            let esperado = "name: \"tienda\"\nservices:\n  web:\n    build:\n      context: \"./app\"\n    restart: \"always\"\n";
+            let vista = armado.vista.get_value();
+            if vista != esperado {
+                return Err(format!("la vista previa del asistente de Compose no es la esperada: {vista:?}"));
+            }
+            Ok(true)
+        };
+        let resultado = comprobar();
+        armado.dialogo.destroy();
+        resultado
+    });
+    vec![lista, asistente]
 }
 
 /// Para la sección de conexión: sale del contenedor si no hay nada en curso.

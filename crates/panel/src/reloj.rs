@@ -50,3 +50,21 @@ impl<W: WxEvtHandler + WindowEvents + 'static> Reloj<W> {
         self.timer.stop();
     }
 }
+
+/// Cada cuánto se entregan los resultados de los trabajos en fondo, en
+/// milisegundos.
+pub const PERIODO_ATENCION: i32 = 50;
+
+/// Entrega los resultados de los trabajos en fondo mientras `dialogo` está
+/// abierto, con un reloj propio. Hace falta en los diálogos que esperan
+/// resultados: si el diálogo se abrió al entregar otro resultado, el
+/// reloj de la ventana principal está a medio sonar y no vuelve a hacerlo
+/// hasta que el diálogo se cierre.
+pub fn atender_en(dialogo: &wxdragon::prelude::Dialog) -> Reloj<wxdragon::prelude::Dialog> {
+    let reloj = Reloj::nuevo(dialogo);
+    reloj.on_tick(|_| {
+        crate::hilo::atender();
+    });
+    reloj.start(PERIODO_ATENCION, false);
+    reloj
+}

@@ -20,10 +20,6 @@ use crate::{
 
 pub const NOMBRE_PROGRAMA: &str = "Panel de Administración";
 
-/// Cada cuánto se atienden los resultados de los hilos de trabajo y las
-/// novedades de las tareas, en milisegundos.
-const PERIODO_ATENCION: i32 = 50;
-
 const ID_SECCION: Id = ID_HIGHEST + 1;
 const ID_ALTERNAR_FOCO: Id = ID_HIGHEST + 50;
 const ID_ELEVAR: Id = ID_HIGHEST + 60;
@@ -985,7 +981,7 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
             p.avanzar();
         }
     });
-    reloj.start(PERIODO_ATENCION, false);
+    reloj.start(crate::reloj::PERIODO_ATENCION, false);
 
     // Los resultados de los trabajos en fondo van por un reloj propio: una
     // continuación puede abrir un diálogo, y mientras está abierto este
@@ -996,7 +992,7 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
         let _ = &reloj_vivo;
         hilo::atender();
     });
-    reloj_hilos.start(PERIODO_ATENCION, false);
+    reloj_hilos.start(crate::reloj::PERIODO_ATENCION, false);
 
     if con_conexion {
         marco.show(true);

@@ -421,6 +421,7 @@ pub fn abrir(
         // El listado llega con el diálogo abierto, aunque este se haya
         // abierto desde otro diálogo.
         let _reanudar = hilo::Reanudar::nueva();
+        let _reloj = crate::reloj::atender_en(&dialogo);
         let _encima = dialogos::Encima::nueva(&dialogo);
         dialogo.show_modal();
     }

@@ -121,6 +121,21 @@ pub fn confirmar(padre: &dyn WxWidget, titulo: &str, texto: &str, etiqueta_si: &
     dialogo.show_modal() == ID_OK
 }
 
+/// Una pregunta de sí o no. Cerrar el diálogo es decir que no.
+pub fn si_no(padre: &dyn WxWidget, titulo: &str, texto: &str) -> bool {
+    if let Some(respuesta) = automatico(titulo, texto) {
+        return respuesta;
+    }
+    let encima = encima();
+    let padre = encima.as_ref().map_or(padre, |dialogo| dialogo as &dyn WxWidget);
+    let dialogo = MessageDialog::builder(padre, texto, titulo)
+        .with_style(MessageDialogStyle::YesNo | MessageDialogStyle::IconQuestion)
+        .build();
+    dialogo.set_yes_no_labels("Sí", "No");
+    let _pausa = hilo::Pausa::nueva();
+    dialogo.show_modal() == ID_YES
+}
+
 /// Pide un texto. `None` si se canceló.
 pub fn pedir_texto(padre: &dyn WxWidget, titulo: &str, etiqueta: &str, inicial: &str) -> Option<String> {
     if automatico(titulo, etiqueta).is_some() {
