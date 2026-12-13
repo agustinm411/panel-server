@@ -141,7 +141,7 @@ fn preparar_valida_antes_de_tocar_el_servidor() {
 fn ejecutar_mide_el_total_y_sigue_el_avance() {
     let r = Doble::nuevo()
         .con("cd /home/ana && du -sb", &[bien("1000\n")])
-        .con("cd /home/ana && tar --create", &[bien("docs/\ndocs/a.txt\ntar: avance 500T\n")]);
+        .con("cd -- /home/ana || exit 2; tar --create", &[bien("docs/\ndocs/a.txt\ntar: avance 500T\n")]);
     let (fin, avances) = correr(&r, &comprimir(TGZ, "/tmp/x.tar.gz"), None, false);
     let fin = fin.unwrap();
     assert_eq!(fin.desenlace, Desenlace::Exito);
@@ -159,14 +159,14 @@ fn ejecutar_mide_el_total_y_sigue_el_avance() {
 fn si_no_se_puede_medir_se_ejecuta_igual() {
     let r = Doble::nuevo()
         .con_error("cd /home/ana && du -sb", "El comando estuvo 900s sin dar señales de vida")
-        .con("cd /home/ana && tar --create", &[bien("docs/\n")]);
+        .con("cd -- /home/ana || exit 2; tar --create", &[bien("docs/\n")]);
     let (fin, _) = correr(&r, &comprimir(TGZ, "/tmp/x.tar.gz"), None, false);
     assert_eq!(fin.unwrap().desenlace, Desenlace::Exito);
 }
 
 #[test]
 fn la_contrasena_va_por_la_entrada_y_no_en_el_comando() {
-    let r = Doble::nuevo().con("cd /home/ana && 7z a", &[bien("Everything is Ok\n")]);
+    let r = Doble::nuevo().con("cd -- /home/ana || exit 2; rm -f -- /home/ana/docs.7z || exit 2; 7z a", &[bien("Everything is Ok\n")]);
     let datos = Datos { cifrar: true, ..comprimir(Formato::SieteZ, "/tmp/x.7z") };
     let (fin, _) = correr(&r, &datos, Some("cl4ve 'rara"), false);
     assert_eq!(fin.unwrap().desenlace, Desenlace::Exito);
@@ -190,7 +190,7 @@ fn cifrar_sin_contrasena_no_ejecuta() {
 fn codigo_uno_es_con_avisos() {
     let r = Doble::nuevo()
         .con("cd /home/ana && du -sb", &[bien("1000\n")])
-        .con("cd /home/ana && tar --create", &[mal("docs/a.txt\ntar: docs/a.txt: file changed as we read it\n", 1)]);
+        .con("cd -- /home/ana || exit 2; tar --create", &[mal("docs/a.txt\ntar: docs/a.txt: file changed as we read it\n", 1)]);
     let (fin, avances) = correr(&r, &comprimir(TGZ, "/tmp/x.tar.gz"), None, false);
     let fin = fin.unwrap();
     assert_eq!(fin.desenlace, Desenlace::ConAvisos);
@@ -203,14 +203,14 @@ fn codigo_uno_es_con_avisos() {
 fn permiso_denegado_ofrece_root() {
     let salida = "docs/a.txt\ntar: docs/secreto: Cannot open: Permission denied\n\
                   tar: Exiting with failure status due to previous errors\n";
-    let r = Doble::nuevo().con("cd /home/ana && du -sb", &[bien("1000\n")]).con("cd /home/ana && tar", &[mal(salida, 2)]);
+    let r = Doble::nuevo().con("cd /home/ana && du -sb", &[bien("1000\n")]).con("cd -- /home/ana || exit 2; tar", &[mal(salida, 2)]);
     let (fin, avances) = correr(&r, &comprimir(TGZ, "/tmp/x.tar.gz"), None, false);
     let fin = fin.unwrap();
     assert_eq!(fin.desenlace, Desenlace::SinPermiso);
     assert!(fin.problemas.starts_with("tar: docs/secreto: Cannot open: Permission denied\n"));
     assert_ne!(avances.last().unwrap().0, Some(100));
     // Como root ya no hay a quién pedirle más permiso.
-    let r = Doble::nuevo().con("cd /home/ana && du -sb", &[bien("1000\n")]).con("cd /home/ana && tar", &[mal(salida, 2)]);
+    let r = Doble::nuevo().con("cd /home/ana && du -sb", &[bien("1000\n")]).con("cd -- /home/ana || exit 2; tar", &[mal(salida, 2)]);
     let (fin, _) = correr(&r, &comprimir(TGZ, "/tmp/x.tar.gz"), None, true);
     assert_eq!(fin.unwrap().desenlace, Desenlace::Fallo);
     assert!(r.pedidos.borrow().iter().all(|p| p.como_root));
@@ -226,7 +226,7 @@ fn como_root_exige_la_elevacion_antes() {
 
 #[test]
 fn un_fallo_sin_avisos_cuenta_lo_que_dijo_el_comando() {
-    let r = Doble::nuevo().con("mkdir -p /d && cd /d && dd", &[mal("gzip: stdin: unexpected end of file\n", 2)]);
+    let r = Doble::nuevo().con("mkdir -p -- /d || exit 2; cd -- /d || exit 2; dd", &[mal("gzip: stdin: unexpected end of file\n", 2)]);
     let (fin, _) = correr(&r, &extraer(TGZ, "/a.tgz"), None, false);
     let fin = fin.unwrap();
     assert_eq!(fin.desenlace, Desenlace::Fallo);
@@ -235,7 +235,7 @@ fn un_fallo_sin_avisos_cuenta_lo_que_dijo_el_comando() {
 
 #[test]
 fn cancelada_devuelve_el_error_de_cancelacion() {
-    let r = Doble::nuevo().con("cd /home/ana && du -sb", &[bien("1000\n")]).con("cd /home/ana && tar", &[bien("")]);
+    let r = Doble::nuevo().con("cd /home/ana && du -sb", &[bien("1000\n")]).con("cd -- /home/ana || exit 2; tar", &[bien("")]);
     let cancelacion = Cancelacion::nueva();
     cancelacion.cancelar();
     let fin = ejecutar(&r, &entorno(), &comprimir(TGZ, "/tmp/x.tar.gz"), None, false, Some(&cancelacion), &mut |_, _| {});

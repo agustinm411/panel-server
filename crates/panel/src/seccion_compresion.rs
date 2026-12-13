@@ -869,13 +869,15 @@ impl Compresion {
         let texto = |clave: &str| resultado[clave].as_str().unwrap_or_default().to_owned();
         let desenlace = Desenlace::desde(&texto("desenlace"));
         let problemas = texto("problemas");
+        // La operación terminó: la contraseña no queda en los controles.
+        // Si se reintenta como root, va con la que ya se tiene en memoria.
+        self.borrar_claves();
         if desenlace == Desenlace::SinPermiso
             && let Some(en_curso) = en_curso.filter(|en_curso| !en_curso.root)
             && dialogos::confirmar(marco, "Permiso denegado", &pregunta_root(problemas.trim()), "Usar root")
         {
             return self.lanzar(en_curso.datos, en_curso.clave, true);
         }
-        self.borrar_claves();
         let resumen = texto_final(desenlace);
         self.anunciar(resumen);
         let cuerpo = cuerpo_final(desenlace, &texto("exito"), problemas.trim());

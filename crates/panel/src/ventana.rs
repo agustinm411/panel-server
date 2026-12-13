@@ -358,8 +358,14 @@ impl Estado {
         let Some(conexion) = self.contexto.sesion.quitar() else {
             return;
         };
-        // Cerrar espera al servidor: no en el hilo de la interfaz.
-        std::thread::spawn(move || conexion.cerrar());
+        // Cerrar espera al servidor: no en el hilo de la interfaz. Antes se
+        // deja que las tareas canceladas detengan lo que dejaron corriendo
+        // en el servidor: cerrada la conexión ya no podrían.
+        let tareas = self.contexto.tareas.clone();
+        std::thread::spawn(move || {
+            tareas.esperar_libre(ESPERA_TAREAS);
+            conexion.cerrar();
+        });
         self.destruir_secciones();
         self.mostrar_conexion();
         self.anunciador.anunciar("Desconectado correctamente");
@@ -882,12 +888,21 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
         // esperar más de un momento a un servidor que no responde.
         if let Some(conexion) = sesion_al_cerrar.quitar() {
             marco.show(false);
+            // Lo que estaba en curso se cancela y se le da tiempo a detener
+            // sus procesos del servidor antes de cortar la conexión.
+            let en_curso = t.en_curso();
+            for tarea in &en_curso {
+                tarea.cancelar();
+            }
+            let plazo = if en_curso.is_empty() { ESPERA_AL_CERRAR } else { ESPERA_TAREAS + ESPERA_AL_CERRAR };
+            let tareas = t.clone();
             let (listo, espera) = std::sync::mpsc::channel();
             std::thread::spawn(move || {
+                tareas.esperar_libre(ESPERA_TAREAS);
                 conexion.cerrar();
                 let _ = listo.send(());
             });
-            let _ = espera.recv_timeout(ESPERA_AL_CERRAR);
+            let _ = espera.recv_timeout(plazo);
         }
         datos.skip(true);
     });
@@ -983,6 +998,10 @@ const PAUSA_MAXIMA: Duration = Duration::from_millis(500);
 
 /// Cuánto se espera, al cerrar la ventana, a que el servidor se despida.
 const ESPERA_AL_CERRAR: Duration = Duration::from_secs(1);
+
+/// Cuánto se espera, al desconectar o cerrar, a que las tareas canceladas
+/// terminen de detener sus procesos del servidor.
+const ESPERA_TAREAS: Duration = Duration::from_secs(8);
 
 /// Tiempo máximo de toda la autoprueba.
 const DURACION_MAXIMA: Duration = Duration::from_secs(120);

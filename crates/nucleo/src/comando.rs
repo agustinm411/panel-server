@@ -21,11 +21,15 @@ pub const CONEXION_PERDIDA: &str =
 ///
 /// `sudo -S` lee la contraseña por la entrada y `-p ''` suprime el pedido,
 /// para que no ensucie la salida. sudo consume solo la primera línea (la
-/// contraseña); el resto le llega al comando.
+/// contraseña); el resto le llega al comando. `-k` obliga a que la pida
+/// siempre: si la tuviera en caché no la leería, y le llegaría al comando
+/// como parte de sus datos.
 pub fn envolver_sudo(comando: &str, clave: Option<&str>, entrada: Option<&str>) -> (String, Option<String>) {
-    let envuelto = format!("sudo -S -p '' -- /bin/sh -c {}", citar(comando));
+    let clave = clave.filter(|c| !c.is_empty());
+    let pedir = if clave.is_some() { "-k " } else { "" };
+    let envuelto = format!("sudo {pedir}-S -p '' -- /bin/sh -c {}", citar(comando));
     let mut datos = String::new();
-    if let Some(clave) = clave.filter(|c| !c.is_empty()) {
+    if let Some(clave) = clave {
         datos.push_str(clave);
         datos.push('\n');
     }
@@ -175,13 +179,15 @@ mod tests {
     fn sudo_envuelve_en_sh_y_pasa_la_clave_primero() {
         assert_eq!(
             envolver_sudo("id -un", Some("s3creta"), None),
-            ("sudo -S -p '' -- /bin/sh -c 'id -un'".to_string(), Some("s3creta\n".to_string()))
+            ("sudo -k -S -p '' -- /bin/sh -c 'id -un'".to_string(), Some("s3creta\n".to_string()))
         );
         assert_eq!(
             envolver_sudo("chpasswd", Some("x"), Some("ana:clave\n")),
-            ("sudo -S -p '' -- /bin/sh -c chpasswd".to_string(), Some("x\nana:clave\n".to_string()))
+            ("sudo -k -S -p '' -- /bin/sh -c chpasswd".to_string(), Some("x\nana:clave\n".to_string()))
         );
         // Sin clave y sin entrada no se manda nada.
+        // Sin contraseña que dar no hay nada que sudo deba leer.
+        assert_eq!(envolver_sudo("true", None, Some("a")), ("sudo -S -p '' -- /bin/sh -c true".to_string(), Some("a".to_string())));
         assert_eq!(envolver_sudo("true", None, None).1, None);
         assert_eq!(envolver_sudo("true", Some(""), Some("")).1, None);
     }

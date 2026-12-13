@@ -294,6 +294,19 @@ impl Tareas {
         self.mapa().values().filter(|t| t.grupo == grupo).max_by_key(|t| t.id).cloned()
     }
 
+    /// Espera a que no quede ninguna tarea corriendo, como mucho `plazo`.
+    /// Dice si quedaron todas terminadas.
+    pub fn esperar_libre(&self, plazo: Duration) -> bool {
+        let limite = Instant::now() + plazo;
+        while self.hay_en_curso() {
+            if Instant::now() >= limite {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        true
+    }
+
     pub fn hay_en_curso(&self) -> bool {
         !self.en_curso().is_empty()
     }
@@ -553,6 +566,24 @@ mod tests {
         assert_eq!(t.estado(), Estado::Fallida);
         assert!(t.error().unwrap().contains("se rompió"));
         assert!(ts.lanzar("g", "otra", false, |_| Ok(json!(null))).is_ok());
+    }
+
+    #[test]
+    fn esperar_libre_vuelve_cuando_terminan_o_se_acaba_el_plazo() {
+        let tareas = Tareas::nuevas(|_| {});
+        assert!(tareas.esperar_libre(Duration::from_millis(1)));
+        let t = tareas.lanzar("g", "corta", true, |t| {
+            while !t.cancelacion().is_some_and(|c| c.cancelada()) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            std::thread::sleep(Duration::from_millis(60));
+            Ok(Value::Null)
+        });
+        let t = t.unwrap();
+        assert!(!tareas.esperar_libre(Duration::from_millis(30)));
+        t.cancelar();
+        assert!(tareas.esperar_libre(Duration::from_secs(5)));
+        assert!(!tareas.hay_en_curso());
     }
 
     #[test]

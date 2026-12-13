@@ -88,12 +88,12 @@ fn tar_comprimir() {
     let valores = v(&[("nivel", n(6)), ("hilos", n(8)), ("seguir_errores", si())]);
     assert_eq!(
         TGZ.comando(&e, "/home/ana", &r(&["docs", "-raro", "con espacio"]), "/tmp/x.tar.gz", &valores, false),
-        "cd /home/ana && tar --create --verbose --checkpoint=500 '--checkpoint-action=echo=avance %{r}T' \
+        "cd -- /home/ana || exit 2; tar --create --verbose --checkpoint=500 '--checkpoint-action=echo=avance %{r}T' \
          --ignore-failed-read --use-compress-program 'pigz -6 -p8' --file /tmp/x.tar.gz -- docs -raro 'con espacio'"
     );
     assert_eq!(
         Tar(Compresor::Sin).comando(&e, "/", &r(&["etc"]), "/tmp/x.tar", &v(&[]), false),
-        "cd / && tar --create --verbose --checkpoint=500 '--checkpoint-action=echo=avance %{r}T' --file /tmp/x.tar -- etc"
+        "cd -- / || exit 2; tar --create --verbose --checkpoint=500 '--checkpoint-action=echo=avance %{r}T' --file /tmp/x.tar -- etc"
     );
 }
 
@@ -102,18 +102,18 @@ fn tar_extraer() {
     let valores = v(&[("hilos", n(8)), ("sobrescribir", no())]);
     assert_eq!(
         TGZ.comando_extraer(&e8(), "/a.tar.gz", "/d", &valores, false),
-        "mkdir -p /d && cd /d && dd if=/a.tar.gz bs=1M status=progress | tar --extract --verbose \
+        "mkdir -p -- /d || exit 2; cd -- /d || exit 2; dd if=/a.tar.gz bs=1M status=progress | tar --extract --verbose \
          --use-compress-program 'pigz -p8' --keep-old-files --file -"
     );
     let mut e = e8();
     e.capacidades.clear();
     assert_eq!(
         TGZ.comando_extraer(&e, "/a b.tar.gz", "/d", &v(&[]), false),
-        "mkdir -p /d && cd /d && tar --extract --verbose --use-compress-program 'pigz -p1' --file '/a b.tar.gz'"
+        "mkdir -p -- /d || exit 2; cd -- /d || exit 2; tar --extract --verbose --use-compress-program 'pigz -p1' --file '/a b.tar.gz'"
     );
     assert_eq!(
         Tar(Compresor::Sin).comando_extraer(&e, "/a.tar", "/d", &v(&[]), false),
-        "mkdir -p /d && cd /d && tar --extract --verbose --file /a.tar"
+        "mkdir -p -- /d || exit 2; cd -- /d || exit 2; tar --extract --verbose --file /a.tar"
     );
 }
 
@@ -122,11 +122,11 @@ fn flujo_extraer() {
     let f = Flujo(Compresor::Gzip);
     assert_eq!(
         f.comando_extraer(&e8(), "/v/log.gz", "/d", &v(&[("hilos", n(8))]), false),
-        "mkdir -p /d && { set -C; dd if=/v/log.gz bs=1M status=progress | pigz -d -c -p8 > /d/log; }"
+        "mkdir -p -- /d || exit 2; { set -C; dd if=/v/log.gz bs=1M status=progress | pigz -d -c -p8 > /d/log; }"
     );
     assert_eq!(
         f.comando_extraer(&e_min(), "/v/LOG.GZ", "/d", &v(&[("sobrescribir", si())]), false),
-        "mkdir -p /d && gzip -d -c -- /v/LOG.GZ > /d/LOG"
+        "mkdir -p -- /d || exit 2; gzip -d -c -- /v/LOG.GZ > /d/LOG"
     );
     assert!(f.comando_extraer(&e_min(), "/v/log", "/d", &v(&[]), false).ends_with("> /d/log.sin_comprimir; }"));
 }
@@ -137,7 +137,7 @@ fn siete_zeta() {
     let valores = v(&[("nivel", n(5)), ("metodo", t("LZMA2")), ("hilos", n(8)), ("solido", si())]);
     assert_eq!(
         SieteZ.comando(&e, "/b", &r(&["docs"]), "/tmp/x.7z", &valores, false),
-        "cd /b && 7z a -t7z -mx=5 -mmt=8 -m0=LZMA2 -ms=on -bb1 -bsp1 -y -- /tmp/x.7z docs"
+        "cd -- /b || exit 2; rm -f -- /tmp/x.7z || exit 2; 7z a -t7z -mx=5 -mmt=8 -m0=LZMA2 -ms=on -bb1 -bsp1 -y -- /tmp/x.7z docs"
     );
     let valores = v(&[
         ("nivel", n(9)),
@@ -150,7 +150,7 @@ fn siete_zeta() {
     ]);
     assert_eq!(
         SieteZ.comando(&e, "/b", &r(&["a b"]), "/tmp/x.7z", &valores, true),
-        "cd /b && 7z a -t7z -mx=9 -mmt=2 -m0=PPMd -md=64m -mfb=273 -ms=off -v100m -p -mhe=on -bb1 -bsp1 -y -- /tmp/x.7z 'a b'"
+        "cd -- /b || exit 2; rm -f -- /tmp/x.7z || exit 2; 7z a -t7z -mx=9 -mmt=2 -m0=PPMd -md=64m -mfb=273 -ms=off -v100m -p -mhe=on -bb1 -bsp1 -y -- /tmp/x.7z 'a b'"
     );
     // Sin valores: nivel 5, todos los hilos y bloque sólido.
     assert!(SieteZ.comando(&e, "/b", &r(&["a"]), "/x.7z", &v(&[]), false).contains(" -t7z -mx=5 -mmt=8 -ms=on -bb1 "));
@@ -158,14 +158,14 @@ fn siete_zeta() {
     for cifrado in [false, true] {
         assert_eq!(
             SieteZ.comando_extraer(&e, "/a.7z", "/d x", &v(&[("hilos", n(8)), ("sobrescribir", si())]), cifrado),
-            "mkdir -p '/d x' && 7z x -mmt=8 -aoa -bb1 -bsp1 -y -o'/d x' -- /a.7z"
+            "mkdir -p -- '/d x' || exit 2; 7z x -mmt=8 -aoa -bb1 -bsp1 -y -o'/d x' -- /a.7z"
         );
     }
     assert!(SieteZ.comando_extraer(&e, "/a.7z", "/d", &v(&[("sobrescribir", no())]), false).contains(" -aos "));
     // Se prefiere 7zz, después 7z y después 7za.
     let mut e = e8();
     e.herramientas.insert("7zz".into(), Default::default());
-    assert!(SieteZ.comando(&e, "/b", &r(&["a"]), "/x.7z", &v(&[]), false).starts_with("cd /b && 7zz a "));
+    assert!(SieteZ.comando(&e, "/b", &r(&["a"]), "/x.7z", &v(&[]), false).starts_with("cd -- /b || exit 2; rm -f -- /x.7z || exit 2; 7zz a "));
 }
 
 #[test]
@@ -173,27 +173,27 @@ fn zip() {
     let e = e8();
     assert_eq!(
         Zip.comando(&e, "/b", &r(&["docs", "-raro"]), "/tmp/x.zip", &v(&[("nivel", n(6)), ("metodo", t("deflate"))]), false),
-        "cd /b && zip --recurse-paths -6 /tmp/x.zip ./docs ./-raro"
+        "cd -- /b || exit 2; rm -f -- /tmp/x.zip || exit 2; zip --recurse-paths -6 /tmp/x.zip ./docs ./-raro"
     );
     assert_eq!(
         Zip.comando(&e, "/b", &r(&["a"]), "/x.zip", &v(&[("nivel", n(9)), ("metodo", t("bzip2")), ("volumen", t("4g"))]), false),
-        "cd /b && zip --recurse-paths -9 -Z bzip2 -s 4g /x.zip ./a"
+        "cd -- /b || exit 2; rm -f -- /x.zip || exit 2; zip --recurse-paths -9 -Z bzip2 -s 4g /x.zip ./a"
     );
     // Con contraseña se usa 7-Zip, que cifra con AES-256 y la lee de la entrada.
     assert_eq!(
         Zip.comando(&e, "/b", &r(&["a"]), "/x.zip", &v(&[("nivel", n(6)), ("metodo", t("bzip2"))]), true),
-        "cd /b && 7z a -tzip -mx=6 -mmt=8 -mm=BZip2 -p -mem=AES256 -bb1 -bsp1 -y -- /x.zip a"
+        "cd -- /b || exit 2; rm -f -- /x.zip || exit 2; 7z a -tzip -mx=6 -mmt=8 -mm=BZip2 -p -mem=AES256 -bb1 -bsp1 -y -- /x.zip a"
     );
     // Sin `zip`, todo va por 7-Zip.
     assert_eq!(
         Zip.comando(&sin(&["zip"]), "/b", &r(&["a"]), "/x.zip", &v(&[("nivel", n(5)), ("hilos", n(4))]), false),
-        "cd /b && 7z a -tzip -mx=5 -mmt=4 -bb1 -bsp1 -y -- /x.zip a"
+        "cd -- /b || exit 2; rm -f -- /x.zip || exit 2; 7z a -tzip -mx=5 -mmt=4 -bb1 -bsp1 -y -- /x.zip a"
     );
     assert_eq!(Zip.comando_extraer(&e, "/a.zip", "/d", &v(&[("sobrescribir", si())]), false), "unzip -o /a.zip -d /d");
     assert_eq!(Zip.comando_extraer(&e, "/a.zip", "/d", &v(&[("sobrescribir", no())]), false), "unzip -n /a.zip -d /d");
     assert_eq!(
         Zip.comando_extraer(&e, "/a.zip", "/d", &v(&[("sobrescribir", si())]), true),
-        "mkdir -p /d && 7z x -mmt=8 -aoa -bb1 -bsp1 -y -o/d -- /a.zip"
+        "mkdir -p -- /d || exit 2; 7z x -mmt=8 -aoa -bb1 -bsp1 -y -o/d -- /a.zip"
     );
     assert!(Zip.comando_extraer(&sin(&["unzip"]), "/a.zip", "/d", &v(&[]), false).contains("7z x "));
 }
@@ -212,17 +212,17 @@ fn rar() {
     ]);
     assert_eq!(
         Rar.comando(&e, "/b", &r(&["a"]), "/x.rar", &valores, true),
-        "cd /b && rar a -m5 -mt4 -md64m -s- -rr3p -v700k -hp -y -- /x.rar a"
+        "cd -- /b || exit 2; rm -f -- /x.rar || exit 2; rar a -m5 -mt4 -md64m -s- -rr3p -v700k -hp -y -- /x.rar a"
     );
-    assert_eq!(Rar.comando(&e, "/b", &r(&["a"]), "/x.rar", &v(&[]), false), "cd /b && rar a -m3 -mt1 -s -y -- /x.rar a");
+    assert_eq!(Rar.comando(&e, "/b", &r(&["a"]), "/x.rar", &v(&[]), false), "cd -- /b || exit 2; rm -f -- /x.rar || exit 2; rar a -m3 -mt1 -s -y -- /x.rar a");
     // Sin contraseña hay que decírselo: si no, rar se queda esperándola.
     assert_eq!(
         Rar.comando_extraer(&e8(), "/a.rar", "/d/", &v(&[]), false),
-        "mkdir -p /d/ && unrar x -o+ -y -p- -- /a.rar /d/"
+        "mkdir -p -- /d/ || exit 2; unrar x -o+ -y -p- -- /a.rar /d/"
     );
     assert_eq!(
         Rar.comando_extraer(&e8(), "/a.rar", "/d", &v(&[("sobrescribir", no())]), true),
-        "mkdir -p /d && unrar x -o- -y -- /a.rar /d/"
+        "mkdir -p -- /d || exit 2; unrar x -o- -y -- /a.rar /d/"
     );
 }
 

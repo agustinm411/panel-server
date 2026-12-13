@@ -105,7 +105,24 @@ fn binario_7z(entorno: &Entorno) -> Option<&'static str> {
 /// Todo corre dentro de la carpeta de origen: así el archivo queda con
 /// rutas relativas y no con el árbol entero desde la raíz.
 fn en_carpeta(base: &str, resto: &str) -> String {
-    format!("cd {} && {resto}", citar(base))
+    format!("{}{resto}", entrar(base))
+}
+
+/// Los pasos previos fallan con el código 2 y no con el 1, que en varias
+/// herramientas es «terminó con avisos»: que no se pueda entrar a una
+/// carpeta o crearla no es un aviso.
+fn entrar(carpeta: &str) -> String {
+    format!("cd -- {} || exit 2; ", citar(carpeta))
+}
+
+fn crear_carpeta(carpeta: &str) -> String {
+    format!("mkdir -p -- {} || exit 2; ", citar(carpeta))
+}
+
+/// zip, 7-Zip y rar no reemplazan un archivo que ya existe: le agregan.
+/// Quien llegó hasta aquí ya aceptó reemplazarlo, así que se quita antes.
+fn quitar_destino(destino: &str) -> String {
+    format!("rm -f -- {} || exit 2; ", citar(destino))
 }
 
 fn citados(nombres: &[String]) -> impl Iterator<Item = String> + '_ {
@@ -213,14 +230,15 @@ fn comando_7z(
     partes.extend(["-bb1", "-bsp1", "-y", "--"].map(str::to_owned));
     partes.push(citar(destino));
     partes.extend(citados(nombres));
-    en_carpeta(base, &partes.join(" "))
+    en_carpeta(base, &format!("{}{}", quitar_destino(destino), partes.join(" ")))
 }
 
 /// Extraer con 7-Zip. No lleva -p: si el archivo está cifrado, 7-Zip pide
 /// la contraseña y la lee de la entrada.
 fn comando_extraer_7z(entorno: &Entorno, archivo: &str, destino: &str, valores: &Valores) -> String {
     format!(
-        "mkdir -p {destino} && {} x -mmt={} {} -bb1 -bsp1 -y -o{destino} -- {}",
+        "{}{} x -mmt={} {} -bb1 -bsp1 -y -o{destino} -- {}",
+        crear_carpeta(destino),
         binario_7z(entorno).unwrap_or("7z"),
         valores.entero_o("hilos", entorno.cpus),
         if valores.si("sobrescribir", true) { "-aoa" } else { "-aos" },
@@ -488,7 +506,7 @@ impl Formato {
                 // nombres van con «./» delante: si no, uno que empiece con
                 // guion se leería como una opción.
                 partes.extend(nombres.iter().map(|n| citar(&format!("./{n}"))));
-                en_carpeta(base, &partes.join(" "))
+                en_carpeta(base, &format!("{}{}", quitar_destino(destino), partes.join(" ")))
             }
             Self::Rar => {
                 let mut partes = vec![
@@ -515,7 +533,7 @@ impl Formato {
                 }
                 partes.extend(["-y".to_owned(), "--".to_owned(), citar(destino)]);
                 partes.extend(citados(nombres));
-                en_carpeta(base, &partes.join(" "))
+                en_carpeta(base, &format!("{}{}", quitar_destino(destino), partes.join(" ")))
             }
         }
     }
@@ -553,7 +571,7 @@ impl Formato {
                 }
                 let (lectura, entrada) = Self::lectura_medida(entorno, archivo);
                 partes.extend(["--file".to_owned(), entrada]);
-                format!("mkdir -p {destino} && cd {destino} && {lectura}{}", partes.join(" "), destino = citar(destino))
+                format!("{}{}{lectura}{}", crear_carpeta(destino), entrar(destino), partes.join(" "))
             }
             Self::Flujo(compresor) => {
                 let nombre = rutas::nombre(archivo);
@@ -573,7 +591,7 @@ impl Formato {
                     // afecte a esto.
                     descomprimir = format!("{{ set -C; {descomprimir}; }}");
                 }
-                format!("mkdir -p {} && {descomprimir}", citar(destino))
+                format!("{}{descomprimir}", crear_carpeta(destino))
             }
             Self::SieteZ => comando_extraer_7z(entorno, archivo, destino, valores),
             Self::Zip if Self::zip_con_7z(entorno, "unzip", cifrado) => {
@@ -603,7 +621,7 @@ impl Formato {
                     citar(archivo),
                     citar(&format!("{}/", destino.trim_end_matches('/'))),
                 ]);
-                format!("mkdir -p {} && {}", citar(destino), partes.join(" "))
+                format!("{}{}", crear_carpeta(destino), partes.join(" "))
             }
         }
     }

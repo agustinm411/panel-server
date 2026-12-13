@@ -131,6 +131,11 @@ pub fn aviso_memoria(entorno: &Entorno, datos: &Datos) -> Option<String> {
 /// Texto del error, o `None` si se puede ejecutar. `repetida` es la
 /// contraseña repetida, o `None` si no se pide repetirla.
 pub fn validar(datos: &Datos, clave: &str, repetida: Option<&str>) -> Option<String> {
+    // Un destino relativo se entendería distinto en cada paso (los
+    // permisos, lo que ya existe, la herramienta).
+    if !datos.destino.starts_with('/') {
+        return Some("El destino tiene que ser una ruta completa, que empiece con «/».".to_owned());
+    }
     if datos.comprimiendo && datos.destino.ends_with('/') {
         return Some("El destino tiene que ser un archivo, no una carpeta.".to_owned());
     }

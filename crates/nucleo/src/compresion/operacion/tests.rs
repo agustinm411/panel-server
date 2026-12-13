@@ -29,12 +29,12 @@ fn el_comando_segun_la_operacion() {
     let e = e_min();
     assert_eq!(
         comando(&e, &comprimir(TGZ, "/tmp/x.tar.gz")),
-        "cd /home/ana && tar --create --verbose --checkpoint=500 '--checkpoint-action=echo=avance %{r}T' \
+        "cd -- /home/ana || exit 2; tar --create --verbose --checkpoint=500 '--checkpoint-action=echo=avance %{r}T' \
          --use-compress-program 'gzip -6' --file /tmp/x.tar.gz -- docs"
     );
     assert_eq!(
         comando(&e, &extraer(TGZ, "/a.tgz")),
-        "mkdir -p /d && cd /d && tar --extract --verbose --use-compress-program gzip --file /a.tgz"
+        "mkdir -p -- /d || exit 2; cd -- /d || exit 2; tar --extract --verbose --use-compress-program gzip --file /a.tgz"
     );
     // Mientras falte algo no hay comando.
     assert_eq!(comando(&e, &comprimir(TGZ, "")), "");
@@ -65,6 +65,11 @@ fn validar_antes_de_ejecutar() {
         "El destino tiene que ser un archivo, no una carpeta."
     );
     assert_eq!(validar(&comprimir(TGZ, "/tmp/x.tgz"), "", None), None);
+    // Un destino relativo se entendería distinto en cada paso.
+    let relativo = "El destino tiene que ser una ruta completa, que empiece con «/».";
+    assert_eq!(validar(&comprimir(TGZ, "copia.tgz"), "", None).unwrap(), relativo);
+    assert_eq!(validar(&comprimir(TGZ, "-x"), "", None).unwrap(), relativo);
+    assert_eq!(validar(&Datos { destino: "d".into(), ..extraer(TGZ, "/a.tgz") }, "", None).unwrap(), relativo);
     // Al extraer el destino es una carpeta.
     assert_eq!(validar(&Datos { destino: "/d/".into(), ..extraer(TGZ, "/a.tgz") }, "", None), None);
     let cifrado = Datos { cifrar: true, ..comprimir(Formato::SieteZ, "/x.7z") };
