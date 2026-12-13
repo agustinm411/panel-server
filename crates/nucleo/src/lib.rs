@@ -4,6 +4,7 @@
 pub mod archivos;
 pub mod bd;
 pub mod comando;
+pub mod compose;
 pub mod compresion;
 pub mod conexion;
 pub mod contenedores;
