@@ -371,6 +371,31 @@ fn importar_gz_roto_se_rechaza_sin_crear_nada() {
 }
 
 #[test]
+fn importar_un_gz_sin_nada_dentro_no_crea_una_base_vacia() {
+    for datos in [gz(b""), gz(b"\n  \r\n"), b" \n\n".to_vec()] {
+        let (_carpeta, origen) = temporal("v.sql.gz", &datos);
+        let doble = Doble::nuevo().con(CLIENTE, &[bien("")]);
+        assert_eq!(importar_en(&doble, &origen, None), Err(ErrorMotor::Validacion("El archivo está vacío.".to_owned())));
+        assert!(doble.pedidos.borrow().iter().all(|p| !p.entrada.as_deref().unwrap_or_default().contains("CREATE DATABASE")));
+    }
+}
+
+#[test]
+fn si_la_base_a_medio_cargar_no_se_puede_eliminar_se_dice() {
+    let (_carpeta, origen) = temporal("v.sql", b"CREATE TABLA;\n");
+    // Responde a la lista de bases y a crear la nueva, pero no a eliminarla.
+    let doble = Doble::nuevo()
+        .con(CLIENTE, &[bien(""), bien(""), mal("ERROR 1010 (HY000): Error dropping database", 1)])
+        .con(IMPORTAR, &[mal("ERROR 1064 (42000) at line 1: You have an error", 1)]);
+    let error = importar_en(&doble, &origen, None).unwrap_err();
+    let ErrorMotor::Bd(texto) = error else { panic!("{error:?}") };
+    assert!(
+        texto.ends_with("La base de datos «nueva» que se había creado para la importación no se pudo eliminar y quedó a medio cargar: elimínela desde la lista."),
+        "{texto}"
+    );
+}
+
+#[test]
 fn importar_archivo_vacio() {
     let (_carpeta, origen) = temporal("v.sql", b"");
     let doble = Doble::nuevo().con(CLIENTE, &[bien("")]);

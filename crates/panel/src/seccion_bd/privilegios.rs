@@ -126,6 +126,16 @@ impl Bd {
         let bd = self.nombre_bd();
         let aviso = aviso.to_owned();
         let etiqueta = usuario.etiqueta.clone();
+        // Hasta que lleguen los suyos no hay usuario elegido: las casillas
+        // son de otro. Y si no llegan, tampoco queda elegido en la lista,
+        // para que volver a elegirlo lo intente de nuevo.
+        self.usuario.set(None);
+        self.originales.borrow_mut().clear();
+        for i in 0..self.casillas.get_count() {
+            self.casillas.check(i, false);
+        }
+        self.casillas.enable(false);
+        self.al_fallar.replace(Some(Box::new(move |yo| yo.lista_usuarios.set_selection(indice as u32, false))));
         self.con_motor(
             Pedido::Actualizar,
             move |conexion, acceso| operaciones::privilegios(conexion, acceso, &bd, &usuario),

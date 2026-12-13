@@ -165,6 +165,12 @@ pub(super) fn cambia_de_base(linea: &[u8]) -> bool {
         || palabra(linea, i, "\\c").is_some()
 }
 
+/// `COPY tabla (...) FROM stdin;`: lo que sigue, hasta `\.`, son datos.
+pub(super) fn empieza_copy(linea: &[u8]) -> bool {
+    let i = saltar_blancos(linea, 0);
+    palabra(linea, i, "COPY").is_some() && linea.to_ascii_lowercase().ends_with(b"from stdin;")
+}
+
 pub(super) const SQL_LISTAR_BASES: &str = "SELECT json_build_array(datname, pg_encoding_to_char(encoding), datcollate) FROM pg_database \
     WHERE NOT datistemplate AND datname <> 'postgres' ORDER BY datname;";
 

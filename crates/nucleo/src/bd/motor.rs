@@ -410,15 +410,21 @@ impl Motor {
         if self.mysql() { mysql::cambia_de_base(linea) } else { postgres::cambia_de_base(linea) }
     }
 
+    /// Para revisar un volcado línea por línea, en orden.
+    pub fn revisor(&self) -> Revisor<'_> {
+        Revisor { motor: self, en_copy: false }
+    }
+
     pub fn ident(&self, nombre: &str) -> String {
         if self.mysql() { format!("`{}`", nombre.replace('`', "``")) } else { format!("\"{}\"", nombre.replace('"', "\"\"")) }
     }
 
     pub fn literal(&self, texto: &str) -> String {
         if self.mysql() {
-            // Comillas dobladas en vez de \' : funciona igual con el modo
-            // NO_BACKSLASH_ESCAPES activado, y ahí no hay forma de cerrar
-            // la cadena antes de tiempo.
+            // Comillas dobladas en vez de \' : con el modo
+            // NO_BACKSLASH_ESCAPES tampoco hay forma de cerrar la cadena
+            // antes de tiempo. La barra doblada cuenta con que `preparar`
+            // quita ese modo de la sesión.
             format!("'{}'", texto.replace('\\', "\\\\").replace('\'', "''"))
         } else {
             // Con standard_conforming_strings activado (se fuerza en
@@ -825,6 +831,30 @@ impl Motor {
 /// El blanco de `\s` cuando se lee en bytes.
 fn es_blanco(byte: u8) -> bool {
     matches!(byte, b' ' | b'\t' | b'\n' | b'\r' | 0x0b | 0x0c)
+}
+
+/// Revisa un volcado línea por línea buscando cambios de base. Lleva la
+/// cuenta de si está dentro de los datos de un `COPY ... FROM stdin` de
+/// PostgreSQL, que no son sentencias aunque lo parezcan.
+pub struct Revisor<'a> {
+    motor: &'a Motor,
+    en_copy: bool,
+}
+
+impl Revisor<'_> {
+    /// Si la línea siguiente del volcado cambia de base de datos.
+    pub fn cambia(&mut self, linea: &[u8]) -> bool {
+        if self.motor.mysql() {
+            return self.motor.cambia_de_base(linea);
+        }
+        let texto = linea.trim_ascii_end();
+        if self.en_copy {
+            self.en_copy = texto != b"\\.";
+            return false;
+        }
+        self.en_copy = postgres::empieza_copy(texto);
+        self.motor.cambia_de_base(linea)
+    }
 }
 
 pub(super) fn saltar_blancos(linea: &[u8], desde: usize) -> usize {

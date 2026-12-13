@@ -1,6 +1,8 @@
 use std::collections::BTreeSet;
 
 use crate::bd::motor::tests::{col, mariadb, mysql, n, t};
+use crate::bd::mysql::SIN_BARRA_LITERAL;
+use crate::shell::citar;
 use crate::bd::*;
 
 fn tabla() -> Tabla {
@@ -43,12 +45,21 @@ fn constantes() {
 fn el_comando_no_lleva_ni_el_sql_ni_la_clave() {
     let m = Motor { cliente: "/opt/my sql/bin/mysql".into(), ..mysql() };
     let comando = m.preparar("SELECT 1;", None, false);
-    assert_eq!(comando.texto, "'/opt/my sql/bin/mysql' --batch --raw --skip-column-names --default-character-set=utf8mb4");
+    assert_eq!(
+        comando.texto,
+        format!("'/opt/my sql/bin/mysql' --batch --raw --skip-column-names --default-character-set=utf8mb4 --init-command={}", citar(SIN_BARRA_LITERAL))
+    );
+    // Los literales se escriben con la barra invertida doblada: la sesión
+    // no puede quedar en el modo que la toma al pie de la letra.
+    assert!(SIN_BARRA_LITERAL.starts_with("SET SESSION sql_mode = ") && SIN_BARRA_LITERAL.contains("',NO_BACKSLASH_ESCAPES,'"));
     assert_eq!(comando.entrada, "SELECT 1;");
     let comando = mysql().preparar("SELECT 1;", Some("a`b"), true);
     assert_eq!(
         comando.texto,
-        "IFS= read -r MYSQL_PWD; export MYSQL_PWD; exec /usr/bin/mysql --batch --raw --skip-column-names --default-character-set=utf8mb4 --user=root"
+        format!(
+            "IFS= read -r MYSQL_PWD; export MYSQL_PWD; exec /usr/bin/mysql --batch --raw --skip-column-names --default-character-set=utf8mb4 --init-command={} --user=root",
+            citar(SIN_BARRA_LITERAL)
+        )
     );
     assert_eq!(comando.entrada, "USE `a``b`;\nSELECT 1;");
 }
@@ -248,7 +259,7 @@ fn exportar_e_importar() {
 #[test]
 fn lineas_que_cambian_de_base() {
     let m = mysql();
-    for linea in ["USE `otra`;", "use otra", "  \tUSE otra", "CREATE DATABASE x;", "create   schema x", "DROP DATABASE x", "drop schema x", "\\u otra", "connect otra", "USE"] {
+    for linea in ["USE `otra`;", "use otra", "  \tUSE otra", "CREATE DATABASE x;", "create   schema x", "DROP DATABASE x", "drop schema x", "\\u otra", "connect otra", "USE", "\\r otra", "\\r"] {
         assert!(m.cambia_de_base(linea.as_bytes()), "{linea}");
     }
     for linea in ["-- USE x", "USER x", "INSERT INTO t VALUES ('USE x');", "CREATE TABLE database_x (a int);", "CREATEDATABASE x", "\\utf", "connection", ""] {

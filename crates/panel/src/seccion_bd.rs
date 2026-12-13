@@ -14,7 +14,7 @@ use std::collections::BTreeSet;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use nucleo::bd::{Base, Columna, Tabla, Usuario, bases as textos};
+use nucleo::bd::{Base, Columna, Motor, Tabla, Usuario, bases as textos};
 use remoto::conexion::Conexion;
 use remoto::operaciones::ErrorOperacion;
 use remoto::operaciones::bd::{Acceso, ErrorMotor, Etapa, Lectura};
@@ -281,6 +281,36 @@ type Trabajo<T> = Arc<dyn Fn(&Conexion, &Acceso) -> Result<T, ErrorMotor> + Send
 /// Lo que se hace con lo que el motor devolvió.
 type AlTerminar<T> = Box<dyn FnOnce(&Rc<Bd>, T)>;
 
+type AlFallar = Box<dyn FnOnce(&Rc<Bd>)>;
+
+/// Los motores recién hallados, con la contraseña que ya se había dado
+/// para cada uno, y la posición del que estaba elegido (o el primero).
+pub fn fundir(antes: &[Acceso], hallados: Vec<Motor>, elegido: Option<usize>) -> (Vec<Acceso>, Option<usize>) {
+    let mismo = |a: &Motor, b: &Motor| a.clase == b.clase && a.cliente == b.cliente;
+    let era = elegido.and_then(|i| antes.get(i)).map(|acceso| acceso.motor.clone());
+    let accesos: Vec<Acceso> = hallados
+        .into_iter()
+        .map(|motor| {
+            let clave = antes.iter().find(|acceso| mismo(&acceso.motor, &motor)).and_then(|acceso| acceso.clave.clone());
+            Acceso { motor, clave }
+        })
+        .collect();
+    let elegido = (!accesos.is_empty())
+        .then(|| era.and_then(|era| accesos.iter().position(|acceso| mismo(&acceso.motor, &era))).unwrap_or(0));
+    (accesos, elegido)
+}
+
+/// El motor no contesta: se detuvo después de haberlo hallado en marcha.
+pub fn sin_servicio(error: &ErrorMotor) -> bool {
+    matches!(error, ErrorMotor::Bd(mensaje) if mensaje.starts_with(nucleo::bd::SIN_SERVICIO))
+}
+
+/// Dónde está en la lista la tabla que tiene que quedar elegida. En
+/// PostgreSQL puede haber dos con el mismo nombre en esquemas distintos.
+pub fn posicion_tabla(tablas: &[Tabla], esquema: Option<&str>, nombre: &str) -> Option<usize> {
+    tablas.iter().position(|tabla| tabla.nombre == nombre && esquema.is_none_or(|esquema| tabla.esquema == esquema))
+}
+
 /// Los controles de un nivel con lista.
 struct Vista {
     panel: Panel,
@@ -300,6 +330,8 @@ struct Bd {
     accesos: RefCell<Vec<Acceso>>,
     /// Ya se buscaron los motores en esta máquina.
     detectado: Cell<bool>,
+    /// Lo que hay que deshacer si el pedido en curso no sale bien.
+    al_fallar: RefCell<Option<AlFallar>>,
     /// Hay un pedido al servidor sin contestar: no se empieza otro.
     ocupado: Cell<bool>,
     /// La base y la tabla en las que se está.
@@ -576,6 +608,7 @@ impl Bd {
         al_terminar: AlTerminar<T>,
     ) {
         let Some(acceso) = self.acceso() else {
+            self.fallar(self.al_fallar.take());
             return self.mensaje(pedido, textos::SIN_MOTORES);
         };
         let indice = self.motor.get_selection().unwrap_or_default() as usize;
@@ -594,15 +627,19 @@ impl Bd {
                 yo.ocupar(false);
                 let titulo = titulo_pedido(pedido);
                 let marco = &yo.contexto.marco;
+                let al_fallar = yo.al_fallar.take();
                 match resultado {
                     // No se quiso elevar: no se hace nada.
-                    None => {}
-                    Some(Err(error)) => yo.contexto.sesion.mostrar_fallo(titulo, &error),
+                    None => yo.fallar(al_fallar),
+                    Some(Err(error)) => {
+                        yo.fallar(al_fallar);
+                        yo.contexto.sesion.mostrar_fallo(titulo, &error)
+                    }
                     Some(Ok(Ok(valor))) => al_terminar(&yo, valor),
                     Some(Ok(Err(ErrorMotor::Clave))) => {
                         let motor = yo.accesos.borrow().get(indice).map(|a| a.motor.clone());
                         let Some(motor) = motor else {
-                            return;
+                            return yo.fallar(al_fallar);
                         };
                         let texto = textos::pedido_clave(&motor, con_clave);
                         match dialogos::pedir_clave(marco, &textos::titulo_clave(&motor), &texto) {
@@ -610,9 +647,11 @@ impl Bd {
                                 if let Some(acceso) = yo.accesos.borrow_mut().get_mut(indice) {
                                     acceso.clave = Some(Zeroizing::new(clave));
                                 }
+                                yo.al_fallar.replace(al_fallar);
                                 yo.intentar(pedido, repetir, al_terminar);
                             }
                             None => {
+                                yo.fallar(al_fallar);
                                 // La que se tenía no servía: no se guarda.
                                 if let Some(acceso) = yo.accesos.borrow_mut().get_mut(indice) {
                                     acceso.clave = None;
@@ -621,7 +660,19 @@ impl Bd {
                             }
                         }
                     }
+                    Some(Ok(Err(error))) if sin_servicio(&error) => {
+                        yo.fallar(al_fallar);
+                        // El motor se detuvo después de hallarlo en
+                        // marcha: se anota, y desde la lista de bases se
+                        // ofrece iniciarlo.
+                        if let Some(acceso) = yo.accesos.borrow_mut().get_mut(indice) {
+                            acceso.motor.activo = false;
+                        }
+                        yo.rehacer_motores(Some(indice));
+                        if yo.nivel.get() == Nivel::Bases { yo.elegir_motor() } else { yo.ir(Nivel::Bases) }
+                    }
                     Some(Ok(Err(ErrorMotor::Operacion(error)))) => {
+                        yo.fallar(al_fallar);
                         let ya_no_esta = matches!(error, ErrorOperacion::NoExiste(_));
                         yo.contexto.sesion.mostrar_fallo(titulo, &error);
                         if ya_no_esta {
@@ -629,10 +680,34 @@ impl Bd {
                             yo.al_no_existir();
                         }
                     }
-                    Some(Ok(Err(otro))) => dialogos::error(marco, titulo, &otro.to_string()),
+                    Some(Ok(Err(otro))) => {
+                        yo.fallar(al_fallar);
+                        dialogos::error(marco, titulo, &otro.to_string())
+                    }
                 }
             },
         );
+    }
+
+    fn fallar(self: &Rc<Self>, al_fallar: Option<AlFallar>) {
+        if let Some(deshacer) = al_fallar {
+            deshacer(self);
+        }
+    }
+
+    /// Vuelve a escribir la lista de motores, que dice cuáles corren, y
+    /// deja elegido el de esa posición.
+    fn rehacer_motores(&self, elegido: Option<usize>) {
+        let etiquetas: Vec<String> = self.accesos.borrow().iter().map(|acceso| acceso.motor.etiqueta()).collect();
+        self.motor.clear();
+        for etiqueta in &etiquetas {
+            self.motor.append(etiqueta);
+        }
+        let elegido = elegido.map(|indice| indice as u32);
+        if let Some(indice) = elegido {
+            self.motor.set_selection(indice);
+        }
+        self.motor_actual.set(elegido);
     }
 
     /// Aquello sobre lo que se pidió algo ya no está: se vuelve a leer, y
@@ -657,6 +732,9 @@ impl Bd {
             Pedido::Subir => {
                 self.subir();
             }
+            // En la lista de bases, de paso se vuelven a buscar los
+            // motores: puede haberse instalado o detenido alguno.
+            Pedido::Actualizar if self.nivel.get() == Nivel::Bases => self.volver_a_detectar(),
             Pedido::Actualizar => {
                 if self.puede_salir() {
                     self.cargar("");
@@ -872,6 +950,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         nivel: Cell::new(Nivel::Bases),
         accesos: RefCell::default(),
         detectado: Cell::new(false),
+        al_fallar: RefCell::default(),
         ocupado: Cell::new(false),
         bd: RefCell::default(),
         tabla: RefCell::default(),

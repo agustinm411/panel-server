@@ -83,8 +83,18 @@ pub(super) fn version(linea: &str) -> Option<&str> {
 
 const CON_CLAVE: &str = "IFS= read -r MYSQL_PWD; export MYSQL_PWD; exec ";
 
+/// Los literales se escriben con la barra invertida doblada, así que la
+/// sesión no puede estar en el modo que la toma al pie de la letra: ahí
+/// se guardarían dos barras donde había una.
+pub(super) const SIN_BARRA_LITERAL: &str = "SET SESSION sql_mode = TRIM(BOTH ',' FROM REPLACE(CONCAT(',', @@SESSION.sql_mode, ','), \
+    ',NO_BACKSLASH_ESCAPES,', ','))";
+
 pub(super) fn preparar(m: &Motor, sql: &str, bd: Option<&str>, con_clave: bool) -> super::Comando {
-    let cmd = format!("{} --batch --raw --skip-column-names --default-character-set=utf8mb4", citar(&m.cliente));
+    let cmd = format!(
+        "{} --batch --raw --skip-column-names --default-character-set=utf8mb4 --init-command={}",
+        citar(&m.cliente),
+        citar(SIN_BARRA_LITERAL)
+    );
     let entrada = match bd {
         Some(bd) if !bd.is_empty() => format!("USE {};\n{sql}", m.ident(bd)),
         _ => sql.to_owned(),
@@ -161,8 +171,8 @@ pub(super) fn cmd_importar(m: &Motor, bd: &str, clave: bool) -> String {
 }
 
 /// En MySQL, SCHEMA es sinónimo de DATABASE. mysqldump con --databases o
-/// --all-databases escribe CREATE DATABASE y USE; \u y connect son los
-/// comandos del cliente que hacen lo mismo.
+/// --all-databases escribe CREATE DATABASE y USE; \u, connect y \r son
+/// los comandos del cliente que hacen lo mismo.
 pub(super) fn cambia_de_base(linea: &[u8]) -> bool {
     let i = saltar_blancos(linea, 0);
     palabra(linea, i, "USE").is_some()
@@ -170,6 +180,7 @@ pub(super) fn cambia_de_base(linea: &[u8]) -> bool {
         || dos_palabras(linea, i, "DROP", &["DATABASE", "SCHEMA"])
         || palabra(linea, i, "\\u").is_some()
         || palabra(linea, i, "connect").is_some()
+        || palabra(linea, i, "\\r").is_some()
 }
 
 pub(super) fn es_hexadecimal(valor: &str) -> bool {

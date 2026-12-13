@@ -231,6 +231,34 @@ fn exportar_e_importar() {
 }
 
 #[test]
+fn los_datos_de_un_copy_no_cuentan_como_sentencias() {
+    let m = pg();
+    let mut revisor = m.revisor();
+    let lineas = [
+        ("COPY public.notas (id, texto) FROM stdin;", false),
+        ("CREATE DATABASE dentro de un dato", false),
+        ("\\connect tampoco", false),
+        ("\\.", false),
+        ("\\connect otra", true),
+    ];
+    for (linea, cambia) in lineas {
+        assert_eq!(revisor.cambia(linea.as_bytes()), cambia, "{linea}");
+    }
+    // Un COPY desde un archivo no trae datos detrás.
+    let m = pg();
+    let mut revisor = m.revisor();
+    assert!(!revisor.cambia(b"COPY t FROM '/tmp/x';\n"));
+    assert!(revisor.cambia(b"DROP DATABASE x;\n"));
+    // Con fin de línea de Windows también termina.
+    let m = pg();
+    let mut revisor = m.revisor();
+    assert!(!revisor.cambia(b"copy t (a) from STDIN;\r\n"));
+    assert!(!revisor.cambia(b"DROP DATABASE x\r\n"));
+    assert!(!revisor.cambia(b"\\.\r\n"));
+    assert!(revisor.cambia(b"DROP DATABASE x;\r\n"));
+}
+
+#[test]
 fn lineas_que_cambian_de_base() {
     let m = pg();
     for linea in ["\\connect otra", "\\c otra", "  \\CONNECT x", "CREATE DATABASE x;", "drop  database x", "\\c"] {

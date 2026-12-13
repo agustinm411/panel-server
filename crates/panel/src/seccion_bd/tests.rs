@@ -1,3 +1,4 @@
+use nucleo::bd::Clase;
 use remoto::operaciones::bd::Etapa;
 
 use super::*;
@@ -115,4 +116,46 @@ fn textos_de_la_seccion() {
     );
     assert!(privilegios::mensaje_usuario_creado("ana").starts_with("El usuario ana se creó correctamente."));
     assert!(tablas::columna_nueva().nulo);
+}
+
+fn motor_de(clase: Clase, cliente: &str, activo: bool) -> Motor {
+    Motor { clase, cliente: cliente.to_owned(), activo, nombre: cliente.to_owned(), version: "1".to_owned(), es_mariadb: false }
+}
+
+#[test]
+fn al_volver_a_buscar_los_motores_se_conserva_la_clave_y_el_elegido() {
+    let clave = || Some(Zeroizing::new("secreta".to_owned()));
+    let antes = vec![
+        Acceso { motor: motor_de(Clase::MySql, "mysql", true), clave: clave() },
+        Acceso { motor: motor_de(Clase::PostgreSql, "psql", false), clave: None },
+    ];
+    // Se instaló otro delante, y el que estaba detenido ahora corre.
+    let hallados = vec![motor_de(Clase::PostgreSql, "psql", true), motor_de(Clase::MySql, "mysql", true)];
+    let (accesos, elegido) = fundir(&antes, hallados, Some(0));
+    assert_eq!(accesos.iter().map(|a| a.motor.cliente.as_str()).collect::<Vec<_>>(), ["psql", "mysql"]);
+    assert!(accesos[0].clave.is_none() && accesos[0].motor.activo);
+    assert_eq!(accesos[1].clave.as_ref().map(|c| c.as_str()), Some("secreta"));
+    assert_eq!(elegido, Some(1), "sigue elegido el mismo motor");
+    // El elegido ya no está: queda el primero. Sin motores, ninguno.
+    assert_eq!(fundir(&antes, vec![motor_de(Clase::PostgreSql, "psql", true)], Some(0)).1, Some(0));
+    assert_eq!(fundir(&antes, Vec::new(), Some(0)).1, None);
+}
+
+#[test]
+fn un_motor_que_dejo_de_contestar_se_reconoce() {
+    let caido = ErrorMotor::Bd(format!("{}Can't connect", nucleo::bd::SIN_SERVICIO));
+    assert!(sin_servicio(&caido));
+    assert!(!sin_servicio(&ErrorMotor::Bd("Access denied".to_owned())));
+    assert!(!sin_servicio(&ErrorMotor::Clave));
+}
+
+#[test]
+fn la_tabla_elegida_se_busca_con_su_esquema() {
+    let tabla = |esquema: &str, nombre: &str| Tabla { esquema: esquema.to_owned(), nombre: nombre.to_owned(), filas: 0 };
+    let tablas = [tabla("public", "notas"), tabla("ventas", "notas"), tabla("ventas", "clientes")];
+    assert_eq!(posicion_tabla(&tablas, Some("ventas"), "notas"), Some(1));
+    assert_eq!(posicion_tabla(&tablas, Some("public"), "notas"), Some(0));
+    // Sin esquema (una recién creada), la primera con ese nombre.
+    assert_eq!(posicion_tabla(&tablas, None, "clientes"), Some(2));
+    assert_eq!(posicion_tabla(&tablas, Some("otro"), "notas"), None);
 }

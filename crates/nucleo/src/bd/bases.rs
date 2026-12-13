@@ -155,18 +155,28 @@ pub fn mensaje_importada(bd: &str) -> String {
     format!("El archivo se importó en la nueva base de datos «{bd}».")
 }
 
-pub fn mensaje_fallo_importar(error: &str, eliminada: bool) -> String {
-    let mut texto = format!("No se pudo importar el archivo.\n\n{error}");
-    if eliminada {
-        texto.push_str(
-            "\n\nLa base de datos que se había creado para la importación se eliminó, para no dejarla a medio cargar.",
-        );
-    }
-    texto
+fn a_medio_cargar(bd: &str, para_que: &str) -> String {
+    format!("La base de datos «{bd}» que se había creado{para_que} no se pudo eliminar y quedó a medio cargar: elimínela desde la lista.")
 }
 
-pub fn importacion_cancelada(eliminada: bool) -> String {
-    format!("La importación se canceló.{}", if eliminada { " La base de datos que se había creado se eliminó." } else { "" })
+/// `eliminada`: si se pudo eliminar la base `bd`, creada para importar.
+pub fn mensaje_fallo_importar(error: &str, bd: &str, eliminada: bool) -> String {
+    let cola = if eliminada {
+        "La base de datos que se había creado para la importación se eliminó, para no dejarla a medio cargar.".to_owned()
+    } else {
+        a_medio_cargar(bd, " para la importación")
+    };
+    format!("No se pudo importar el archivo.\n\n{error}\n\n{cola}")
+}
+
+/// `creada`: la base que ya se había creado y si se pudo eliminar.
+pub fn importacion_cancelada(creada: Option<(&str, bool)>) -> String {
+    let cola = match creada {
+        None => String::new(),
+        Some((_, true)) => " La base de datos que se había creado se eliminó.".to_owned(),
+        Some((bd, false)) => format!(" {}", a_medio_cargar(bd, "")),
+    };
+    format!("La importación se canceló.{cola}")
 }
 
 #[cfg(test)]
@@ -252,13 +262,23 @@ mod tests {
             "La base de datos «tienda» se exportó (1,5 KB). Se guardó en /home/ana/tienda.sql.gz."
         );
         assert_eq!(mensaje_importada("t"), "El archivo se importó en la nueva base de datos «t».");
-        assert_eq!(mensaje_fallo_importar("ERROR x", false), "No se pudo importar el archivo.\n\nERROR x");
         assert_eq!(
-            mensaje_fallo_importar("ERROR x", true),
+            mensaje_fallo_importar("ERROR x", "t", false),
+            "No se pudo importar el archivo.\n\nERROR x\n\nLa base de datos «t» que se había creado para la importación no se pudo eliminar y quedó a medio cargar: elimínela desde la lista."
+        );
+        assert_eq!(
+            mensaje_fallo_importar("ERROR x", "t", true),
             "No se pudo importar el archivo.\n\nERROR x\n\nLa base de datos que se había creado para la importación se eliminó, para no dejarla a medio cargar."
         );
-        assert_eq!(importacion_cancelada(false), "La importación se canceló.");
-        assert_eq!(importacion_cancelada(true), "La importación se canceló. La base de datos que se había creado se eliminó.");
+        assert_eq!(importacion_cancelada(None), "La importación se canceló.");
+        assert_eq!(
+            importacion_cancelada(Some(("t", true))),
+            "La importación se canceló. La base de datos que se había creado se eliminó."
+        );
+        assert_eq!(
+            importacion_cancelada(Some(("t", false))),
+            "La importación se canceló. La base de datos «t» que se había creado no se pudo eliminar y quedó a medio cargar: elimínela desde la lista."
+        );
         assert!(cambia_de_base(7, "USE otra;").starts_with(
             "El archivo no se puede importar a una base nueva: en la línea 7 cambia de base de datos (USE otra;).\n\nEso pasa"
         ));

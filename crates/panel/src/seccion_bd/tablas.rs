@@ -6,7 +6,7 @@ use nucleo::bd::tablas::{self as logica, Cambio, Formulario, Paso};
 use nucleo::bd::{Columna, Pred, Tabla};
 use remoto::operaciones::bd as operaciones;
 
-use super::{Bd, Nivel, Pedido, SIN_COLUMNA, SIN_TABLA, agregar, elegida, elegir, titulo_pedido};
+use super::{Bd, Nivel, Pedido, SIN_COLUMNA, SIN_TABLA, agregar, elegida, elegir, posicion_tabla, titulo_pedido};
 use crate::{dialogos, dialogos_bd};
 
 pub fn pregunta_eliminar_tabla(etiqueta: &str) -> String {
@@ -24,23 +24,30 @@ pub fn columna_nueva() -> Formulario {
 impl Bd {
     // --- Tablas ----------------------------------------------------------------
 
+    /// `elegir`: el nombre de la tabla que tiene que quedar elegida; si no
+    /// se da, la que lo estaba.
     pub(super) fn cargar_tablas(self: &Rc<Self>, aviso: &str, elegir: Option<String>) {
         let bd = self.nombre_bd();
         let aviso = aviso.to_owned();
-        let elegir = elegir.or_else(|| self.tabla_elegida().map(|t| t.nombre));
+        let elegir = match elegir {
+            Some(nombre) => Some((None, nombre)),
+            None => self.tabla_elegida().map(|t| (Some(t.esquema), t.nombre)),
+        };
         self.con_motor(Pedido::Actualizar, move |conexion, acceso| operaciones::tablas(conexion, acceso, &bd), move |yo, tablas| {
-            yo.poner_tablas(tablas, elegir.as_deref());
+            let elegir = elegir.as_ref().map(|(esquema, nombre)| (esquema.as_deref(), nombre.as_str()));
+            yo.poner_tablas(tablas, elegir);
             yo.anunciar(&logica::resumen_tablas(&yo.tablas.borrow(), &aviso));
         });
     }
 
-    pub(super) fn poner_tablas(&self, tablas: Vec<Tabla>, elegir_nombre: Option<&str>) {
+    /// `elegir`: el esquema, si se sabe, y el nombre de la que queda elegida.
+    pub(super) fn poner_tablas(&self, tablas: Vec<Tabla>, elegir: Option<(Option<&str>, &str)>) {
         let lista = &self.v_tablas.lista;
         lista.delete_all_items();
         let etiqueta = |tabla: &Tabla| self.acceso().map_or_else(|| tabla.nombre.clone(), |a| a.motor.etiqueta_tabla(tabla));
         agregar(lista, tablas.iter().map(|t| vec![etiqueta(t), t.filas.to_string()]));
-        if let Some(indice) = elegir_nombre.and_then(|nombre| tablas.iter().position(|t| t.nombre == nombre)) {
-            elegir(lista, indice);
+        if let Some(indice) = elegir.and_then(|(esquema, nombre)| posicion_tabla(&tablas, esquema, nombre)) {
+            super::elegir(lista, indice);
         }
         self.v_tablas.leyenda.set_label(&logica::resumen_tablas(&tablas, ""));
         self.tablas.replace(tablas);

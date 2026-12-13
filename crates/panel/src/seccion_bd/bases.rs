@@ -12,7 +12,7 @@ use remoto::operaciones::bd::{self as operaciones, Acceso};
 use remoto::tareas::{Estado, Progreso, Tarea};
 use serde_json::json;
 
-use super::{Bd, GRUPO, NOMBRE, Pedido, SIN_BASE, agregar, detalle_exportar, detalle_importar, elegida, elegir, titulo_pedido};
+use super::{Bd, GRUPO, NOMBRE, Pedido, SIN_BASE, agregar, detalle_exportar, detalle_importar, elegida, elegir, fundir, titulo_pedido};
 use crate::{dialogos, dialogos_bd};
 
 /// La fecha de hoy, para el nombre del archivo exportado.
@@ -73,6 +73,37 @@ impl Bd {
         );
     }
 
+    /// Vuelve a buscar los motores sin olvidar lo que se sabía de los que
+    /// siguen: la contraseña dada y cuál estaba elegido. Después lee las
+    /// bases.
+    pub(super) fn volver_a_detectar(self: &Rc<Self>) {
+        if self.accesos.borrow().is_empty() {
+            return self.detectar();
+        }
+        self.ocupar(true);
+        let yo = self.clone();
+        self.contexto.sesion.operar(
+            |conexion| operaciones::detectar(conexion),
+            move |resultado| {
+                yo.ocupar(false);
+                let motores = match resultado {
+                    Ok(motores) => motores,
+                    Err(error) => return yo.contexto.sesion.mostrar_fallo(NOMBRE, &error),
+                };
+                let elegido = yo.motor.get_selection().map(|indice| indice as usize);
+                let (accesos, elegido) = fundir(&yo.accesos.borrow(), motores, elegido);
+                if elegido.is_none() {
+                    yo.poner_motores(Vec::new());
+                    yo.poner_bases(Vec::new(), None, false);
+                    return dialogos::mensaje(&yo.contexto.marco, NOMBRE, textos::SIN_MOTORES);
+                }
+                yo.accesos.replace(accesos);
+                yo.rehacer_motores(elegido);
+                yo.cargar_bases("", None);
+            },
+        );
+    }
+
     /// Pone los motores en su lista y deja elegido el primero.
     pub(super) fn poner_motores(&self, motores: Vec<Motor>) {
         self.motor.clear();
@@ -108,18 +139,10 @@ impl Bd {
             Pedido::Actualizar,
             |conexion, acceso| operaciones::iniciar(conexion, &acceso.motor),
             move |yo, ()| {
-                let etiqueta = yo.accesos.borrow_mut().get_mut(indice as usize).map(|acceso| {
-                    acceso.motor.activo = true;
-                    acceso.motor.etiqueta()
-                });
+                let esta = yo.accesos.borrow_mut().get_mut(indice as usize).map(|acceso| acceso.motor.activo = true).is_some();
                 // La lista dice si el motor está en ejecución: se la rehace.
-                if etiqueta.is_some() {
-                    let etiquetas: Vec<String> = yo.accesos.borrow().iter().map(|a| a.motor.etiqueta()).collect();
-                    yo.motor.clear();
-                    for etiqueta in &etiquetas {
-                        yo.motor.append(etiqueta);
-                    }
-                    yo.motor.set_selection(indice);
+                if esta {
+                    yo.rehacer_motores(Some(indice as usize));
                 }
                 yo.cargar_bases("Servicio iniciado.", None);
             },

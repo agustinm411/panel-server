@@ -418,6 +418,38 @@ impl<W: Write> Write for Contador<'_, W> {
     }
 }
 
+/// El archivo de la exportación, comprimido o no.
+enum Salida {
+    Plano(File),
+    Gzip(GzEncoder<File>),
+}
+
+impl Salida {
+    /// Escribe lo que falte, con el final del gzip, y dice si se pudo.
+    fn terminar(self) -> io::Result<()> {
+        match self {
+            Salida::Plano(mut archivo) => archivo.flush(),
+            Salida::Gzip(compresor) => compresor.finish()?.flush(),
+        }
+    }
+}
+
+impl Write for Salida {
+    fn write(&mut self, datos: &[u8]) -> io::Result<usize> {
+        match self {
+            Salida::Plano(archivo) => archivo.write(datos),
+            Salida::Gzip(compresor) => compresor.write(datos),
+        }
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        match self {
+            Salida::Plano(archivo) => archivo.flush(),
+            Salida::Gzip(compresor) => compresor.flush(),
+        }
+    }
+}
+
 /// Donde se escribe mientras dura la exportación: así un archivo que ya
 /// estaba en `destino` no se pierde si falla.
 fn parcial(destino: &Path) -> PathBuf {
@@ -468,7 +500,7 @@ fn volcar(
     const NO_SE_GUARDO: &str = "No se pudo guardar el archivo";
     let comando = acceso.motor.cmd_exportar(bd, solo_estructura, acceso.clave.is_some());
     let archivo = File::create(temporal).map_err(|e| fallo_local(NO_SE_GUARDO, &e))?;
-    let salida: Box<dyn Write> = if comprimir { Box::new(GzEncoder::new(archivo, Compression::new(6))) } else { Box::new(archivo) };
+    let salida = if comprimir { Salida::Gzip(GzEncoder::new(archivo, Compression::new(6))) } else { Salida::Plano(archivo) };
     let mut contador = Contador { destino: salida, escritos: 0, al_avanzar };
     let clave = acceso.clave.as_ref().map(|_| acceso.entrada(""));
     let mut entrada = clave.as_ref().map(|c| Cursor::new(c.as_bytes()));
@@ -483,11 +515,9 @@ fn volcar(
     if !resultado.ok() {
         return Err(acceso.motor.error(resultado.estado, &resultado.stdout, &resultado.stderr).into());
     }
-    // Al soltarlo, el compresor escribe lo que le queda; un error ahí se
-    // perdería, así que se lo vacía antes.
-    contador.flush().map_err(|e| fallo_local(NO_SE_GUARDO, &e))?;
-    drop(contador);
-    Ok(())
+    // Al soltarlo, el compresor escribe su final sin decir si pudo: se
+    // termina a mano, que sí lo dice.
+    contador.destino.terminar().map_err(|e| fallo_local(NO_SE_GUARDO, &e))
 }
 
 // --- Importar ------------------------------------------------------------------
@@ -592,19 +622,23 @@ fn revisar(motor: &Motor, origen: &Path, cancelacion: Option<&Cancelacion>, al_a
     let mut volcado = Volcado::abrir(origen, cancelacion).map_err(|e| no_se_leyo(&e))?;
     let mut linea = Vec::new();
     let mut numero = 0usize;
+    let mut revisor = motor.revisor();
+    let mut hay_algo = false;
     loop {
         if numero.is_multiple_of(LINEAS_POR_AVISO) {
             if volcado.cancelada() {
-                return Err(ErrorMotor::Cancelada(textos::importacion_cancelada(false)));
+                return Err(ErrorMotor::Cancelada(textos::importacion_cancelada(None)));
             }
             al_avanzar(Etapa::Revisando, volcado.porcentaje());
         }
         linea.clear();
         if volcado.texto.read_until(b'\n', &mut linea).map_err(|e| no_se_leyo(&e))? == 0 {
-            return Ok(());
+            // Un comprimido sin nada dentro crearía una base vacía.
+            return if hay_algo { Ok(()) } else { Err(ErrorMotor::Validacion(textos::ARCHIVO_VACIO.to_owned())) };
         }
         numero += 1;
-        if motor.cambia_de_base(&linea) {
+        hay_algo = hay_algo || !linea.trim_ascii().is_empty();
+        if revisor.cambia(&linea) {
             return Err(ErrorMotor::Bd(textos::cambia_de_base(numero, &textos::sentencia_citada(&linea))));
         }
     }
@@ -647,9 +681,9 @@ pub fn importar(
     let cancelada = cancelacion.is_some_and(Cancelacion::cancelada)
         || matches!(error, ErrorMotor::Operacion(ErrorOperacion::Remoto(ErrorRemoto::Cancelada)));
     Err(if cancelada {
-        ErrorMotor::Cancelada(textos::importacion_cancelada(eliminada))
+        ErrorMotor::Cancelada(textos::importacion_cancelada(Some((nombre, eliminada))))
     } else {
-        ErrorMotor::Bd(textos::mensaje_fallo_importar(&error.to_string(), eliminada))
+        ErrorMotor::Bd(textos::mensaje_fallo_importar(&error.to_string(), nombre, eliminada))
     })
 }
 
