@@ -4,6 +4,7 @@
 //! pasa por aquí: queda escrito en la barra de estado, para quien ve, y se
 //! entrega al lector de pantalla, para quien no.
 
+use crate::reloj::Reloj;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -48,7 +49,7 @@ pub struct Anunciador {
     campo: usize,
     ultimo: Rc<RefCell<String>>,
     cola: Rc<RefCell<Cola>>,
-    espera: Rc<Timer<Frame>>,
+    espera: Rc<Reloj<Frame>>,
 }
 
 impl Anunciador {
@@ -56,7 +57,7 @@ impl Anunciador {
     /// último anuncio.
     pub fn nuevo(marco: &Frame, barra: &StatusBar, campo: usize) -> Self {
         let cola: Rc<RefCell<Cola>> = Rc::default();
-        let espera = Rc::new(Timer::new(marco));
+        let espera = Rc::new(Reloj::nuevo(marco));
         let pendientes = cola.clone();
         let marco = *marco;
         espera.on_tick(move |_| {

@@ -4,17 +4,40 @@ Aplicación de escritorio para administrar servidores Linux por SSH, para
 Windows, macOS y Linux. Está hecha para usarse con lector de pantalla y solo
 con teclado, además de con la vista.
 
-Software propietario. El archivo `LICENSE` es un aviso provisional: el texto
-legal definitivo lo pone el titular.
+Licencia: GPL 2 o posterior (GNU General Public License, versión 2 o, a
+elección de quien lo use, cualquier versión posterior; `GPL-2.0-or-later`).
+El texto está en `LICENSE`. Los binarios incluyen dependencias con licencia
+Apache-2.0, que no es compatible con la versión 2 sola: quien los
+redistribuya lo hace acogiéndose a la versión 3, una de las posteriores que
+la licencia permite.
 
 ## Estado
 
-Hito 3 de 10: el programa se conecta por SSH (contraseña o llave), recuerda
+Hito 10 de 10: el programa se conecta por SSH (contraseña o llave), recuerda
 credenciales y la llave del servidor, eleva privilegios con sudo y avisa si
-se pierde la conexión; muestra la información del sistema y administra los
-discos (reconocer cambios, ampliar, montar, desmontar, formatear). Las demás
-secciones llegan en los hitos siguientes. Guías de prueba:
-`docs/pruebas/hito-2-conexion.md` y `docs/pruebas/hito-3-servidor.md`.
+se pierde la conexión; muestra la información del sistema, administra los
+discos (reconocer cambios, ampliar, montar, desmontar, formatear) y los
+archivos del servidor (navegar, subir, descargar, copiar, mover, eliminar,
+permisos, propietario) con un editor de texto, y administra los usuarios y
+grupos (alta, modificación y baja, con vista previa del comando) y los
+programas (apt, dnf, yum y pacman: buscar, instalar, desinstalar y purgar,
+con simulación previa y salida en vivo), y comprime y descomprime en el
+servidor (tar con gzip, bzip2, xz, zstd y otros, 7z, zip y rar, con
+contraseña donde el formato la admite, avance y cancelación), y administra
+las bases de datos MySQL, MariaDB y PostgreSQL del servidor (bases, tablas,
+estructura, filas, usuarios y privilegios, exportar e importar), y
+administra los contenedores de Docker (detener, reiniciar, eliminar, entrar
+a uno, arrancar un proyecto Compose, crear uno con un asistente, y comprobar
+y aplicar actualizaciones de imagen), y configura el correo (Postfix y
+Dovecot por pestañas, relays de salida y certificados TLS con certbot, Nginx
+Proxy Manager o propios, con vista previa de los cambios, copia de seguridad
+y restauración si la configuración nueva no es válida). Están todas las
+secciones del programa original. Guías de prueba:
+`docs/pruebas/hito-2-conexion.md`, `docs/pruebas/hito-3-servidor.md`,
+`docs/pruebas/hito-4-archivos.md`, `docs/pruebas/hito-5-usuarios.md`,
+`docs/pruebas/hito-6-programas.md`, `docs/pruebas/hito-7-compresion.md`,
+`docs/pruebas/hito-8-bases-de-datos.md`,
+`docs/pruebas/hito-9-contenedores.md` y `docs/pruebas/hito-10-correo.md`.
 
 ## Estructura
 

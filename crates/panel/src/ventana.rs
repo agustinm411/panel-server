@@ -1,5 +1,6 @@
 //! La ventana principal: lista de secciones, contenido, menús y estado.
 
+use crate::reloj::Reloj;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -13,19 +14,17 @@ use wxdragon::prelude::*;
 use crate::anuncio::Anunciador;
 use crate::sesion::{self, Sesion};
 use crate::{
-    dialogos, estilo, hilo, pantalla_conexion, seccion_archivos, seccion_conexion, seccion_discos, seccion_info,
+    dialogos, estilo, hilo, pantalla_conexion, seccion_archivos, seccion_bd, seccion_compresion, seccion_correo, seccion_conexion, seccion_contenedores, seccion_discos, seccion_info, seccion_programas,
+    seccion_usuarios,
 };
 
 pub const NOMBRE_PROGRAMA: &str = "Panel de Administración";
-
-/// Cada cuánto se atienden los resultados de los hilos de trabajo y las
-/// novedades de las tareas, en milisegundos.
-const PERIODO_ATENCION: i32 = 50;
 
 const ID_SECCION: Id = ID_HIGHEST + 1;
 const ID_ALTERNAR_FOCO: Id = ID_HIGHEST + 50;
 const ID_ELEVAR: Id = ID_HIGHEST + 60;
 const ID_DESCONECTAR: Id = ID_HIGHEST + 61;
+const ID_SALIR_CONTENEDOR: Id = ID_HIGHEST + 62;
 const ID_ACCION: Id = ID_HIGHEST + 100;
 
 /// Algo que se puede hacer en una sección. Figura en el menú «Acciones».
@@ -50,6 +49,12 @@ pub type Prueba = Box<dyn FnMut() -> Result<bool, String>>;
 /// Lo que se hace con una conexión recién abierta.
 type AlConectar = Rc<dyn Fn(Arc<Conexion>)>;
 
+/// Pasa a la sección de ese nombre.
+type IrA = Rc<dyn Fn(&'static str)>;
+
+/// Cambia las acciones de la sección de ese nombre.
+type PonerAcciones = Rc<dyn Fn(&'static str, Vec<Accion>)>;
+
 type Oyentes = Rc<RefCell<Vec<Rc<dyn Fn()>>>>;
 
 /// Lo que una sección entrega al crearse.
@@ -63,6 +68,13 @@ pub struct SeccionCreada {
     pub rotulos: Vec<&'static str>,
     /// Se llama cada vez que la sección pasa a ser la visible.
     pub al_mostrar: Option<Rc<dyn Fn()>>,
+    /// Se consulta antes de dejar la sección, desconectar o cerrar la
+    /// ventana: `false` si el usuario prefiere quedarse (por ejemplo, con
+    /// cambios sin guardar).
+    pub puede_salir: Option<Rc<dyn Fn() -> bool>>,
+    /// Para las secciones con más de una vista: lleva el foco al control
+    /// que corresponde ahora y dice si lo hizo. Si no, vale `foco`.
+    pub enfocar: Option<Rc<dyn Fn() -> bool>>,
     /// Pasos de la autoprueba de esta sección, en orden.
     pub pruebas: Vec<Prueba>,
 }
@@ -89,9 +101,48 @@ pub struct Contexto {
     /// La conexión con el servidor y sus privilegios.
     pub sesion: Sesion,
     oyentes_tareas: Oyentes,
+    /// Lo que una sección le dejó a otra, hasta que esa lo tome.
+    encargo: Rc<RefCell<Option<(&'static str, Encargo)>>>,
+    /// Cómo se pasa a otra sección por su nombre.
+    ir_a: Rc<RefCell<Option<IrA>>>,
+    /// Cómo se cambian las acciones de una sección.
+    poner_acciones: Rc<RefCell<Option<PonerAcciones>>>,
+}
+
+/// Lo que una sección le deja a otra para que lo haga al mostrarse.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Encargo {
+    /// Comprimir estos elementos, o descomprimir el primero.
+    Compresion { comprimiendo: bool, elementos: Vec<String> },
 }
 
 impl Contexto {
+    /// Pasa a la sección `seccion` y le deja `encargo`. Si no se pudo
+    /// cambiar de sección, el encargo se pierde.
+    pub fn encargar(&self, seccion: &'static str, encargo: Encargo) {
+        self.encargo.replace(Some((seccion, encargo)));
+        let ir_a = self.ir_a.borrow().clone();
+        if let Some(ir_a) = ir_a {
+            ir_a(seccion);
+        }
+        self.encargo.replace(None);
+    }
+
+    /// Cambia las acciones de `seccion`: las de una sección con varios
+    /// niveles dependen de cuál se está viendo.
+    pub fn poner_acciones(&self, seccion: &'static str, acciones: Vec<Accion>) {
+        let poner = self.poner_acciones.borrow().clone();
+        if let Some(poner) = poner {
+            poner(seccion, acciones);
+        }
+    }
+
+    /// El encargo que le dejaron a `seccion`, si hay.
+    pub fn tomar_encargo(&self, seccion: &str) -> Option<Encargo> {
+        let mut encargo = self.encargo.borrow_mut();
+        if encargo.as_ref().is_some_and(|(para, _)| *para == seccion) { encargo.take().map(|(_, e)| e) } else { None }
+    }
+
     /// Registra algo que se llama, en el hilo de la interfaz, cuando alguna
     /// tarea tuvo novedades (como mucho una vez por período de atención).
     pub fn al_cambiar_tareas(&self, oyente: impl Fn() + 'static) {
@@ -174,6 +225,27 @@ impl Estado {
         self.poner_menu_seccion();
     }
 
+    /// Si ninguna sección tiene algo que retenga al usuario, o este
+    /// prefiere salir igual.
+    fn puede_salir(&self) -> bool {
+        // Se sacan antes de llamarlas: abren diálogos.
+        let consultas: Vec<_> = self.creadas.borrow().iter().filter_map(|s| s.puede_salir.clone()).collect();
+        consultas.iter().all(|consulta| consulta())
+    }
+
+    /// Cambia de sección por pedido del usuario, si la actual lo permite.
+    /// Si no, la lista vuelve a marcar la sección en la que se sigue.
+    fn cambiar_seccion(&self, indice: usize) {
+        if indice == self.actual.get() {
+            return;
+        }
+        if self.puede_salir() {
+            self.mostrar(indice, true);
+        } else if self.lista.get_selection() != Some(self.actual.get() as u32) {
+            self.lista.set_selection(self.actual.get() as u32, true);
+        }
+    }
+
     fn mostrar(&self, indice: usize, anunciar: bool) {
         // Lo que se necesita de la sección se saca antes de llamar a nada
         // suyo, que puede volver a entrar aquí.
@@ -218,10 +290,13 @@ impl Estado {
     /// no lo acepta (en macOS los botones solo lo aceptan con el acceso
     /// total por teclado activado), va al primero de la sección que sí.
     fn enfocar_contenido(&self, indice: usize) {
-        let (foco, panel) = match self.creadas.borrow().get(indice) {
-            Some(seccion) => (seccion.foco.clone(), seccion.panel),
+        let (foco, panel, enfocar) = match self.creadas.borrow().get(indice) {
+            Some(seccion) => (seccion.foco.clone(), seccion.panel, seccion.enfocar.clone()),
             None => return,
         };
+        if enfocar.is_some_and(|enfocar| enfocar()) {
+            return;
+        }
         foco.set_focus();
         if !foco.has_focus() {
             panel.set_focus();
@@ -276,11 +351,12 @@ impl Estado {
             return;
         }
         let en_curso = self.contexto.tareas.en_curso();
-        if let Some(tarea) = en_curso.first() {
-            let texto = sesion::pregunta_con_tareas(tarea.titulo(), "Desconectar");
-            if !dialogos::confirmar(&self.marco, "Desconectar", &texto, "Desconectar") {
-                return;
-            }
+        let interrumpir = |titulo: &str| {
+            let texto = sesion::pregunta_con_tareas(titulo, "Desconectar");
+            dialogos::confirmar(&self.marco, "Desconectar", &texto, "Desconectar")
+        };
+        if !confirmar_salida(en_curso.first().map(|t| t.titulo()), interrumpir, || self.puede_salir()) {
+            return;
         }
         for tarea in self.contexto.tareas.en_curso() {
             tarea.cancelar();
@@ -293,8 +369,14 @@ impl Estado {
         let Some(conexion) = self.contexto.sesion.quitar() else {
             return;
         };
-        // Cerrar espera al servidor: no en el hilo de la interfaz.
-        std::thread::spawn(move || conexion.cerrar());
+        // Cerrar espera al servidor: no en el hilo de la interfaz. Antes se
+        // deja que las tareas canceladas detengan lo que dejaron corriendo
+        // en el servidor: cerrada la conexión ya no podrían.
+        let tareas = self.contexto.tareas.clone();
+        std::thread::spawn(move || {
+            tareas.esperar_libre(ESPERA_TAREAS);
+            conexion.cerrar();
+        });
         self.destruir_secciones();
         self.mostrar_conexion();
         self.anunciador.anunciar("Desconectado correctamente");
@@ -326,6 +408,7 @@ impl Estado {
                 sesion::puede_elevar(resumen.activa, resumen.root, resumen.contenedor.is_some()),
             );
             barra.enable_item(ID_DESCONECTAR, resumen.descripcion.is_some());
+            barra.enable_item(ID_SALIR_CONTENEDOR, resumen.contenedor.is_some());
         }
     }
 
@@ -446,6 +529,17 @@ pub const ROTULOS_PROGRAMA: &[&str] = &[
     R_SECCIONES,
 ];
 
+/// Si se puede salir (cerrar o desconectar). Primero se pregunta por la
+/// operación en curso y recién después a las secciones: así, si se decide
+/// no salir, ninguna sección descartó cambios sin guardar.
+fn confirmar_salida(
+    tarea_en_curso: Option<&str>,
+    interrumpir: impl FnOnce(&str) -> bool,
+    secciones: impl FnOnce() -> bool,
+) -> bool {
+    tarea_en_curso.is_none_or(interrumpir) && secciones()
+}
+
 /// Las secciones del programa.
 fn secciones_del_programa() -> Vec<Seccion> {
     vec![
@@ -464,6 +558,30 @@ fn secciones_del_programa() -> Vec<Seccion> {
         Seccion {
             nombre: seccion_discos::NOMBRE,
             crear: seccion_discos::crear,
+        },
+        Seccion {
+            nombre: seccion_usuarios::NOMBRE,
+            crear: seccion_usuarios::crear,
+        },
+        Seccion {
+            nombre: seccion_programas::NOMBRE,
+            crear: seccion_programas::crear,
+        },
+        Seccion {
+            nombre: seccion_compresion::NOMBRE,
+            crear: seccion_compresion::crear,
+        },
+        Seccion {
+            nombre: seccion_bd::NOMBRE,
+            crear: seccion_bd::crear,
+        },
+        Seccion {
+            nombre: seccion_correo::NOMBRE,
+            crear: seccion_correo::crear,
+        },
+        Seccion {
+            nombre: seccion_contenedores::NOMBRE,
+            crear: seccion_contenedores::crear,
         },
     ]
 }
@@ -550,6 +668,9 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
         tareas: tareas.clone(),
         sesion: Sesion::nueva(&marco, &anunciador),
         oyentes_tareas: Rc::new(RefCell::new(Vec::new())),
+        encargo: Rc::default(),
+        poner_acciones: Rc::default(),
+        ir_a: Rc::default(),
     };
 
     // --- Lista de secciones a la izquierda, contenido a la derecha -------
@@ -624,6 +745,12 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
             ItemKind::Normal,
         );
         menu_conexion.append(
+            ID_SALIR_CONTENEDOR,
+            "Salir del &contenedor\tCtrl+Shift+K",
+            "",
+            ItemKind::Normal,
+        );
+        menu_conexion.append(
             ID_DESCONECTAR,
             "&Desconectar\tCtrl+Shift+D",
             "",
@@ -668,6 +795,41 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
         menu_acciones: menu_seccion + 1,
     });
 
+    // Referencia débil: el contexto vive dentro del estado.
+    let debil = Rc::downgrade(&estado);
+    contexto.ir_a.replace(Some(Rc::new(move |nombre| {
+        let Some(estado) = debil.upgrade() else {
+            return;
+        };
+        let indice = estado.nombres.borrow().iter().position(|n| *n == nombre);
+        if let Some(indice) = indice {
+            estado.cambiar_seccion(indice);
+        }
+    })));
+
+    let debil = Rc::downgrade(&estado);
+    contexto.poner_acciones.replace(Some(Rc::new(move |nombre, acciones| {
+        let Some(estado) = debil.upgrade() else {
+            return;
+        };
+        let Some(indice) = estado.nombres.borrow().iter().position(|n| *n == nombre) else {
+            return;
+        };
+        // Mientras se crean las secciones la lista está tomada: la sección
+        // que se está creando ya entrega sus acciones al terminar.
+        let Ok(mut creadas) = estado.creadas.try_borrow_mut() else {
+            return;
+        };
+        let Some(creada) = creadas.get_mut(indice) else {
+            return;
+        };
+        creada.acciones = acciones.clone();
+        drop(creadas);
+        if indice == estado.actual.get() && !estado.en_conexion.get() {
+            estado.poner_menu_acciones(&acciones);
+        }
+    })));
+
     if con_conexion {
         estado.poner_menu_seccion();
     } else {
@@ -706,9 +868,8 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
     lista.on_selection_changed(move |evento| {
         if let Some(indice) = evento.get_selection()
             && indice >= 0
-            && indice as usize != e.actual.get()
         {
-            e.mostrar(indice as usize, true);
+            e.cambiar_seccion(indice as usize);
         }
     });
 
@@ -736,8 +897,8 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
                 &e.marco,
                 "Acerca de",
                 &format!(
-                    "{NOMBRE_PROGRAMA} {}\n\nSoftware propietario. Los avisos de las bibliotecas de \
-                     terceros están en el archivo:\n{}",
+                    "{NOMBRE_PROGRAMA} {}\n\nSoftware libre, bajo la licencia GPL, versión 2 o posterior. Los avisos \
+                     de las bibliotecas de terceros están en el archivo:\n{}",
                     env!("CARGO_PKG_VERSION"),
                     std::env::current_exe()
                         .map(|exe| ruta_terceros(&exe).display().to_string())
@@ -748,10 +909,12 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
             e.alternar_foco();
         } else if id == ID_ELEVAR {
             e.contexto.sesion.solicitar_elevacion();
+        } else if id == ID_SALIR_CONTENEDOR {
+            crate::seccion_contenedores::salir_del_contenedor(&e.contexto);
         } else if id == ID_DESCONECTAR {
             e.pedir_desconexion();
         } else if (ID_SECCION..ID_SECCION + e.creadas.borrow().len() as Id).contains(&id) {
-            e.mostrar((id - ID_SECCION) as usize, true);
+            e.cambiar_seccion((id - ID_SECCION) as usize);
         } else if id >= ID_ACCION {
             e.ejecutar_accion((id - ID_ACCION) as usize);
         }
@@ -760,16 +923,19 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
     // --- Cerrar con una tarea en curso ------------------------------------
     let t = tareas.clone();
     let sesion_al_cerrar = contexto.sesion.clone();
+    let e = estado.clone();
     marco.on_close(move |datos| {
         let WindowEventData::General(evento) = &datos else {
             datos.skip(true);
             return;
         };
-        if evento.can_veto()
-            && let Some(tarea) = t.en_curso().first()
-        {
-            let texto = sesion::pregunta_con_tareas(tarea.titulo(), "Cerrar");
-            if !dialogos::confirmar(&marco, "Cerrar", &texto, "Cerrar") {
+        if evento.can_veto() {
+            let en_curso = t.en_curso();
+            let interrumpir = |titulo: &str| {
+                let texto = sesion::pregunta_con_tareas(titulo, "Cerrar");
+                dialogos::confirmar(&marco, "Cerrar", &texto, "Cerrar")
+            };
+            if !confirmar_salida(en_curso.first().map(|t| t.titulo()), interrumpir, || e.puede_salir()) {
                 evento.veto();
                 return;
             }
@@ -778,18 +944,27 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
         // esperar más de un momento a un servidor que no responde.
         if let Some(conexion) = sesion_al_cerrar.quitar() {
             marco.show(false);
+            // Lo que estaba en curso se cancela y se le da tiempo a detener
+            // sus procesos del servidor antes de cortar la conexión.
+            let en_curso = t.en_curso();
+            for tarea in &en_curso {
+                tarea.cancelar();
+            }
+            let plazo = if en_curso.is_empty() { ESPERA_AL_CERRAR } else { ESPERA_TAREAS + ESPERA_AL_CERRAR };
+            let tareas = t.clone();
             let (listo, espera) = std::sync::mpsc::channel();
             std::thread::spawn(move || {
+                tareas.esperar_libre(ESPERA_TAREAS);
                 conexion.cerrar();
                 let _ = listo.send(());
             });
-            let _ = espera.recv_timeout(ESPERA_AL_CERRAR);
+            let _ = espera.recv_timeout(plazo);
         }
         datos.skip(true);
     });
 
     // --- Atención periódica: hilos de trabajo, tareas y autoprueba --------
-    let reloj = Rc::new(Timer::new(&marco));
+    let reloj = Rc::new(Reloj::nuevo(&marco));
     let oyentes = contexto.oyentes_tareas.clone();
     let mut prueba = autoprueba.then(|| Autoprueba::nueva(estado.clone(), tareas.clone(), pruebas));
     let reloj_vivo = reloj.clone();
@@ -820,18 +995,18 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
             p.avanzar();
         }
     });
-    reloj.start(PERIODO_ATENCION, false);
+    reloj.start(crate::reloj::PERIODO_ATENCION, false);
 
     // Los resultados de los trabajos en fondo van por un reloj propio: una
     // continuación puede abrir un diálogo, y mientras está abierto este
     // reloj no vuelve a entrar, pero el de las tareas sigue andando.
-    let reloj_hilos = Rc::new(Timer::new(&marco));
+    let reloj_hilos = Rc::new(Reloj::nuevo(&marco));
     let reloj_vivo = reloj_hilos.clone();
     reloj_hilos.on_tick(move |_| {
         let _ = &reloj_vivo;
         hilo::atender();
     });
-    reloj_hilos.start(PERIODO_ATENCION, false);
+    reloj_hilos.start(crate::reloj::PERIODO_ATENCION, false);
 
     if con_conexion {
         marco.show(true);
@@ -868,14 +1043,24 @@ struct Autoprueba {
     inicio: Instant,
     ultima_vuelta: Instant,
     mayor_pausa: Duration,
+    /// Paso que se había dado justo antes de la pausa más larga.
+    paso_pausa: usize,
+    vueltas: u64,
     terminada: bool,
 }
 
-/// Tiempo máximo que la interfaz puede pasar sin atender eventos.
-const PAUSA_MAXIMA: Duration = Duration::from_millis(500);
+/// Tiempo máximo que la interfaz puede pasar sin atender eventos. En las
+/// máquinas virtuales de macOS de la integración continua, sin aceleración
+/// gráfica, mostrar por primera vez una sección con varias listas lleva
+/// entre 600 y 800 ms: ahí el límite es más holgado.
+const PAUSA_MAXIMA: Duration = Duration::from_millis(if cfg!(target_os = "macos") { 1200 } else { 500 });
 
 /// Cuánto se espera, al cerrar la ventana, a que el servidor se despida.
 const ESPERA_AL_CERRAR: Duration = Duration::from_secs(1);
+
+/// Cuánto se espera, al desconectar o cerrar, a que las tareas canceladas
+/// terminen de detener sus procesos del servidor.
+const ESPERA_TAREAS: Duration = Duration::from_secs(8);
 
 /// Tiempo máximo de toda la autoprueba.
 const DURACION_MAXIMA: Duration = Duration::from_secs(120);
@@ -898,6 +1083,8 @@ impl Autoprueba {
             inicio: ahora,
             ultima_vuelta: ahora,
             mayor_pausa: Duration::ZERO,
+            paso_pausa: 0,
+            vueltas: 0,
             terminada: false,
         }
     }
@@ -907,10 +1094,17 @@ impl Autoprueba {
             return;
         }
         let ahora = Instant::now();
-        self.mayor_pausa = self.mayor_pausa.max(ahora - self.ultima_vuelta);
+        let pausa = ahora - self.ultima_vuelta;
+        // Hasta la primera vuelta la ventana se está creando: eso es el
+        // arranque, no una pausa de la interfaz.
+        if self.vueltas > 0 && pausa > self.mayor_pausa {
+            self.mayor_pausa = pausa;
+            self.paso_pausa = self.paso;
+        }
         if let Err(motivo) = self.vuelta() {
             self.terminar(Err(motivo));
         }
+        self.vueltas += 1;
         // El tiempo de la propia prueba no cuenta como pausa de la interfaz.
         self.ultima_vuelta = Instant::now();
     }
@@ -962,8 +1156,9 @@ impl Autoprueba {
         self.probar_cierre()?;
         if self.mayor_pausa > PAUSA_MAXIMA {
             return Err(format!(
-                "la interfaz estuvo {} ms sin atender eventos",
-                self.mayor_pausa.as_millis()
+                "la interfaz estuvo {} ms sin atender eventos (antes del paso {})",
+                self.mayor_pausa.as_millis(),
+                self.paso_pausa
             ));
         }
         self.terminar(Ok(()));
@@ -1123,6 +1318,9 @@ impl Autoprueba {
                 "sin conexión, «Solicitar elevación» o «Desconectar» están habilitadas".into(),
             );
         }
+        if barra.is_item_enabled(ID_SALIR_CONTENEDOR) {
+            return Err("sin estar en un contenedor, «Salir del contenedor» está habilitada".into());
+        }
         let textos = self.estado.textos_barra.borrow().clone();
         if textos != ("Sin conexión".to_owned(), "contenedor: ninguno".to_owned()) {
             return Err(format!("sin conexión, la barra de estado dice {textos:?}"));
@@ -1219,6 +1417,27 @@ mod tests {
             tecla_local,
             ejecutar: Rc::new(|| {}),
         }
+    }
+
+    #[test]
+    fn al_salir_primero_se_pregunta_por_la_operacion_en_curso() {
+        // Si se decide no salir por la operación, a las secciones no se
+        // les pregunta nada: no llegan a descartar cambios sin guardar.
+        let consultadas = std::cell::Cell::new(0);
+        let secciones = || {
+            consultadas.set(consultadas.get() + 1);
+            true
+        };
+        assert!(!confirmar_salida(Some("Subir"), |tarea| {
+            assert_eq!(tarea, "Subir");
+            false
+        }, secciones));
+        assert_eq!(consultadas.get(), 0);
+        assert!(confirmar_salida(Some("Subir"), |_| true, secciones));
+        assert_eq!(consultadas.get(), 1);
+        // Sin operación en curso solo deciden las secciones.
+        assert!(confirmar_salida(None, |_| unreachable!(), secciones));
+        assert!(!confirmar_salida(None, |_| unreachable!(), || false));
     }
 
     #[test]

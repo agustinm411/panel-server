@@ -3,10 +3,12 @@
 
 pub mod cancelacion;
 pub mod tareas;
+pub mod actualizacion;
 pub mod almacen;
 pub mod conexion;
 pub mod credenciales;
 pub mod datos;
+pub mod docker_hub;
 mod ejecucion;
 pub mod error;
 pub mod hosts;

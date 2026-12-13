@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use nucleo::comando::CONEXION_PERDIDA;
 use nucleo::conexion::ELEVACION_FALLIDA;
+use nucleo::contenedores::{Fila, Motor};
 use remoto::conexion::Conexion;
 use remoto::error::ErrorRemoto;
 use remoto::operaciones::ErrorOperacion;
@@ -156,6 +157,8 @@ struct Interior {
     /// Cambia al conectar y al desconectar: lo que llega de una conexión
     /// anterior se descarta.
     epoca: Cell<u64>,
+    /// Cuántos trabajos en fondo de esta conexión no han vuelto.
+    en_vuelo: Cell<usize>,
     /// Los que esperan la elevación en curso.
     espera: Espera,
     /// Los de las secciones: se olvidan al desconectar.
@@ -163,6 +166,16 @@ struct Interior {
     /// Los de la ventana: quedan siempre.
     fijos: Oyentes,
     al_desconectar: RefCell<Option<Rc<dyn Fn()>>>,
+}
+
+/// Lo que se dice si un trabajo en fondo se rompe por un defecto del programa.
+pub const ERROR_INTERNO: &str = "El programa tuvo un error interno y la operación no terminó. Vuelva a intentarlo.";
+
+/// Corre `trabajo`; si entra en pánico lo devuelve como error, para que
+/// quien espera la respuesta no se quede ocupado para siempre.
+fn sin_panico<T>(trabajo: impl FnOnce() -> Result<T, ErrorRemoto>) -> Result<T, ErrorRemoto> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(trabajo))
+        .unwrap_or_else(|_| Err(ErrorRemoto::Otro(ERROR_INTERNO.to_owned())))
 }
 
 /// Aparta el fallo de la conexión, que la sesión atiende (perder la
@@ -198,6 +211,7 @@ impl Sesion {
             conexion: RefCell::new(None),
             perdida: Cell::new(false),
             epoca: Cell::new(0),
+            en_vuelo: Cell::new(0),
             espera: Espera::default(),
             oyentes: RefCell::default(),
             fijos: RefCell::default(),
@@ -231,6 +245,7 @@ impl Sesion {
         self.0.conexion.replace(Some(conexion));
         self.0.perdida.set(false);
         self.0.epoca.set(self.0.epoca.get() + 1);
+        self.0.en_vuelo.set(0);
         self.avisar();
     }
 
@@ -240,6 +255,7 @@ impl Sesion {
         let conexion = self.0.conexion.take();
         self.0.perdida.set(false);
         self.0.epoca.set(self.0.epoca.get() + 1);
+        self.0.en_vuelo.set(0);
         self.0.oyentes.borrow_mut().clear();
         self.0.espera.olvidar();
         self.avisar();
@@ -260,18 +276,25 @@ impl Sesion {
         };
         let epoca = self.0.epoca.get();
         let yo = self.clone();
+        self.0.en_vuelo.set(self.0.en_vuelo.get() + 1);
         hilo::en_fondo(
-            move || trabajo(&conexion),
+            move || sin_panico(|| trabajo(&conexion)),
             move |resultado| {
                 if yo.0.epoca.get() != epoca {
                     return;
                 }
+                yo.0.en_vuelo.set(yo.0.en_vuelo.get().saturating_sub(1));
                 if matches!(resultado, Err(ErrorRemoto::ConexionPerdida)) {
                     yo.perder();
                 }
                 al_volver(resultado);
             },
         );
+    }
+
+    /// Hay algún trabajo en fondo de esta conexión que no ha vuelto.
+    pub fn hay_en_vuelo(&self) -> bool {
+        self.0.en_vuelo.get() > 0
     }
 
     /// Anota que la conexión se cayó. La primera vez lo anuncia con
@@ -488,6 +511,22 @@ impl Sesion {
         }
     }
 
+    /// Pasa a trabajar dentro del contenedor de `fila` y avisa a las
+    /// secciones. Devuelve lo que se anuncia.
+    pub fn entrar_contenedor(&self, fila: &Fila, motor: &Motor, usuario: &str) -> Option<String> {
+        let mensaje = self.conexion()?.entrar_en(fila, motor, usuario);
+        self.avisar();
+        Some(mensaje)
+    }
+
+    /// Vuelve a trabajar en el servidor y avisa a las secciones. Devuelve
+    /// lo que se anuncia; nada si no se estaba dentro de un contenedor.
+    pub fn salir_contenedor(&self) -> Option<String> {
+        let mensaje = self.conexion()?.salir_de()?;
+        self.avisar();
+        Some(mensaje)
+    }
+
     /// Registra algo que se llama al conectar, elevar, perder la conexión
     /// y entrar o salir de un contenedor. Se olvida al desconectar.
     pub fn al_cambiar(&self, oyente: impl Fn() + 'static) {
@@ -541,6 +580,13 @@ mod tests {
         assert_eq!(separar(de_operacion.clone()), Ok(de_operacion.clone()));
         assert_eq!(juntar(separar(de_operacion.clone())), de_operacion);
         assert_eq!(juntar(separar(Ok::<u8, ErrorOperacion>(7))), Ok(7));
+    }
+
+    #[test]
+    fn un_trabajo_que_entra_en_panico_vuelve_como_error() {
+        assert_eq!(sin_panico(|| Ok::<u8, ErrorRemoto>(7)), Ok(7));
+        let roto = sin_panico(|| -> Result<u8, ErrorRemoto> { panic!("a propósito") });
+        assert_eq!(roto, Err(ErrorRemoto::Otro(ERROR_INTERNO.to_owned())));
     }
 
     #[test]

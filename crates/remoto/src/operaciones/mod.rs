@@ -5,17 +5,24 @@ use std::fmt;
 use std::io::{Read, Write};
 
 use nucleo::ResultadoComando;
+use nucleo::comando::Contenedor;
 
 use crate::cancelacion::Cancelacion;
 use crate::conexion::{Conexion, Opciones};
 use crate::error::ErrorRemoto;
 
 pub mod archivos;
+pub mod bd;
+pub mod compresion;
+pub mod contenedores;
+pub mod correo;
 pub mod discos;
 #[cfg(test)]
 pub(crate) mod doble;
 pub mod editor;
+pub mod programas;
 pub mod servidor;
+pub mod usuarios;
 
 /// Lo mínimo de una conexión que usan las operaciones.
 pub trait Remoto {
@@ -34,6 +41,19 @@ pub trait Remoto {
         comando: &str,
         como_root: bool,
         tiempo: u64,
+        al_llegar: &mut dyn FnMut(&str),
+    ) -> Result<ResultadoComando, ErrorRemoto>;
+
+    /// Como `correr_en_vivo`, para algo que puede tardar horas: el comando
+    /// recibe `entrada` y se puede cancelar. `tiempo` es cuánto puede estar
+    /// sin dar nada, no la duración total.
+    fn correr_seguido(
+        &self,
+        comando: &str,
+        como_root: bool,
+        entrada: Option<&str>,
+        tiempo: u64,
+        cancelacion: Option<&Cancelacion>,
         al_llegar: &mut dyn FnMut(&str),
     ) -> Result<ResultadoComando, ErrorRemoto>;
 
@@ -57,6 +77,37 @@ pub trait Remoto {
 
     /// El contenedor dentro del cual se está trabajando, si hay.
     fn nombre_contenedor(&self) -> Option<String>;
+
+    /// Corre en el servidor aunque se haya entrado a un contenedor: hay
+    /// cosas que solo existen fuera (quién ocupa un puerto, los otros
+    /// contenedores, cron). Fuera de un contenedor es `correr`.
+    fn correr_en_servidor(
+        &self,
+        comando: &str,
+        como_root: bool,
+        entrada: Option<&str>,
+        tiempo: u64,
+    ) -> Result<ResultadoComando, ErrorRemoto> {
+        self.correr(comando, como_root, entrada, tiempo)
+    }
+
+    /// El contenedor dentro del cual se está trabajando, con cómo se llega
+    /// a él desde el servidor.
+    fn contenedor(&self) -> Option<Contenedor> {
+        None
+    }
+}
+
+/// Segundos que se espera a que se detengan los procesos de una operación.
+const TIEMPO_DETENER: u64 = 30;
+
+/// Una marca que no se repite, para los procesos de una operación.
+fn marca_nueva() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::{SystemTime, UNIX_EPOCH};
+    static CUENTA: AtomicU64 = AtomicU64::new(0);
+    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    format!("{:x}x{:x}x{:x}", std::process::id(), nanos, CUENTA.fetch_add(1, Ordering::Relaxed))
 }
 
 impl Remoto for Conexion {
@@ -80,6 +131,29 @@ impl Remoto for Conexion {
         Conexion::correr_en_vivo(self, comando, Opciones { como_root, entrada: None, tiempo: Some(tiempo) }, None, al_llegar)
     }
 
+    fn correr_seguido(
+        &self,
+        comando: &str,
+        como_root: bool,
+        entrada: Option<&str>,
+        tiempo: u64,
+        cancelacion: Option<&Cancelacion>,
+        al_llegar: &mut dyn FnMut(&str),
+    ) -> Result<ResultadoComando, ErrorRemoto> {
+        // Cortar el canal no detiene lo que el comando dejó corriendo en
+        // el servidor: sus procesos van marcados y, si la operación no
+        // termina sola, se los detiene.
+        let marca = marca_nueva();
+        let marcado = nucleo::shell::marcar(comando, &marca);
+        let opciones = Opciones { como_root, entrada, tiempo: Some(tiempo) };
+        let resultado = Conexion::correr_en_vivo(self, &marcado, opciones, cancelacion, al_llegar);
+        if matches!(resultado, Err(ErrorRemoto::Cancelada | ErrorRemoto::Otro(_))) {
+            let opciones = Opciones { como_root, entrada: None, tiempo: Some(TIEMPO_DETENER) };
+            let _ = Conexion::correr(self, &nucleo::shell::detener(&marca), opciones);
+        }
+        resultado
+    }
+
     fn correr_binario(
         &self,
         comando: &str,
@@ -89,7 +163,8 @@ impl Remoto for Conexion {
         cancelacion: Option<&Cancelacion>,
         al_avanzar: &mut dyn FnMut(u64),
     ) -> Result<ResultadoComando, ErrorRemoto> {
-        let opciones = Opciones { como_root, entrada: None, tiempo: None };
+        // Sin datos durante ese tiempo, la transferencia se da por colgada.
+        let opciones = Opciones { como_root, entrada: None, tiempo: Some(crate::sftp::TIEMPO_DATOS) };
         Conexion::correr_binario(self, comando, opciones, entrada, salida, cancelacion, al_avanzar)
     }
 
@@ -102,7 +177,21 @@ impl Remoto for Conexion {
     }
 
     fn nombre_contenedor(&self) -> Option<String> {
-        self.contenedor().map(|contenedor| contenedor.nombre)
+        Conexion::contenedor(self).map(|contenedor| contenedor.nombre)
+    }
+
+    fn correr_en_servidor(
+        &self,
+        comando: &str,
+        como_root: bool,
+        entrada: Option<&str>,
+        tiempo: u64,
+    ) -> Result<ResultadoComando, ErrorRemoto> {
+        Conexion::correr_en_servidor(self, comando, Opciones { como_root, entrada, tiempo: Some(tiempo) })
+    }
+
+    fn contenedor(&self) -> Option<Contenedor> {
+        Conexion::contenedor(self)
     }
 }
 
@@ -125,6 +214,8 @@ pub enum ErrorOperacion {
     /// El archivo cambió en el servidor desde que se abrió: el texto es la
     /// pregunta antes de pisarlo.
     Conflicto(String),
+    /// Aquello sobre lo que se iba a operar ya no está en el servidor.
+    NoExiste(String),
 }
 
 impl ErrorOperacion {
@@ -141,6 +232,7 @@ impl fmt::Display for ErrorOperacion {
             | ErrorOperacion::EnContenedor(mensaje)
             | ErrorOperacion::Ocupado(mensaje)
             | ErrorOperacion::Conflicto(mensaje)
+            | ErrorOperacion::NoExiste(mensaje)
             | ErrorOperacion::FaltaPermiso { mensaje, .. }
             | ErrorOperacion::Fallo { mensaje, .. } => f.write_str(mensaje),
         }

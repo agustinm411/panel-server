@@ -4,18 +4,33 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod anuncio;
+mod asistente_compose;
 mod dialogos;
 mod dialogos_archivos;
+mod editor;
+mod dialogos_bd;
+mod dialogos_contenedores;
+mod dialogos_cuentas;
 mod dialogos_discos;
 mod estilo;
+mod formulario_compose;
+mod formulario_correo;
 mod hilo;
 mod panel_tarea;
 mod pantalla_conexion;
 mod prototipo;
+mod reloj;
+mod selector;
 mod seccion_conexion;
 mod seccion_archivos;
+mod seccion_bd;
+mod seccion_correo;
+mod seccion_compresion;
+mod seccion_contenedores;
 mod seccion_discos;
 mod seccion_info;
+mod seccion_programas;
+mod seccion_usuarios;
 mod sesion;
 mod teclas;
 mod ventana;

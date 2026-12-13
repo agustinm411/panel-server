@@ -1,6 +1,6 @@
 # Avisos de bibliotecas de terceros
 
-Panel de Administración es software propietario. Incluye las bibliotecas
+Panel de Administración es software libre, bajo la licencia GPL, versión 2 o posterior. Incluye las bibliotecas
 siguientes, cada una bajo su propia licencia. Este archivo se genera con
 `empaquetar/terceros.sh`; no se edita a mano.
 

@@ -29,3 +29,11 @@ pub fn al_pulsar(control: &impl WxEvtHandler, atender: impl Fn(Tecla) -> bool + 
         datos.skip(!atendida);
     });
 }
+
+/// Llama a `atender` cada vez que `control` recibe el foco.
+pub fn al_enfocar(control: &impl WxEvtHandler, atender: impl Fn() + 'static) {
+    control.bind_internal(EventType::SET_FOCUS, move |evento: Event| {
+        atender();
+        WindowEventData::new(evento).skip(true);
+    });
+}

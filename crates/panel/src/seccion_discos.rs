@@ -480,7 +480,7 @@ impl Discos {
         let Some(fila) = self.elegida() else {
             return;
         };
-        let Some(datos) = dialogos_discos::pedir_montar(&self.contexto.marco, &fila, previo.as_ref()) else {
+        let Some(datos) = dialogos_discos::pedir_montar(&self.contexto, &fila, previo.as_ref()) else {
             return;
         };
         let titulo = format!("Montar {}", fila.ruta);
@@ -692,6 +692,8 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         foco: Rc::new(lista),
         rotulos: ROTULOS.to_vec(),
         al_mostrar: Some(al_mostrar),
+        puede_salir: None,
+        enfocar: None,
         pruebas: pruebas(&discos),
     }
 }

@@ -23,7 +23,9 @@ fn entrada(nombre: &str, tipo: &str) -> Entrada {
 const LIBRE: Situacion =
     Situacion { activa: true, listada: true, en_raiz: false, hay_portapapeles: true, ocupado: false, transfiriendo: false };
 
-const TODOS: [Boton; 11] = [
+const TODOS: [Boton; 13] = [
+    Boton::Comprimir,
+    Boton::Descomprimir,
     Boton::SubirNivel,
     Boton::Actualizar,
     Boton::SubirArchivos,
@@ -315,4 +317,45 @@ fn que_clase_de_transferencia_fue() {
     assert_eq!(Clase::Descarga.encabezado_omitidos(), "Se omitieron estos elementos:");
     assert_eq!(Clase::de_titulo("Subir a /srv"), Clase::Subida);
     assert_eq!(Clase::de_titulo("Descargar a /home/ana"), Clase::Descarga);
+}
+
+#[test]
+fn una_descarga_sin_permiso_termina_pidiendo_root_en_vez_de_fallar() {
+    let falta = ErrorOperacion::FaltaPermiso { mensaje: "No puede leer.".into(), pregunta: "¿Usar root?".into() };
+    let resultado = resultado_descarga(Err(falta), "Listo").unwrap();
+    assert_eq!(pide_root(&resultado), Some("No puede leer.\n\n¿Usar root?"));
+}
+
+#[test]
+fn una_descarga_que_sale_bien_no_pide_root() {
+    let resultado = resultado_descarga(Ok(vec!["a: roto".to_owned()]), "Listo").unwrap();
+    assert_eq!(pide_root(&resultado), None);
+    assert_eq!(resultado, json!({ "exito": "Listo", "omitidos": ["a: roto"] }));
+}
+
+#[test]
+fn los_demas_errores_de_una_descarga_siguen_siendo_errores() {
+    let error = resultado_descarga(Err(ErrorOperacion::Validacion("no".into())), "Listo").unwrap_err();
+    assert_eq!(error, ErrorTarea::Otro("no".into()));
+    let cortada = resultado_descarga(Err(ErrorOperacion::Remoto(ErrorRemoto::ConexionPerdida)), "Listo").unwrap_err();
+    assert!(matches!(cortada, ErrorTarea::ConexionPerdida(_)));
+}
+
+#[test]
+fn lo_elegido_se_lleva_a_compresion() {
+    use crate::ventana::Encargo;
+    let elegidas = [entrada("a b.txt", "f"), entrada("fotos", "d")];
+    assert_eq!(pedido_compresion(&[], "/datos", true), Err(SIN_SELECCION));
+    assert_eq!(
+        pedido_compresion(&elegidas, "/datos", true),
+        Ok(Encargo::Compresion { comprimiendo: true, elementos: vec!["/datos/a b.txt".to_owned(), "/datos/fotos".to_owned()] })
+    );
+    // Se descomprime un archivo por vez, y una carpeta no es un archivo.
+    assert_eq!(pedido_compresion(&[], "/datos", false), Err(SIN_SELECCION));
+    assert_eq!(pedido_compresion(&elegidas, "/datos", false), Err(UN_ARCHIVO));
+    assert_eq!(pedido_compresion(&elegidas[1..], "/datos", false), Err(UN_ARCHIVO));
+    assert_eq!(
+        pedido_compresion(&[entrada("copia.tar.gz", "f")], "/", false),
+        Ok(Encargo::Compresion { comprimiendo: false, elementos: vec!["/copia.tar.gz".to_owned()] })
+    );
 }

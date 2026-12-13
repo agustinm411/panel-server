@@ -1,10 +1,9 @@
-# Licencias que permiten distribuir un programa de código cerrado.
-# No se agrega ninguna otra sin consultarlo con el titular.
+# Licencias de dependencias ya revisadas, compatibles con distribuir el
+# programa bajo GPL-2.0-or-later (los binarios, por Apache-2.0, bajo la versión 3). No se agrega otra sin revisarla.
 [licenses]
 allow = [
     "MIT",
     "Apache-2.0",
-    "BSD-2-Clause",
     "BSD-3-Clause",
     "ISC",
     "Zlib",
@@ -21,3 +20,14 @@ multiple-versions = "warn"
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
+
+# Solo se revisa lo que entra en los programas que se distribuyen.
+[graph]
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-pc-windows-msvc",
+    "aarch64-pc-windows-msvc",
+    "x86_64-apple-darwin",
+    "aarch64-apple-darwin",
+]

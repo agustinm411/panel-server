@@ -195,6 +195,11 @@ impl PanelTarea {
         self.interno.cancelar.has_focus()
     }
 
+    /// Pone el foco en el cuadro de salida.
+    pub fn enfocar_salida(&self) {
+        self.interno.salida.set_focus();
+    }
+
     /// Si el foco está en el cuadro de salida.
     pub fn foco_en_salida(&self) -> bool {
         self.interno.salida.has_focus()

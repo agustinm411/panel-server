@@ -37,7 +37,7 @@ fn validacion(error: ErrorOperacion) -> String {
 
 #[test]
 fn listar_da_la_ruta_real_y_las_entradas() {
-    let salida = "/home/ana\nf\tf\t644\t-rw-r--r--\tana\tana\t12\t2024-01-02 03:04\tnotas.txt\0";
+    let salida = "/home/ana\n\0f\tf\t644\t-rw-r--r--\tana\tana\t12\t2024-01-02 03:04\tnotas.txt\0";
     let r = Doble::nuevo().sin_root().con("cd ", &[bien(salida)]);
     let listado = listar(&r, "", false).unwrap();
     assert_eq!(listado.ruta, "/home/ana");
@@ -49,8 +49,17 @@ fn listar_da_la_ruta_real_y_las_entradas() {
 }
 
 #[test]
+fn listar_una_carpeta_con_salto_de_linea_en_el_nombre() {
+    let salida = "/tmp/a\nb\n\0f\tf\t644\t-rw-r--r--\tana\tana\t12\t2024-01-02 03:04\tnotas.txt\0";
+    let r = Doble::nuevo().sin_root().con("cd ", &[bien(salida)]);
+    let listado = listar(&r, "/tmp/a\nb", false).unwrap();
+    assert_eq!(listado.ruta, "/tmp/a\nb");
+    assert_eq!(listado.entradas.len(), 1);
+}
+
+#[test]
 fn listar_con_avisos_y_como_root() {
-    let parcial = nucleo::ResultadoComando::nuevo("/\n", "find: './x': Permission denied\n", 1);
+    let parcial = nucleo::ResultadoComando::nuevo("/\n\0", "find: './x': Permission denied\n", 1);
     let r = Doble::nuevo().con("cd ", &[parcial]);
     let listado = listar(&r, "/", false).unwrap();
     assert_eq!(listado.ruta, "/");
@@ -172,6 +181,18 @@ fn si_la_comprobacion_no_responde_se_sigue() {
             }
             self.0.correr(comando, como_root, entrada, tiempo)
         }
+        fn correr_seguido(
+            &self,
+            comando: &str,
+            como_root: bool,
+            _entrada: Option<&str>,
+            tiempo: u64,
+            _cancelacion: Option<&Cancelacion>,
+            al_llegar: &mut dyn FnMut(&str),
+        ) -> Result<ResultadoComando, ErrorRemoto> {
+            self.correr_en_vivo(comando, como_root, tiempo, al_llegar)
+        }
+
         fn correr_en_vivo(&self, c: &str, r: bool, t: u64, a: &mut dyn FnMut(&str)) -> Result<nucleo::ResultadoComando, ErrorRemoto> {
             self.0.correr_en_vivo(c, r, t, a)
         }

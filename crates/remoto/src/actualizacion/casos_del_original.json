@@ -1,0 +1,3721 @@
+{
+ "analisis": [
+  {
+   "consulta": "nginx:1.27",
+   "contenedor": {
+    "Config": {
+     "Image": "nginx:1.27"
+    },
+    "Id": "f00dbabe12340000000000000000000000000000000000000000000000000000",
+    "Image": "sha256:aaa",
+    "Name": "/web"
+   },
+   "estados": [
+    "desconocido",
+    "al_dia",
+    "disponible",
+    "local",
+    "disponible"
+   ],
+   "imagen_contenedor": "sha256:aaa",
+   "imagen_etiqueta": "sha256:aaa",
+   "imagenes": [
+    "sha256:aaa",
+    "sha256:lll"
+   ],
+   "local_noexiste": true,
+   "local_sin": false,
+   "propios": [
+    "sha256:d1",
+    "sha256:d2"
+   ]
+  },
+  {
+   "consulta": "nginx:1.27",
+   "contenedor": {
+    "Config": {
+     "Image": "nginx:1.27"
+    },
+    "Id": "f00dbabe12340000000000000000000000000000000000000000000000000000",
+    "Image": "sha256:vieja",
+    "Name": "/web"
+   },
+   "estados": [
+    "desconocido",
+    "al_dia",
+    "disponible",
+    "local",
+    "disponible"
+   ],
+   "imagen_contenedor": null,
+   "imagen_etiqueta": "sha256:aaa",
+   "imagenes": [
+    "sha256:aaa",
+    "sha256:lll"
+   ],
+   "local_noexiste": true,
+   "local_sin": false,
+   "propios": [
+    "sha256:d1",
+    "sha256:d2"
+   ]
+  },
+  {
+   "consulta": null,
+   "contenedor": {
+    "Config": {
+     "Image": "miapp"
+    },
+    "Id": "f00dbabe12340000000000000000000000000000000000000000000000000000",
+    "Image": "sha256:lll",
+    "Name": "/web"
+   },
+   "estados": [
+    "local",
+    "local",
+    "local",
+    "local",
+    "local"
+   ],
+   "imagen_contenedor": "sha256:lll",
+   "imagen_etiqueta": "sha256:lll",
+   "imagenes": [
+    "sha256:aaa",
+    "sha256:lll"
+   ],
+   "local_noexiste": true,
+   "local_sin": true,
+   "propios": []
+  },
+  {
+   "consulta": null,
+   "contenedor": {
+    "Config": {
+     "Image": "nginx@sha256:d1"
+    },
+    "Id": "f00dbabe12340000000000000000000000000000000000000000000000000000",
+    "Image": "sha256:aaa",
+    "Name": "/web"
+   },
+   "estados": [
+    "fijada",
+    "fijada",
+    "fijada",
+    "fijada",
+    "fijada"
+   ],
+   "imagen_contenedor": "sha256:aaa",
+   "imagen_etiqueta": null,
+   "imagenes": [
+    "sha256:aaa",
+    "sha256:lll"
+   ],
+   "local_noexiste": true,
+   "local_sin": false,
+   "propios": [
+    "sha256:d1",
+    "sha256:d2"
+   ]
+  },
+  {
+   "consulta": null,
+   "contenedor": {
+    "Config": {
+     "Image": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    },
+    "Id": "f00dbabe12340000000000000000000000000000000000000000000000000000",
+    "Image": "sha256:aaa",
+    "Name": "/web"
+   },
+   "estados": [
+    "desconocido",
+    "desconocido",
+    "desconocido",
+    "desconocido",
+    "desconocido"
+   ],
+   "imagen_contenedor": "sha256:aaa",
+   "imagen_etiqueta": null,
+   "imagenes": [
+    "sha256:aaa",
+    "sha256:lll"
+   ],
+   "local_noexiste": true,
+   "local_sin": true,
+   "propios": []
+  },
+  {
+   "consulta": null,
+   "contenedor": {
+    "Config": {
+     "Image": "otra:9"
+    },
+    "Id": "f00dbabe12340000000000000000000000000000000000000000000000000000",
+    "Image": "sha256:nada",
+    "Name": "/web"
+   },
+   "estados": [
+    "local",
+    "local",
+    "local",
+    "local",
+    "local"
+   ],
+   "imagen_contenedor": null,
+   "imagen_etiqueta": null,
+   "imagenes": [
+    "sha256:aaa",
+    "sha256:lll"
+   ],
+   "local_noexiste": true,
+   "local_sin": true,
+   "propios": []
+  },
+  {
+   "consulta": null,
+   "contenedor": {
+    "Config": {}
+   },
+   "estados": [
+    "local",
+    "local",
+    "local",
+    "local",
+    "local"
+   ],
+   "imagen_contenedor": null,
+   "imagen_etiqueta": null,
+   "imagenes": [
+    "sha256:aaa",
+    "sha256:lll"
+   ],
+   "local_noexiste": true,
+   "local_sin": true,
+   "propios": []
+  },
+  {
+   "consulta": "nginx:1.27",
+   "contenedor": {
+    "Config": {
+     "Image": "nginx:1.27"
+    },
+    "Id": "f00dbabe12340000000000000000000000000000000000000000000000000000",
+    "Image": "sha256:aaa",
+    "Name": "/web"
+   },
+   "estados": [
+    "desconocido",
+    "disponible",
+    "disponible",
+    "local",
+    "disponible"
+   ],
+   "imagen_contenedor": null,
+   "imagen_etiqueta": "sha256:bbb",
+   "imagenes": [
+    "sha256:bbb",
+    "sha256:lll"
+   ],
+   "local_noexiste": true,
+   "local_sin": false,
+   "propios": [
+    "sha256:d3"
+   ]
+  },
+  {
+   "consulta": "nginx:1.27",
+   "contenedor": {
+    "Config": {
+     "Image": "nginx:1.27"
+    },
+    "Id": "f00dbabe12340000000000000000000000000000000000000000000000000000",
+    "Image": "sha256:vieja",
+    "Name": "/web"
+   },
+   "estados": [
+    "desconocido",
+    "disponible",
+    "disponible",
+    "local",
+    "disponible"
+   ],
+   "imagen_contenedor": null,
+   "imagen_etiqueta": "sha256:bbb",
+   "imagenes": [
+    "sha256:bbb",
+    "sha256:lll"
+   ],
+   "local_noexiste": true,
+   "local_sin": false,
+   "propios": [
+    "sha256:d3"
+   ]
+  },
+  {
+   "consulta": null,
+   "contenedor": {
+    "Config": {
+     "Image": "miapp"
+    },
+    "Id": "f00dbabe12340000000000000000000000000000000000000000000000000000",
+    "Image": "sha256:lll",
+    "Name": "/web"
+   },
+   "estados": [
+    "local",
+    "local",
+    "local",
+    "local",
+    "local"
+   ],
+   "imagen_contenedor": "sha256:lll",
+   "imagen_etiqueta": "sha256:lll",
+   "imagenes": [
+    "sha256:bbb",
+    "sha256:lll"
+   ],
+   "local_noexiste": true,
+   "local_sin": true,
+   "propios": []
+  },
+  {
+   "consulta": null,
+   "contenedor": {
+    "Config": {
+     "Image": "nginx@sha256:d1"
+    },
+    "Id": "f00dbabe12340000000000000000000000000000000000000000000000000000",
+    "Image": "sha256:aaa",
+    "Name": "/web"
+   },
+   "estados": [
+    "fijada",
+    "fijada",
+    "fijada",
+    "fijada",
+    "fijada"
+   ],
+   "imagen_contenedor": null,
+   "imagen_etiqueta": null,
+   "imagenes": [
+    "sha256:bbb",
+    "sha256:lll"
+   ],
+   "local_noexiste": true,
+   "local_sin": true,
+   "propios": []
+  },
+  {
+   "consulta": null,
+   "contenedor": {
+    "Config": {
+     "Image": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    },
+    "Id": "f00dbabe12340000000000000000000000000000000000000000000000000000",
+    "Image": "sha256:aaa",
+    "Name": "/web"
+   },
+   "estados": [
+    "desconocido",
+    "desconocido",
+    "desconocido",
+    "desconocido",
+    "desconocido"
+   ],
+   "imagen_contenedor": null,
+   "imagen_etiqueta": null,
+   "imagenes": [
+    "sha256:bbb",
+    "sha256:lll"
+   ],
+   "local_noexiste": true,
+   "local_sin": true,
+   "propios": []
+  },
+  {
+   "consulta": null,
+   "contenedor": {
+    "Config": {
+     "Image": "otra:9"
+    },
+    "Id": "f00dbabe12340000000000000000000000000000000000000000000000000000",
+    "Image": "sha256:nada",
+    "Name": "/web"
+   },
+   "estados": [
+    "local",
+    "local",
+    "local",
+    "local",
+    "local"
+   ],
+   "imagen_contenedor": null,
+   "imagen_etiqueta": null,
+   "imagenes": [
+    "sha256:bbb",
+    "sha256:lll"
+   ],
+   "local_noexiste": true,
+   "local_sin": true,
+   "propios": []
+  },
+  {
+   "consulta": null,
+   "contenedor": {
+    "Config": {}
+   },
+   "estados": [
+    "local",
+    "local",
+    "local",
+    "local",
+    "local"
+   ],
+   "imagen_contenedor": null,
+   "imagen_etiqueta": null,
+   "imagenes": [
+    "sha256:bbb",
+    "sha256:lll"
+   ],
+   "local_noexiste": true,
+   "local_sin": true,
+   "propios": []
+  },
+  {
+   "consulta": "nginx:1.27",
+   "contenedor": {
+    "Config": {
+     "Image": "nginx:1.27"
+    },
+    "Id": "f00dbabe12340000000000000000000000000000000000000000000000000000",
+    "Image": "sha256:aaa",
+    "Name": "/web"
+   },
+   "estados": [
+    "pendiente",
+    "disponible",
+    "disponible",
+    "pendiente",
+    "disponible"
+   ],
+   "imagen_contenedor": "sha256:aaa",
+   "imagen_etiqueta": "sha256:bbb",
+   "imagenes": [
+    "sha256:aaa",
+    "sha256:bbb",
+    "sha256:lll"
+   ],
+   "local_noexiste": true,
+   "local_sin": false,
+   "propios": [
+    "sha256:d3"
+   ]
+  },
+  {
+   "consulta": "nginx:1.27",
+   "contenedor": {
+    "Config": {
+     "Image": "nginx:1.27"
+    },
+    "Id": "f00dbabe12340000000000000000000000000000000000000000000000000000",
+    "Image": "sha256:vieja",
+    "Name": "/web"
+   },
+   "estados": [
+    "desconocido",
+    "disponible",
+    "disponible",
+    "local",
+    "disponible"
+   ],
+   "imagen_contenedor": null,
+   "imagen_etiqueta": "sha256:bbb",
+   "imagenes": [
+    "sha256:aaa",
+    "sha256:bbb",
+    "sha256:lll"
+   ],
+   "local_noexiste": true,
+   "local_sin": false,
+   "propios": [
+    "sha256:d3"
+   ]
+  },
+  {
+   "consulta": null,
+   "contenedor": {
+    "Config": {
+     "Image": "miapp"
+    },
+    "Id": "f00dbabe12340000000000000000000000000000000000000000000000000000",
+    "Image": "sha256:lll",
+    "Name": "/web"
+   },
+   "estados": [
+    "local",
+    "local",
+    "local",
+    "local",
+    "local"
+   ],
+   "imagen_contenedor": "sha256:lll",
+   "imagen_etiqueta": "sha256:lll",
+   "imagenes": [
+    "sha256:aaa",
+    "sha256:bbb",
+    "sha256:lll"
+   ],
+   "local_noexiste": true,
+   "local_sin": true,
+   "propios": []
+  },
+  {
+   "consulta": null,
+   "contenedor": {
+    "Config": {
+     "Image": "nginx@sha256:d1"
+    },
+    "Id": "f00dbabe12340000000000000000000000000000000000000000000000000000",
+    "Image": "sha256:aaa",
+    "Name": "/web"
+   },
+   "estados": [
+    "fijada",
+    "fijada",
+    "fijada",
+    "fijada",
+    "fijada"
+   ],
+   "imagen_contenedor": "sha256:aaa",
+   "imagen_etiqueta": null,
+   "imagenes": [
+    "sha256:aaa",
+    "sha256:bbb",
+    "sha256:lll"
+   ],
+   "local_noexiste": true,
+   "local_sin": false,
+   "propios": [
+    "sha256:d1",
+    "sha256:d2"
+   ]
+  },
+  {
+   "consulta": null,
+   "contenedor": {
+    "Config": {
+     "Image": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    },
+    "Id": "f00dbabe12340000000000000000000000000000000000000000000000000000",
+    "Image": "sha256:aaa",
+    "Name": "/web"
+   },
+   "estados": [
+    "desconocido",
+    "desconocido",
+    "desconocido",
+    "desconocido",
+    "desconocido"
+   ],
+   "imagen_contenedor": "sha256:aaa",
+   "imagen_etiqueta": null,
+   "imagenes": [
+    "sha256:aaa",
+    "sha256:bbb",
+    "sha256:lll"
+   ],
+   "local_noexiste": true,
+   "local_sin": true,
+   "propios": []
+  },
+  {
+   "consulta": null,
+   "contenedor": {
+    "Config": {
+     "Image": "otra:9"
+    },
+    "Id": "f00dbabe12340000000000000000000000000000000000000000000000000000",
+    "Image": "sha256:nada",
+    "Name": "/web"
+   },
+   "estados": [
+    "local",
+    "local",
+    "local",
+    "local",
+    "local"
+   ],
+   "imagen_contenedor": null,
+   "imagen_etiqueta": null,
+   "imagenes": [
+    "sha256:aaa",
+    "sha256:bbb",
+    "sha256:lll"
+   ],
+   "local_noexiste": true,
+   "local_sin": true,
+   "propios": []
+  },
+  {
+   "consulta": null,
+   "contenedor": {
+    "Config": {}
+   },
+   "estados": [
+    "local",
+    "local",
+    "local",
+    "local",
+    "local"
+   ],
+   "imagen_contenedor": null,
+   "imagen_etiqueta": null,
+   "imagenes": [
+    "sha256:aaa",
+    "sha256:bbb",
+    "sha256:lll"
+   ],
+   "local_noexiste": true,
+   "local_sin": true,
+   "propios": []
+  }
+ ],
+ "cmds": {
+  "construir": "/usr/bin/docker build --pull -t mi:1 -f /srv/Dockerfile '/srv/mi app'",
+  "consultar_registros": "sh -c 'for r in \"$@\"; do echo \"@@contenedor-ssh@@ $r\"; \"$0\" buildx imagetools inspect --format \"{{json .Manifest}}\" \"$r\" 2>&1; done; true' /usr/bin/docker ghcr.io/a/b:1 'x y'",
+  "descargar": "/usr/bin/docker pull nginx:1",
+  "eliminar_imagen": "/usr/bin/docker image rm sha256:aaa",
+  "inspeccionar": "/usr/bin/docker inspect --type container abc 'd'\"'\"'e'",
+  "inspeccionar_imagenes": "/usr/bin/docker image inspect nginx:1 'a b'",
+  "leer": "LC_ALL=C cat -- '/srv/mi app/c.yaml'",
+  "reemplazar": "LC_ALL=C sh -c 'cp -p -- '\"'\"'/srv/mi app/c.yaml'\"'\"' '\"'\"'/srv/mi app/c.yaml.bak'\"'\"' && cat > '\"'\"'/srv/mi app/c.yaml'\"'\"''",
+  "restaurar": "LC_ALL=C sh -c 'cat -- /srv/c.yaml.bak > /srv/c.yaml'"
+ },
+ "contenedores": [
+  {
+   "Config": {
+    "Image": "nginx:1.27"
+   },
+   "Id": "f00dbabe12340000000000000000000000000000000000000000000000000000",
+   "Image": "sha256:aaa",
+   "Name": "/web"
+  },
+  {
+   "Config": {
+    "Image": "nginx:1.27"
+   },
+   "Id": "f00dbabe12340000000000000000000000000000000000000000000000000000",
+   "Image": "sha256:vieja",
+   "Name": "/web"
+  },
+  {
+   "Config": {
+    "Image": "miapp"
+   },
+   "Id": "f00dbabe12340000000000000000000000000000000000000000000000000000",
+   "Image": "sha256:lll",
+   "Name": "/web"
+  },
+  {
+   "Config": {
+    "Image": "nginx@sha256:d1"
+   },
+   "Id": "f00dbabe12340000000000000000000000000000000000000000000000000000",
+   "Image": "sha256:aaa",
+   "Name": "/web"
+  },
+  {
+   "Config": {
+    "Image": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+   },
+   "Id": "f00dbabe12340000000000000000000000000000000000000000000000000000",
+   "Image": "sha256:aaa",
+   "Name": "/web"
+  },
+  {
+   "Config": {
+    "Image": "otra:9"
+   },
+   "Id": "f00dbabe12340000000000000000000000000000000000000000000000000000",
+   "Image": "sha256:nada",
+   "Name": "/web"
+  },
+  {
+   "Config": {}
+  }
+ ],
+ "contenedores_run": {
+  "cmd_propio": {
+   "Config": {
+    "Cmd": [
+     "sh",
+     "-c",
+     "echo hola"
+    ],
+    "Entrypoint": [
+     "/entry.sh"
+    ],
+    "Env": [
+     "PATH=/bin",
+     "V=1"
+    ],
+    "ExposedPorts": {
+     "80/tcp": {}
+    },
+    "Healthcheck": {
+     "Test": [
+      "CMD",
+      "true"
+     ]
+    },
+    "Hostname": "abcdefabcdef",
+    "Image": "nginx",
+    "Labels": {
+     "m": "x"
+    },
+    "StopSignal": "SIGQUIT"
+   },
+   "HostConfig": {
+    "IpcMode": "private",
+    "LogConfig": {},
+    "MemorySwap": 5,
+    "NetworkMode": "default",
+    "PidsLimit": 0,
+    "RestartPolicy": {
+     "Name": "no"
+    },
+    "Runtime": "runc",
+    "ShmSize": 67108864
+   },
+   "Id": "abcdefabcdef1111111111111111111111111111111111111111111111111111",
+   "Image": "sha256:aaa",
+   "Name": "/simple",
+   "NetworkSettings": {
+    "Networks": {
+     "bridge": {
+      "Aliases": null
+     }
+    }
+   }
+  },
+  "container": {
+   "Config": {
+    "Cmd": [
+     "nginx",
+     "-g",
+     "daemon off;"
+    ],
+    "Entrypoint": [
+     "/entry.sh"
+    ],
+    "Env": [
+     "PATH=/bin",
+     "V=1"
+    ],
+    "ExposedPorts": {
+     "80/tcp": {}
+    },
+    "Healthcheck": {
+     "Test": [
+      "CMD",
+      "true"
+     ]
+    },
+    "Hostname": "otro",
+    "Image": "nginx",
+    "Labels": {
+     "m": "x"
+    },
+    "StopSignal": "SIGQUIT"
+   },
+   "HostConfig": {
+    "IpcMode": "host",
+    "LogConfig": {},
+    "MemorySwap": 5,
+    "NetworkMode": "container:abc",
+    "PidsLimit": 0,
+    "RestartPolicy": {
+     "Name": "no"
+    },
+    "Runtime": "runc",
+    "ShmSize": 67108864
+   },
+   "Id": "abcdefabcdef1111111111111111111111111111111111111111111111111111",
+   "Image": "sha256:aaa",
+   "Name": "/simple",
+   "NetworkSettings": {
+    "Networks": {
+     "bridge": {
+      "Aliases": null
+     }
+    }
+   }
+  },
+  "dos_redes_bridge": {
+   "Config": {
+    "Cmd": [
+     "nginx",
+     "-g",
+     "daemon off;"
+    ],
+    "Entrypoint": [
+     "/entry.sh"
+    ],
+    "Env": [
+     "PATH=/bin",
+     "V=1"
+    ],
+    "ExposedPorts": {
+     "80/tcp": {}
+    },
+    "Healthcheck": {
+     "Test": [
+      "CMD",
+      "true"
+     ]
+    },
+    "Hostname": "abcdefabcdef",
+    "Image": "nginx",
+    "Labels": {
+     "m": "x"
+    },
+    "StopSignal": "SIGQUIT"
+   },
+   "HostConfig": {
+    "IpcMode": "private",
+    "LogConfig": {},
+    "MemorySwap": 5,
+    "NetworkMode": "default",
+    "PidsLimit": 0,
+    "RestartPolicy": {
+     "Name": "no"
+    },
+    "Runtime": "runc",
+    "ShmSize": 67108864
+   },
+   "Id": "abcdefabcdef1111111111111111111111111111111111111111111111111111",
+   "Image": "sha256:aaa",
+   "Name": "/simple",
+   "NetworkSettings": {
+    "Networks": {
+     "bridge": {},
+     "extra": {
+      "Aliases": [
+       "simple",
+       "ex"
+      ]
+     }
+    }
+   }
+  },
+  "entry_propio": {
+   "Config": {
+    "Cmd": [
+     "x"
+    ],
+    "Entrypoint": [
+     "/otro.sh",
+     "arg 1"
+    ],
+    "Env": [
+     "PATH=/bin",
+     "V=1"
+    ],
+    "ExposedPorts": {
+     "80/tcp": {}
+    },
+    "Healthcheck": {
+     "Test": [
+      "CMD",
+      "true"
+     ]
+    },
+    "Hostname": "abcdefabcdef",
+    "Image": "nginx",
+    "Labels": {
+     "m": "x"
+    },
+    "StopSignal": "SIGQUIT"
+   },
+   "HostConfig": {
+    "IpcMode": "private",
+    "LogConfig": {},
+    "MemorySwap": 5,
+    "NetworkMode": "default",
+    "PidsLimit": 0,
+    "RestartPolicy": {
+     "Name": "no"
+    },
+    "Runtime": "runc",
+    "ShmSize": 67108864
+   },
+   "Id": "abcdefabcdef1111111111111111111111111111111111111111111111111111",
+   "Image": "sha256:aaa",
+   "Name": "/simple",
+   "NetworkSettings": {
+    "Networks": {
+     "bridge": {
+      "Aliases": null
+     }
+    }
+   }
+  },
+  "host": {
+   "Config": {
+    "Cmd": [
+     "nginx",
+     "-g",
+     "daemon off;"
+    ],
+    "Entrypoint": [
+     "/entry.sh"
+    ],
+    "Env": [
+     "PATH=/bin",
+     "V=1"
+    ],
+    "ExposedPorts": {
+     "80/tcp": {}
+    },
+    "Healthcheck": {
+     "Test": [
+      "CMD",
+      "true"
+     ]
+    },
+    "Hostname": "otro",
+    "Image": "nginx",
+    "Labels": {
+     "m": "x"
+    },
+    "StopSignal": "SIGQUIT"
+   },
+   "HostConfig": {
+    "IpcMode": "private",
+    "LogConfig": {},
+    "MemorySwap": 5,
+    "NetworkMode": "host",
+    "PidsLimit": 0,
+    "RestartPolicy": {
+     "Name": "no"
+    },
+    "Runtime": "runc",
+    "ShmSize": 67108864
+   },
+   "Id": "abcdefabcdef1111111111111111111111111111111111111111111111111111",
+   "Image": "sha256:aaa",
+   "Name": "/simple",
+   "NetworkSettings": {
+    "Networks": {
+     "bridge": {
+      "Aliases": null
+     }
+    }
+   }
+  },
+  "minimo": {
+   "Config": {
+    "Cmd": [
+     "nginx",
+     "-g",
+     "daemon off;"
+    ],
+    "Entrypoint": [
+     "/entry.sh"
+    ],
+    "Env": [
+     "PATH=/bin",
+     "V=1"
+    ],
+    "ExposedPorts": {
+     "80/tcp": {}
+    },
+    "Healthcheck": {
+     "Test": [
+      "CMD",
+      "true"
+     ]
+    },
+    "Hostname": "abcdefabcdef",
+    "Image": "nginx",
+    "Labels": {
+     "m": "x"
+    },
+    "StopSignal": "SIGQUIT"
+   },
+   "HostConfig": {
+    "IpcMode": "private",
+    "LogConfig": {},
+    "MemorySwap": 5,
+    "NetworkMode": "default",
+    "PidsLimit": 0,
+    "RestartPolicy": {
+     "Name": "no"
+    },
+    "Runtime": "runc",
+    "ShmSize": 67108864
+   },
+   "Id": "abcdefabcdef1111111111111111111111111111111111111111111111111111",
+   "Image": "sha256:aaa",
+   "Name": "/simple",
+   "NetworkSettings": {
+    "Networks": {
+     "bridge": {
+      "Aliases": null
+     }
+    }
+   }
+  },
+  "reinicio": {
+   "Config": {
+    "Cmd": [
+     "nginx",
+     "-g",
+     "daemon off;"
+    ],
+    "Entrypoint": [
+     "/entry.sh"
+    ],
+    "Env": [
+     "PATH=/bin",
+     "V=1"
+    ],
+    "ExposedPorts": {
+     "80/tcp": {}
+    },
+    "Healthcheck": {
+     "Test": [
+      "CMD",
+      "true"
+     ]
+    },
+    "Hostname": "abcdefabcdef",
+    "Image": "nginx",
+    "Labels": {
+     "m": "x"
+    },
+    "StopSignal": "SIGQUIT"
+   },
+   "HostConfig": {
+    "IpcMode": "private",
+    "LogConfig": {},
+    "Memory": 0,
+    "MemorySwap": 5,
+    "NanoCpus": 500000000,
+    "NetworkMode": "default",
+    "PidsLimit": 0,
+    "RestartPolicy": {
+     "MaximumRetryCount": 0,
+     "Name": "unless-stopped"
+    },
+    "Runtime": "runc",
+    "ShmSize": 67108864
+   },
+   "Id": "abcdefabcdef1111111111111111111111111111111111111111111111111111",
+   "Image": "sha256:aaa",
+   "Name": "/simple",
+   "NetworkSettings": {
+    "Networks": {
+     "bridge": {
+      "Aliases": null
+     }
+    }
+   }
+  },
+  "reinicio_fallo": {
+   "Config": {
+    "Cmd": [
+     "nginx",
+     "-g",
+     "daemon off;"
+    ],
+    "Entrypoint": [
+     "/entry.sh"
+    ],
+    "Env": [
+     "PATH=/bin",
+     "V=1"
+    ],
+    "ExposedPorts": {
+     "80/tcp": {}
+    },
+    "Healthcheck": {
+     "Test": [
+      "CMD",
+      "true"
+     ]
+    },
+    "Hostname": "abcdefabcdef",
+    "Image": "nginx",
+    "Labels": {
+     "m": "x"
+    },
+    "StopSignal": "SIGQUIT"
+   },
+   "HostConfig": {
+    "IpcMode": "private",
+    "LogConfig": {},
+    "MemorySwap": 5,
+    "NanoCpus": 250000000,
+    "NetworkMode": "default",
+    "PidsLimit": 0,
+    "RestartPolicy": {
+     "MaximumRetryCount": 0,
+     "Name": "on-failure"
+    },
+    "Runtime": "runc",
+    "ShmSize": 67108864
+   },
+   "Id": "abcdefabcdef1111111111111111111111111111111111111111111111111111",
+   "Image": "sha256:aaa",
+   "Name": "/simple",
+   "NetworkSettings": {
+    "Networks": {
+     "bridge": {
+      "Aliases": null
+     }
+    }
+   }
+  },
+  "rico": {
+   "Config": {
+    "Cmd": [
+     "nginx",
+     "-g",
+     "daemon off;",
+     "--x=$HOME"
+    ],
+    "Domainname": "ejemplo.org",
+    "Entrypoint": [
+     "/entry.sh"
+    ],
+    "Env": [
+     "PATH=/bin",
+     "V=1",
+     "CLAVE=con espacio y 'comilla'"
+    ],
+    "ExposedPorts": {
+     "80/tcp": {},
+     "9000/udp": {}
+    },
+    "Healthcheck": {
+     "Interval": 30000000000,
+     "Retries": 3,
+     "StartPeriod": 0,
+     "Test": [
+      "CMD",
+      "curl",
+      "-f",
+      "http://localhost/a b"
+     ],
+     "Timeout": 1500000000
+    },
+    "Hostname": "servidor-web",
+    "Image": "nginx:1.27",
+    "Labels": {
+     "a": "1",
+     "m": "x",
+     "z": "nuevo valor"
+    },
+    "OpenStdin": true,
+    "StopSignal": "SIGTERM",
+    "StopTimeout": 0,
+    "Tty": true,
+    "User": "www",
+    "WorkingDir": "/app"
+   },
+   "HostConfig": {
+    "Binds": [
+     "/srv/datos:/datos:ro",
+     "vol:/v",
+     "solo"
+    ],
+    "CapAdd": [
+     "NET_ADMIN"
+    ],
+    "CapDrop": [
+     "ALL"
+    ],
+    "CgroupParent": "/grupo",
+    "CpuPeriod": 100000,
+    "CpuQuota": 50000,
+    "CpuShares": 512,
+    "CpusetCpus": "0-1",
+    "DeviceRequests": [
+     {
+      "Count": -1
+     }
+    ],
+    "Devices": [
+     {
+      "CgroupPermissions": "",
+      "PathInContainer": "/dev/b",
+      "PathOnHost": "/dev/a"
+     }
+    ],
+    "Dns": [
+     "1.1.1.1"
+    ],
+    "DnsOptions": [
+     "ndots:2"
+    ],
+    "DnsSearch": [
+     "lan"
+    ],
+    "ExtraHosts": [
+     "bd:10.0.0.2"
+    ],
+    "GroupAdd": [
+     "audio"
+    ],
+    "Init": true,
+    "IpcMode": "container:abc",
+    "Links": [
+     "/x:/y"
+    ],
+    "LogConfig": {
+     "Config": {
+      "max-file": "3",
+      "max-size": "10m"
+     },
+     "Type": "json-file"
+    },
+    "Memory": 536870912,
+    "MemoryReservation": 1000,
+    "MemorySwap": 1073741824,
+    "NanoCpus": 1500000000,
+    "NetworkMode": "frente",
+    "OomKillDisable": true,
+    "PidMode": "host",
+    "PidsLimit": 100,
+    "PortBindings": {
+     "443/tcp": [
+      {
+       "HostIp": "127.0.0.1",
+       "HostPort": ""
+      }
+     ],
+     "53/udp": null,
+     "80/tcp": [
+      {
+       "HostIp": "0.0.0.0",
+       "HostPort": "8080"
+      },
+      {
+       "HostIp": "::1",
+       "HostPort": "8081"
+      }
+     ],
+     "9/tcp": [
+      {
+       "HostIp": "",
+       "HostPort": ""
+      }
+     ]
+    },
+    "Privileged": true,
+    "PublishAllPorts": true,
+    "ReadonlyRootfs": true,
+    "RestartPolicy": {
+     "MaximumRetryCount": 5,
+     "Name": "on-failure"
+    },
+    "Runtime": "runsc",
+    "SecurityOpt": [
+     "no-new-privileges:true"
+    ],
+    "ShmSize": 1000000,
+    "Sysctls": {
+     "net.a": "1",
+     "net.b": "2"
+    },
+    "Tmpfs": {
+     "/run": "",
+     "/tmp": "size=64m"
+    },
+    "UTSMode": "host",
+    "Ulimits": [
+     {
+      "Hard": 2048,
+      "Name": "nofile",
+      "Soft": 1024
+     }
+    ],
+    "UsernsMode": "host",
+    "VolumesFrom": [
+     "otro:ro"
+    ]
+   },
+   "Id": "f00dbabe12340000000000000000000000000000000000000000000000000000",
+   "Image": "sha256:aaa",
+   "Mounts": [
+    {
+     "Destination": "/datos",
+     "RW": false,
+     "Source": "/srv/datos",
+     "Type": "bind"
+    },
+    {
+     "Destination": "/var/lib",
+     "Name": "anonimo123",
+     "RW": true,
+     "Type": "volume"
+    },
+    {
+     "Destination": "/etc/x",
+     "RW": false,
+     "Source": "/etc/x",
+     "Type": "bind"
+    },
+    {
+     "Destination": "/tmp",
+     "Type": "tmpfs"
+    },
+    {
+     "Destination": "/pipe",
+     "Type": "npipe"
+    },
+    {
+     "Destination": "/v",
+     "Name": "vol",
+     "Type": "volume"
+    }
+   ],
+   "Name": "/mi web",
+   "NetworkSettings": {
+    "Networks": {
+     "atras": {
+      "Aliases": [
+       "alias2"
+      ],
+      "IPAMConfig": null
+     },
+     "frente": {
+      "Aliases": [
+       "mi web",
+       "f00dbabe1234",
+       "alias1"
+      ],
+      "IPAMConfig": {
+       "IPv4Address": "10.1.0.5",
+       "IPv6Address": "fd00::5"
+      }
+     },
+     "zeta": {}
+    }
+   }
+  },
+  "rm": {
+   "Config": {
+    "Cmd": [
+     "nginx",
+     "-g",
+     "daemon off;"
+    ],
+    "Entrypoint": [
+     "/entry.sh"
+    ],
+    "Env": [
+     "PATH=/bin",
+     "V=1"
+    ],
+    "ExposedPorts": {
+     "80/tcp": {}
+    },
+    "Healthcheck": {
+     "Test": [
+      "CMD",
+      "true"
+     ]
+    },
+    "Hostname": "abcdefabcdef",
+    "Image": "nginx",
+    "Labels": {
+     "m": "x"
+    },
+    "StopSignal": "SIGQUIT"
+   },
+   "HostConfig": {
+    "AutoRemove": true,
+    "IpcMode": "private",
+    "LogConfig": {},
+    "MemorySwap": 5,
+    "NetworkMode": "default",
+    "PidsLimit": 0,
+    "RestartPolicy": {
+     "Name": "no"
+    },
+    "Runtime": "runc",
+    "ShmSize": 67108864
+   },
+   "Id": "abcdefabcdef1111111111111111111111111111111111111111111111111111",
+   "Image": "sha256:aaa",
+   "Name": "/simple",
+   "NetworkSettings": {
+    "Networks": {
+     "bridge": {
+      "Aliases": null
+     }
+    }
+   }
+  },
+  "salud_none": {
+   "Config": {
+    "Cmd": [
+     "nginx",
+     "-g",
+     "daemon off;"
+    ],
+    "Entrypoint": [
+     "/entry.sh"
+    ],
+    "Env": [
+     "PATH=/bin",
+     "V=1"
+    ],
+    "ExposedPorts": {
+     "80/tcp": {}
+    },
+    "Healthcheck": {
+     "Test": [
+      "NONE"
+     ]
+    },
+    "Hostname": "abcdefabcdef",
+    "Image": "nginx",
+    "Labels": {
+     "m": "x"
+    },
+    "StopSignal": "SIGQUIT"
+   },
+   "HostConfig": {
+    "IpcMode": "private",
+    "LogConfig": {},
+    "MemorySwap": 5,
+    "NetworkMode": "default",
+    "PidsLimit": 0,
+    "RestartPolicy": {
+     "Name": "no"
+    },
+    "Runtime": "runc",
+    "ShmSize": 67108864
+   },
+   "Id": "abcdefabcdef1111111111111111111111111111111111111111111111111111",
+   "Image": "sha256:aaa",
+   "Name": "/simple",
+   "NetworkSettings": {
+    "Networks": {
+     "bridge": {
+      "Aliases": null
+     }
+    }
+   }
+  },
+  "salud_rara": {
+   "Config": {
+    "Cmd": [
+     "nginx",
+     "-g",
+     "daemon off;"
+    ],
+    "Entrypoint": [
+     "/entry.sh"
+    ],
+    "Env": [
+     "PATH=/bin",
+     "V=1"
+    ],
+    "ExposedPorts": {
+     "80/tcp": {}
+    },
+    "Healthcheck": {
+     "Test": [
+      "OTRA"
+     ]
+    },
+    "Hostname": "abcdefabcdef",
+    "Image": "nginx",
+    "Labels": {
+     "m": "x"
+    },
+    "StopSignal": "SIGQUIT"
+   },
+   "HostConfig": {
+    "IpcMode": "private",
+    "LogConfig": {},
+    "MemorySwap": 5,
+    "NetworkMode": "default",
+    "PidsLimit": 0,
+    "RestartPolicy": {
+     "Name": "no"
+    },
+    "Runtime": "runc",
+    "ShmSize": 67108864
+   },
+   "Id": "abcdefabcdef1111111111111111111111111111111111111111111111111111",
+   "Image": "sha256:aaa",
+   "Name": "/simple",
+   "NetworkSettings": {
+    "Networks": {
+     "bridge": {
+      "Aliases": null
+     }
+    }
+   }
+  },
+  "salud_shell": {
+   "Config": {
+    "Cmd": [
+     "nginx",
+     "-g",
+     "daemon off;"
+    ],
+    "Entrypoint": [
+     "/entry.sh"
+    ],
+    "Env": [
+     "PATH=/bin",
+     "V=1"
+    ],
+    "ExposedPorts": {
+     "80/tcp": {}
+    },
+    "Healthcheck": {
+     "Interval": 500000000,
+     "Retries": 0,
+     "Test": [
+      "CMD-SHELL",
+      "curl -f x || exit 1"
+     ],
+     "Timeout": 123456789012
+    },
+    "Hostname": "abcdefabcdef",
+    "Image": "nginx",
+    "Labels": {
+     "m": "x"
+    },
+    "StopSignal": "SIGQUIT"
+   },
+   "HostConfig": {
+    "IpcMode": "private",
+    "LogConfig": {},
+    "MemorySwap": 5,
+    "NetworkMode": "default",
+    "PidsLimit": 0,
+    "RestartPolicy": {
+     "Name": "no"
+    },
+    "Runtime": "runc",
+    "ShmSize": 67108864
+   },
+   "Id": "abcdefabcdef1111111111111111111111111111111111111111111111111111",
+   "Image": "sha256:aaa",
+   "Name": "/simple",
+   "NetworkSettings": {
+    "Networks": {
+     "bridge": {
+      "Aliases": null
+     }
+    }
+   }
+  },
+  "sin_entry": {
+   "Config": {
+    "Cmd": null,
+    "Entrypoint": null,
+    "Env": [
+     "PATH=/bin",
+     "V=1"
+    ],
+    "ExposedPorts": {
+     "80/tcp": {}
+    },
+    "Healthcheck": {
+     "Test": [
+      "CMD",
+      "true"
+     ]
+    },
+    "Hostname": "abcdefabcdef",
+    "Image": "nginx",
+    "Labels": {
+     "m": "x"
+    },
+    "StopSignal": "SIGQUIT"
+   },
+   "HostConfig": {
+    "IpcMode": "private",
+    "LogConfig": {},
+    "MemorySwap": 5,
+    "NetworkMode": "default",
+    "PidsLimit": 0,
+    "RestartPolicy": {
+     "Name": "no"
+    },
+    "Runtime": "runc",
+    "ShmSize": 67108864
+   },
+   "Id": "abcdefabcdef1111111111111111111111111111111111111111111111111111",
+   "Image": "sha256:aaa",
+   "Name": "/simple",
+   "NetworkSettings": {
+    "Networks": {
+     "bridge": {
+      "Aliases": null
+     }
+    }
+   }
+  }
+ },
+ "creados": {
+  "cmd_propio/con_base": {
+   "args": [
+    "--name",
+    "simple",
+    "nginx:1.28",
+    "sh",
+    "-c",
+    "echo hola"
+   ],
+   "avisos": [],
+   "conexiones": []
+  },
+  "cmd_propio/sin_base": {
+   "args": [
+    "--name",
+    "simple",
+    "--env",
+    "PATH=/bin",
+    "--env",
+    "V=1",
+    "--label",
+    "m=x",
+    "--expose",
+    "80/tcp",
+    "--stop-signal",
+    "SIGQUIT",
+    "--health-cmd",
+    "true",
+    "--entrypoint",
+    "/entry.sh",
+    "nginx:1.28",
+    "sh",
+    "-c",
+    "echo hola"
+   ],
+   "avisos": [],
+   "conexiones": []
+  },
+  "container/con_base": {
+   "args": [
+    "--name",
+    "simple",
+    "--network",
+    "container:abc",
+    "--ipc",
+    "host",
+    "nginx:1.28"
+   ],
+   "avisos": [],
+   "conexiones": []
+  },
+  "container/sin_base": {
+   "args": [
+    "--name",
+    "simple",
+    "--env",
+    "PATH=/bin",
+    "--env",
+    "V=1",
+    "--label",
+    "m=x",
+    "--expose",
+    "80/tcp",
+    "--stop-signal",
+    "SIGQUIT",
+    "--health-cmd",
+    "true",
+    "--network",
+    "container:abc",
+    "--ipc",
+    "host",
+    "--entrypoint",
+    "/entry.sh",
+    "nginx:1.28",
+    "nginx",
+    "-g",
+    "daemon off;"
+   ],
+   "avisos": [],
+   "conexiones": []
+  },
+  "dos_redes_bridge/con_base": {
+   "args": [
+    "--name",
+    "simple",
+    "--network",
+    "bridge",
+    "nginx:1.28"
+   ],
+   "avisos": [],
+   "conexiones": [
+    [
+     "--alias",
+     "ex",
+     "extra",
+     "simple"
+    ]
+   ]
+  },
+  "dos_redes_bridge/sin_base": {
+   "args": [
+    "--name",
+    "simple",
+    "--env",
+    "PATH=/bin",
+    "--env",
+    "V=1",
+    "--label",
+    "m=x",
+    "--expose",
+    "80/tcp",
+    "--stop-signal",
+    "SIGQUIT",
+    "--health-cmd",
+    "true",
+    "--network",
+    "bridge",
+    "--entrypoint",
+    "/entry.sh",
+    "nginx:1.28",
+    "nginx",
+    "-g",
+    "daemon off;"
+   ],
+   "avisos": [],
+   "conexiones": [
+    [
+     "--alias",
+     "ex",
+     "extra",
+     "simple"
+    ]
+   ]
+  },
+  "entry_propio/con_base": {
+   "args": [
+    "--name",
+    "simple",
+    "--entrypoint",
+    "/otro.sh",
+    "nginx:1.28",
+    "arg 1",
+    "x"
+   ],
+   "avisos": [],
+   "conexiones": []
+  },
+  "entry_propio/sin_base": {
+   "args": [
+    "--name",
+    "simple",
+    "--env",
+    "PATH=/bin",
+    "--env",
+    "V=1",
+    "--label",
+    "m=x",
+    "--expose",
+    "80/tcp",
+    "--stop-signal",
+    "SIGQUIT",
+    "--health-cmd",
+    "true",
+    "--entrypoint",
+    "/otro.sh",
+    "nginx:1.28",
+    "arg 1",
+    "x"
+   ],
+   "avisos": [],
+   "conexiones": []
+  },
+  "host/con_base": {
+   "args": [
+    "--name",
+    "simple",
+    "--hostname",
+    "otro",
+    "--network",
+    "host",
+    "nginx:1.28"
+   ],
+   "avisos": [],
+   "conexiones": []
+  },
+  "host/sin_base": {
+   "args": [
+    "--name",
+    "simple",
+    "--hostname",
+    "otro",
+    "--env",
+    "PATH=/bin",
+    "--env",
+    "V=1",
+    "--label",
+    "m=x",
+    "--expose",
+    "80/tcp",
+    "--stop-signal",
+    "SIGQUIT",
+    "--health-cmd",
+    "true",
+    "--network",
+    "host",
+    "--entrypoint",
+    "/entry.sh",
+    "nginx:1.28",
+    "nginx",
+    "-g",
+    "daemon off;"
+   ],
+   "avisos": [],
+   "conexiones": []
+  },
+  "minimo/con_base": {
+   "args": [
+    "--name",
+    "simple",
+    "nginx:1.28"
+   ],
+   "avisos": [],
+   "conexiones": []
+  },
+  "minimo/sin_base": {
+   "args": [
+    "--name",
+    "simple",
+    "--env",
+    "PATH=/bin",
+    "--env",
+    "V=1",
+    "--label",
+    "m=x",
+    "--expose",
+    "80/tcp",
+    "--stop-signal",
+    "SIGQUIT",
+    "--health-cmd",
+    "true",
+    "--entrypoint",
+    "/entry.sh",
+    "nginx:1.28",
+    "nginx",
+    "-g",
+    "daemon off;"
+   ],
+   "avisos": [],
+   "conexiones": []
+  },
+  "reinicio/con_base": {
+   "args": [
+    "--name",
+    "simple",
+    "--restart",
+    "unless-stopped",
+    "--cpus",
+    "0.5",
+    "nginx:1.28"
+   ],
+   "avisos": [],
+   "conexiones": []
+  },
+  "reinicio/sin_base": {
+   "args": [
+    "--name",
+    "simple",
+    "--env",
+    "PATH=/bin",
+    "--env",
+    "V=1",
+    "--label",
+    "m=x",
+    "--expose",
+    "80/tcp",
+    "--stop-signal",
+    "SIGQUIT",
+    "--health-cmd",
+    "true",
+    "--restart",
+    "unless-stopped",
+    "--cpus",
+    "0.5",
+    "--entrypoint",
+    "/entry.sh",
+    "nginx:1.28",
+    "nginx",
+    "-g",
+    "daemon off;"
+   ],
+   "avisos": [],
+   "conexiones": []
+  },
+  "reinicio_fallo/con_base": {
+   "args": [
+    "--name",
+    "simple",
+    "--restart",
+    "on-failure",
+    "--cpus",
+    "0.25",
+    "nginx:1.28"
+   ],
+   "avisos": [],
+   "conexiones": []
+  },
+  "reinicio_fallo/sin_base": {
+   "args": [
+    "--name",
+    "simple",
+    "--env",
+    "PATH=/bin",
+    "--env",
+    "V=1",
+    "--label",
+    "m=x",
+    "--expose",
+    "80/tcp",
+    "--stop-signal",
+    "SIGQUIT",
+    "--health-cmd",
+    "true",
+    "--restart",
+    "on-failure",
+    "--cpus",
+    "0.25",
+    "--entrypoint",
+    "/entry.sh",
+    "nginx:1.28",
+    "nginx",
+    "-g",
+    "daemon off;"
+   ],
+   "avisos": [],
+   "conexiones": []
+  },
+  "rico/con_base": {
+   "args": [
+    "--name",
+    "mi web",
+    "--hostname",
+    "servidor-web",
+    "--domainname",
+    "ejemplo.org",
+    "--user",
+    "www",
+    "--workdir",
+    "/app",
+    "--env",
+    "CLAVE=con espacio y 'comilla'",
+    "--label",
+    "a=1",
+    "--label",
+    "z=nuevo valor",
+    "--expose",
+    "9000/udp",
+    "--tty",
+    "--interactive",
+    "--stop-signal",
+    "SIGTERM",
+    "--stop-timeout",
+    "0",
+    "--health-cmd",
+    "curl -f 'http://localhost/a b'",
+    "--health-interval",
+    "30s",
+    "--health-timeout",
+    "1.5s",
+    "--health-retries",
+    "3",
+    "--volume",
+    "/srv/datos:/datos:ro",
+    "--volume",
+    "vol:/v",
+    "--volume",
+    "solo",
+    "--volume",
+    "anonimo123:/var/lib",
+    "--volume",
+    "/etc/x:/etc/x:ro",
+    "--tmpfs",
+    "/run",
+    "--tmpfs",
+    "/tmp:size=64m",
+    "--volumes-from",
+    "otro:ro",
+    "--publish",
+    "127.0.0.1::443/tcp",
+    "--publish",
+    "53/udp",
+    "--publish",
+    "8080:80/tcp",
+    "--publish",
+    "[::1]:8081:80/tcp",
+    "--publish",
+    "9/tcp",
+    "--publish-all",
+    "--network",
+    "frente",
+    "--ip",
+    "10.1.0.5",
+    "--ip6",
+    "fd00::5",
+    "--network-alias",
+    "alias1",
+    "--dns",
+    "1.1.1.1",
+    "--dns-search",
+    "lan",
+    "--dns-option",
+    "ndots:2",
+    "--add-host",
+    "bd:10.0.0.2",
+    "--restart",
+    "on-failure:5",
+    "--privileged",
+    "--cap-add",
+    "NET_ADMIN",
+    "--cap-drop",
+    "ALL",
+    "--security-opt",
+    "no-new-privileges:true",
+    "--device",
+    "/dev/a:/dev/b:rwm",
+    "--group-add",
+    "audio",
+    "--sysctl",
+    "net.a=1",
+    "--sysctl",
+    "net.b=2",
+    "--ulimit",
+    "nofile=1024:2048",
+    "--pid",
+    "host",
+    "--uts",
+    "host",
+    "--userns",
+    "host",
+    "--cgroup-parent",
+    "/grupo",
+    "--ipc",
+    "container:abc",
+    "--init",
+    "--read-only",
+    "--oom-kill-disable",
+    "--runtime",
+    "runsc",
+    "--memory",
+    "536870912",
+    "--memory-reservation",
+    "1000",
+    "--cpu-shares",
+    "512",
+    "--cpu-period",
+    "100000",
+    "--cpu-quota",
+    "50000",
+    "--memory-swap",
+    "1073741824",
+    "--cpus",
+    "1.5",
+    "--cpuset-cpus",
+    "0-1",
+    "--pids-limit",
+    "100",
+    "--shm-size",
+    "1000000",
+    "--log-driver",
+    "json-file",
+    "--log-opt",
+    "max-file=3",
+    "--log-opt",
+    "max-size=10m",
+    "nginx:1.28",
+    "nginx",
+    "-g",
+    "daemon off;",
+    "--x=$HOME"
+   ],
+   "avisos": [
+    "El montaje de tipo npipe en /pipe no se conserva.",
+    "Los enlaces antiguos (--link) no se conservan; use una red propia.",
+    "El acceso a GPU (--gpus) no se conserva."
+   ],
+   "conexiones": [
+    [
+     "--alias",
+     "alias2",
+     "atras",
+     "mi web"
+    ],
+    [
+     "zeta",
+     "mi web"
+    ]
+   ]
+  },
+  "rico/sin_base": {
+   "args": [
+    "--name",
+    "mi web",
+    "--hostname",
+    "servidor-web",
+    "--domainname",
+    "ejemplo.org",
+    "--user",
+    "www",
+    "--workdir",
+    "/app",
+    "--env",
+    "PATH=/bin",
+    "--env",
+    "V=1",
+    "--env",
+    "CLAVE=con espacio y 'comilla'",
+    "--label",
+    "a=1",
+    "--label",
+    "m=x",
+    "--label",
+    "z=nuevo valor",
+    "--expose",
+    "80/tcp",
+    "--expose",
+    "9000/udp",
+    "--tty",
+    "--interactive",
+    "--stop-signal",
+    "SIGTERM",
+    "--stop-timeout",
+    "0",
+    "--health-cmd",
+    "curl -f 'http://localhost/a b'",
+    "--health-interval",
+    "30s",
+    "--health-timeout",
+    "1.5s",
+    "--health-retries",
+    "3",
+    "--volume",
+    "/srv/datos:/datos:ro",
+    "--volume",
+    "vol:/v",
+    "--volume",
+    "solo",
+    "--volume",
+    "anonimo123:/var/lib",
+    "--volume",
+    "/etc/x:/etc/x:ro",
+    "--tmpfs",
+    "/run",
+    "--tmpfs",
+    "/tmp:size=64m",
+    "--volumes-from",
+    "otro:ro",
+    "--publish",
+    "127.0.0.1::443/tcp",
+    "--publish",
+    "53/udp",
+    "--publish",
+    "8080:80/tcp",
+    "--publish",
+    "[::1]:8081:80/tcp",
+    "--publish",
+    "9/tcp",
+    "--publish-all",
+    "--network",
+    "frente",
+    "--ip",
+    "10.1.0.5",
+    "--ip6",
+    "fd00::5",
+    "--network-alias",
+    "alias1",
+    "--dns",
+    "1.1.1.1",
+    "--dns-search",
+    "lan",
+    "--dns-option",
+    "ndots:2",
+    "--add-host",
+    "bd:10.0.0.2",
+    "--restart",
+    "on-failure:5",
+    "--privileged",
+    "--cap-add",
+    "NET_ADMIN",
+    "--cap-drop",
+    "ALL",
+    "--security-opt",
+    "no-new-privileges:true",
+    "--device",
+    "/dev/a:/dev/b:rwm",
+    "--group-add",
+    "audio",
+    "--sysctl",
+    "net.a=1",
+    "--sysctl",
+    "net.b=2",
+    "--ulimit",
+    "nofile=1024:2048",
+    "--pid",
+    "host",
+    "--uts",
+    "host",
+    "--userns",
+    "host",
+    "--cgroup-parent",
+    "/grupo",
+    "--ipc",
+    "container:abc",
+    "--init",
+    "--read-only",
+    "--oom-kill-disable",
+    "--runtime",
+    "runsc",
+    "--memory",
+    "536870912",
+    "--memory-reservation",
+    "1000",
+    "--cpu-shares",
+    "512",
+    "--cpu-period",
+    "100000",
+    "--cpu-quota",
+    "50000",
+    "--memory-swap",
+    "1073741824",
+    "--cpus",
+    "1.5",
+    "--cpuset-cpus",
+    "0-1",
+    "--pids-limit",
+    "100",
+    "--shm-size",
+    "1000000",
+    "--log-driver",
+    "json-file",
+    "--log-opt",
+    "max-file=3",
+    "--log-opt",
+    "max-size=10m",
+    "--entrypoint",
+    "/entry.sh",
+    "nginx:1.28",
+    "nginx",
+    "-g",
+    "daemon off;",
+    "--x=$HOME"
+   ],
+   "avisos": [
+    "El montaje de tipo npipe en /pipe no se conserva.",
+    "Los enlaces antiguos (--link) no se conservan; use una red propia.",
+    "El acceso a GPU (--gpus) no se conserva."
+   ],
+   "conexiones": [
+    [
+     "--alias",
+     "alias2",
+     "atras",
+     "mi web"
+    ],
+    [
+     "zeta",
+     "mi web"
+    ]
+   ]
+  },
+  "rm/con_base": {
+   "error": "El contenedor se creó con --rm: al detenerlo, Docker lo borra, así que no se puede recrear de forma segura."
+  },
+  "rm/sin_base": {
+   "error": "El contenedor se creó con --rm: al detenerlo, Docker lo borra, así que no se puede recrear de forma segura."
+  },
+  "salud_none/con_base": {
+   "args": [
+    "--name",
+    "simple",
+    "--no-healthcheck",
+    "nginx:1.28"
+   ],
+   "avisos": [],
+   "conexiones": []
+  },
+  "salud_none/sin_base": {
+   "args": [
+    "--name",
+    "simple",
+    "--env",
+    "PATH=/bin",
+    "--env",
+    "V=1",
+    "--label",
+    "m=x",
+    "--expose",
+    "80/tcp",
+    "--stop-signal",
+    "SIGQUIT",
+    "--no-healthcheck",
+    "--entrypoint",
+    "/entry.sh",
+    "nginx:1.28",
+    "nginx",
+    "-g",
+    "daemon off;"
+   ],
+   "avisos": [],
+   "conexiones": []
+  },
+  "salud_rara/con_base": {
+   "args": [
+    "--name",
+    "simple",
+    "nginx:1.28"
+   ],
+   "avisos": [
+    "La comprobación de salud propia del contenedor no se conserva."
+   ],
+   "conexiones": []
+  },
+  "salud_rara/sin_base": {
+   "args": [
+    "--name",
+    "simple",
+    "--env",
+    "PATH=/bin",
+    "--env",
+    "V=1",
+    "--label",
+    "m=x",
+    "--expose",
+    "80/tcp",
+    "--stop-signal",
+    "SIGQUIT",
+    "--entrypoint",
+    "/entry.sh",
+    "nginx:1.28",
+    "nginx",
+    "-g",
+    "daemon off;"
+   ],
+   "avisos": [
+    "La comprobación de salud propia del contenedor no se conserva."
+   ],
+   "conexiones": []
+  },
+  "salud_shell/con_base": {
+   "args": [
+    "--name",
+    "simple",
+    "--health-cmd",
+    "curl -f x || exit 1",
+    "--health-interval",
+    "0.5s",
+    "--health-timeout",
+    "123.457s",
+    "nginx:1.28"
+   ],
+   "avisos": [],
+   "conexiones": []
+  },
+  "salud_shell/sin_base": {
+   "args": [
+    "--name",
+    "simple",
+    "--env",
+    "PATH=/bin",
+    "--env",
+    "V=1",
+    "--label",
+    "m=x",
+    "--expose",
+    "80/tcp",
+    "--stop-signal",
+    "SIGQUIT",
+    "--health-cmd",
+    "curl -f x || exit 1",
+    "--health-interval",
+    "0.5s",
+    "--health-timeout",
+    "123.457s",
+    "--entrypoint",
+    "/entry.sh",
+    "nginx:1.28",
+    "nginx",
+    "-g",
+    "daemon off;"
+   ],
+   "avisos": [],
+   "conexiones": []
+  },
+  "sin_entry/con_base": {
+   "args": [
+    "--name",
+    "simple",
+    "--entrypoint",
+    "",
+    "nginx:1.28"
+   ],
+   "avisos": [],
+   "conexiones": []
+  },
+  "sin_entry/sin_base": {
+   "args": [
+    "--name",
+    "simple",
+    "--env",
+    "PATH=/bin",
+    "--env",
+    "V=1",
+    "--label",
+    "m=x",
+    "--expose",
+    "80/tcp",
+    "--stop-signal",
+    "SIGQUIT",
+    "--health-cmd",
+    "true",
+    "nginx:1.28"
+   ],
+   "avisos": [],
+   "conexiones": []
+  }
+ },
+ "describir": [
+  [
+   {
+    "Config": {
+     "Cmd": [
+      "nginx",
+      "-g",
+      "daemon off;"
+     ],
+     "Entrypoint": [
+      "/entry.sh"
+     ],
+     "Env": [
+      "PATH=/bin",
+      "V=1"
+     ],
+     "ExposedPorts": {
+      "80/tcp": {}
+     },
+     "Healthcheck": {
+      "Test": [
+       "CMD",
+       "true"
+      ]
+     },
+     "Labels": {
+      "m": "x"
+     },
+     "StopSignal": "SIGQUIT",
+     "User": "",
+     "WorkingDir": ""
+    },
+    "Id": "sha256:aaa",
+    "RepoDigests": [
+     "nginx@sha256:d1",
+     "otro/repo@sha256:d9",
+     "docker.io/library/nginx@sha256:d2",
+     "nginx"
+    ],
+    "RepoTags": [
+     "nginx:1.27",
+     "docker.io/library/nginx:latest"
+    ],
+    "RootFS": {
+     "Layers": [
+      "l1",
+      "l2"
+     ]
+    }
+   },
+   "nginx:1.27, docker.io/library/nginx:latest (aaa)"
+  ],
+  [
+   {
+    "Id": "sha256:0123456789abcdef"
+   },
+   "0123456789ab"
+  ],
+  [
+   null,
+   ""
+  ],
+  [
+   {},
+   ""
+  ]
+ ],
+ "editable": [
+  {
+   "archivos": [
+    "normal",
+    "crlf"
+   ],
+   "ruta": "/srv/p/crlf.yaml",
+   "servicio": "web"
+  },
+  {
+   "archivos": [
+    "normal",
+    "sin_servicios"
+   ],
+   "ruta": "/srv/p/normal.yaml",
+   "servicio": "bd"
+  },
+  {
+   "archivos": [
+    "sin_servicios"
+   ],
+   "error": "ningún archivo del proyecto tiene una línea image: para el servicio «web».",
+   "servicio": "web"
+  },
+  {
+   "archivos": [
+    "normal",
+    "variable"
+   ],
+   "error": "variable.yaml: la imagen usa una variable (${IMAGEN}:1). Cambie su valor en el archivo .env del proyecto o en el entorno.",
+   "servicio": "web"
+  },
+  {
+   "archivos": [
+    "normal",
+    "una_linea"
+   ],
+   "error": "una_linea.yaml: los servicios están escritos en una sola línea ({…}).",
+   "servicio": "web"
+  },
+  {
+   "archivos": [
+    "variable",
+    "sin_servicios"
+   ],
+   "error": "variable.yaml: la imagen no está escrita en la misma línea que image:.",
+   "servicio": "blo"
+  }
+ ],
+ "estados": {
+  "al_dia": {
+   "detalle": "El registro no tiene una versión más nueva de esta etiqueta.",
+   "estado": "al_dia",
+   "texto": "Al día"
+  },
+  "desconocido": {
+   "detalle": "No se pudo consultar el registro; se sabrá al actualizar.",
+   "estado": "desconocido",
+   "texto": "No se puede comprobar"
+  },
+  "disponible": {
+   "detalle": "El registro tiene una versión más nueva de esta etiqueta.",
+   "estado": "disponible",
+   "texto": "Hay actualización"
+  },
+  "fijada": {
+   "detalle": "El contenedor usa una versión exacta de la imagen (por digest): esa versión no cambia nunca.",
+   "estado": "fijada",
+   "texto": "Fijada por digest"
+  },
+  "local": {
+   "detalle": "La imagen se construyó en el servidor: no hay un registro con el que comparar. Se sabrá al reconstruirla.",
+   "estado": "local",
+   "texto": "Imagen local"
+  },
+  "pendiente": {
+   "detalle": "El servidor ya tiene una versión más nueva de la imagen, pero el contenedor sigue usando la anterior.",
+   "estado": "pendiente",
+   "texto": "Descargada, falta aplicarla"
+  }
+ },
+ "g": [
+  [
+   30000000000,
+   "30"
+  ],
+  [
+   1500000000,
+   "1.5"
+  ],
+  [
+   500000000,
+   "0.5"
+  ],
+  [
+   1,
+   "1e-09"
+  ],
+  [
+   123456789012,
+   "123.457"
+  ],
+  [
+   1000000000000000,
+   "1e+06"
+  ],
+  [
+   250000000,
+   "0.25"
+  ],
+  [
+   100000,
+   "0.0001"
+  ],
+  [
+   99999,
+   "9.9999e-05"
+  ],
+  [
+   999999500000000,
+   "1e+06"
+  ],
+  [
+   0,
+   "0"
+  ]
+ ],
+ "huella_iguales": [
+  true,
+  false
+ ],
+ "imagenes": [
+  {
+   "Config": {
+    "Cmd": [
+     "nginx",
+     "-g",
+     "daemon off;"
+    ],
+    "Entrypoint": [
+     "/entry.sh"
+    ],
+    "Env": [
+     "PATH=/bin",
+     "V=1"
+    ],
+    "ExposedPorts": {
+     "80/tcp": {}
+    },
+    "Healthcheck": {
+     "Test": [
+      "CMD",
+      "true"
+     ]
+    },
+    "Labels": {
+     "m": "x"
+    },
+    "StopSignal": "SIGQUIT",
+    "User": "",
+    "WorkingDir": ""
+   },
+   "Id": "sha256:aaa",
+   "RepoDigests": [
+    "nginx@sha256:d1",
+    "otro/repo@sha256:d9",
+    "docker.io/library/nginx@sha256:d2",
+    "nginx"
+   ],
+   "RepoTags": [
+    "nginx:1.27",
+    "docker.io/library/nginx:latest"
+   ],
+   "RootFS": {
+    "Layers": [
+     "l1",
+     "l2"
+    ]
+   }
+  },
+  {
+   "Config": {},
+   "Id": "sha256:bbb",
+   "RepoDigests": [
+    "nginx@sha256:d3"
+   ],
+   "RepoTags": [
+    "nginx:1.27"
+   ],
+   "RootFS": {
+    "Layers": [
+     "l1"
+    ]
+   }
+  },
+  {
+   "Id": "sha256:lll",
+   "RepoDigests": [],
+   "RepoTags": [
+    "miapp:latest"
+   ]
+  }
+ ],
+ "nombres": [
+  [
+   {
+    "Name": "/web"
+   },
+   "web"
+  ],
+  [
+   {
+    "Name": "//a"
+   },
+   "a"
+  ],
+  [
+   {},
+   ""
+  ]
+ ],
+ "origenes": [
+  {
+   "cmds": [
+    "/usr/bin/docker compose -p tienda --project-directory /srv/t -f /srv/t/compose.yaml -f '/srv/t/mi extra.yaml' config --format json",
+    "/usr/bin/docker compose -p tienda --project-directory /srv/t -f /srv/t/compose.yaml -f '/srv/t/mi extra.yaml' pull web",
+    "/usr/bin/docker compose -p tienda --project-directory /srv/t -f /srv/t/compose.yaml -f '/srv/t/mi extra.yaml' build --pull web",
+    "/usr/bin/docker compose -p tienda --project-directory /srv/t -f /srv/t/compose.yaml -f '/srv/t/mi extra.yaml' up -d --no-deps web",
+    "/usr/bin/docker compose -p tienda --project-directory /srv/t -f /srv/t/compose.yaml -f '/srv/t/mi extra.yaml' up -d --no-deps --force-recreate web"
+   ],
+   "labels": {
+    "com.docker.compose.project": "tienda",
+    "com.docker.compose.project.config_files": "/srv/t/compose.yaml,/srv/t/mi extra.yaml",
+    "com.docker.compose.project.working_dir": "/srv/t",
+    "com.docker.compose.service": "web"
+   },
+   "origen": [
+    "compose",
+    "tienda",
+    "web",
+    [
+     "/srv/t/compose.yaml",
+     "/srv/t/mi extra.yaml"
+    ],
+    "/srv/t"
+   ]
+  },
+  {
+   "cmds": [
+    "/usr/bin/docker compose -p p config --format json",
+    "/usr/bin/docker compose -p p pull s",
+    "/usr/bin/docker compose -p p build --pull s",
+    "/usr/bin/docker compose -p p up -d --no-deps s",
+    "/usr/bin/docker compose -p p up -d --no-deps --force-recreate s"
+   ],
+   "labels": {
+    "com.docker.compose.project": "p",
+    "com.docker.compose.service": "s"
+   },
+   "origen": [
+    "compose",
+    "p",
+    "s",
+    [],
+    ""
+   ]
+  },
+  {
+   "labels": {
+    "com.docker.compose.project": "p"
+   },
+   "origen": [
+    "run",
+    "",
+    "",
+    [],
+    ""
+   ]
+  },
+  {
+   "labels": null,
+   "origen": [
+    "run",
+    "",
+    "",
+    [],
+    ""
+   ]
+  }
+ ],
+ "recrear": {
+  "anterior": "mi web-anterior-1700000000",
+  "detenido": "sh -c 'restaurar() {\n  echo \"Restaurando el contenedor anterior...\"\n  /usr/bin/docker rm -f '\"'\"'mi web'\"'\"' >/dev/null 2>&1\n  if /usr/bin/docker rename '\"'\"'mi web-anterior-1700000000'\"'\"' '\"'\"'mi web'\"'\"' && true; then\n    echo \"El contenedor anterior quedó como estaba.\"\n    exit 11\n  fi\n  echo \"No se pudo restaurar: el contenedor anterior se llama \"'\"'\"'mi web-anterior-1700000000'\"'\"'\n  exit 12\n}\necho \"Deteniendo el contenedor \"'\"'\"'mi web'\"'\"'\"...\"\n/usr/bin/docker stop '\"'\"'mi web'\"'\"' >/dev/null || exit 10\n/usr/bin/docker rename '\"'\"'mi web'\"'\"' '\"'\"'mi web-anterior-1700000000'\"'\"' || { true; exit 10; }\necho \"Creando el contenedor nuevo...\"\n/usr/bin/docker create --name s img >/dev/null || restaurar\n/usr/bin/docker rm '\"'\"'mi web-anterior-1700000000'\"'\"' >/dev/null && echo \"Contenedor anterior eliminado.\"\ntrue'",
+  "en_marcha": "sh -c 'restaurar() {\n  echo \"Restaurando el contenedor anterior...\"\n  /usr/bin/docker rm -f '\"'\"'mi web'\"'\"' >/dev/null 2>&1\n  if /usr/bin/docker rename '\"'\"'mi web-anterior-1700000000'\"'\"' '\"'\"'mi web'\"'\"' && /usr/bin/docker start '\"'\"'mi web'\"'\"' >/dev/null; then\n    echo \"El contenedor anterior quedó como estaba.\"\n    exit 11\n  fi\n  echo \"No se pudo restaurar: el contenedor anterior se llama \"'\"'\"'mi web-anterior-1700000000'\"'\"'\n  exit 12\n}\necho \"Deteniendo el contenedor \"'\"'\"'mi web'\"'\"'\"...\"\n/usr/bin/docker stop '\"'\"'mi web'\"'\"' >/dev/null || exit 10\n/usr/bin/docker rename '\"'\"'mi web'\"'\"' '\"'\"'mi web-anterior-1700000000'\"'\"' || { /usr/bin/docker start '\"'\"'mi web'\"'\"' >/dev/null; exit 10; }\necho \"Creando el contenedor nuevo...\"\n/usr/bin/docker create --name '\"'\"'mi web'\"'\"' --hostname servidor-web --domainname ejemplo.org --user www --workdir /app --env '\"'\"'CLAVE=con espacio y '\"'\"'\"'\"'\"'\"'\"'\"'comilla'\"'\"'\"'\"'\"'\"'\"'\"''\"'\"' --label a=1 --label '\"'\"'z=nuevo valor'\"'\"' --expose 9000/udp --tty --interactive --stop-signal SIGTERM --stop-timeout 0 --health-cmd '\"'\"'curl -f '\"'\"'\"'\"'\"'\"'\"'\"'http://localhost/a b'\"'\"'\"'\"'\"'\"'\"'\"''\"'\"' --health-interval 30s --health-timeout 1.5s --health-retries 3 --volume /srv/datos:/datos:ro --volume vol:/v --volume solo --volume anonimo123:/var/lib --volume /etc/x:/etc/x:ro --tmpfs /run --tmpfs /tmp:size=64m --volumes-from otro:ro --publish 127.0.0.1::443/tcp --publish 53/udp --publish 8080:80/tcp --publish '\"'\"'[::1]:8081:80/tcp'\"'\"' --publish 9/tcp --publish-all --network frente --ip 10.1.0.5 --ip6 fd00::5 --network-alias alias1 --dns 1.1.1.1 --dns-search lan --dns-option ndots:2 --add-host bd:10.0.0.2 --restart on-failure:5 --privileged --cap-add NET_ADMIN --cap-drop ALL --security-opt no-new-privileges:true --device /dev/a:/dev/b:rwm --group-add audio --sysctl net.a=1 --sysctl net.b=2 --ulimit nofile=1024:2048 --pid host --uts host --userns host --cgroup-parent /grupo --ipc container:abc --init --read-only --oom-kill-disable --runtime runsc --memory 536870912 --memory-reservation 1000 --cpu-shares 512 --cpu-period 100000 --cpu-quota 50000 --memory-swap 1073741824 --cpus 1.5 --cpuset-cpus 0-1 --pids-limit 100 --shm-size 1000000 --log-driver json-file --log-opt max-file=3 --log-opt max-size=10m nginx:1.28 nginx -g '\"'\"'daemon off;'\"'\"' '\"'\"'--x=$HOME'\"'\"' >/dev/null || restaurar\n/usr/bin/docker network connect --alias alias2 atras '\"'\"'mi web'\"'\"' || restaurar\n/usr/bin/docker network connect zeta '\"'\"'mi web'\"'\"' || restaurar\n/usr/bin/docker start '\"'\"'mi web'\"'\"' >/dev/null || restaurar\necho \"Comprobando que siga en marcha (5 s)...\"\nsleep 5\nestado=$(/usr/bin/docker inspect -f '\"'\"'{{.State.Running}} {{.State.Restarting}}'\"'\"' '\"'\"'mi web'\"'\"')\n[ \"$estado\" = \"true false\" ] || {\n  echo \"El contenedor nuevo no se quedó en marcha. Últimas líneas de su registro:\"\n  /usr/bin/docker logs --tail 30 '\"'\"'mi web'\"'\"' 2>&1\n  restaurar\n}\n/usr/bin/docker rm '\"'\"'mi web-anterior-1700000000'\"'\"' >/dev/null && echo \"Contenedor anterior eliminado.\"\ntrue'"
+ },
+ "referencias": [
+  [
+   "nginx",
+   [
+    "nginx",
+    "nginx",
+    "latest",
+    false,
+    false
+   ],
+   "oficial",
+   "nginx:latest"
+  ],
+  [
+   "nginx:1.27",
+   [
+    "nginx:1.27",
+    "nginx",
+    "1.27",
+    false,
+    false
+   ],
+   "oficial",
+   "nginx:1.27"
+  ],
+  [
+   " library/nginx:1 ",
+   [
+    "library/nginx:1",
+    "library/nginx",
+    "1",
+    false,
+    false
+   ],
+   "oficial",
+   "nginx:1"
+  ],
+  [
+   "ghcr.io/a/b:2",
+   [
+    "ghcr.io/a/b:2",
+    "ghcr.io/a/b",
+    "2",
+    false,
+    false
+   ],
+   "registro",
+   "ghcr.io/a/b:2"
+  ],
+  [
+   "registro:5000/app",
+   [
+    "registro:5000/app",
+    "registro:5000/app",
+    "latest",
+    false,
+    false
+   ],
+   "registro",
+   "registro:5000/app:latest"
+  ],
+  [
+   "registro:5000/app:3",
+   [
+    "registro:5000/app:3",
+    "registro:5000/app",
+    "3",
+    false,
+    false
+   ],
+   "registro",
+   "registro:5000/app:3"
+  ],
+  [
+   "app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   [
+    "app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "app",
+    "",
+    true,
+    false
+   ],
+   "oficial",
+   "app:latest"
+  ],
+  [
+   "ghcr.io/a/b:2@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   [
+    "ghcr.io/a/b:2@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "ghcr.io/a/b",
+    "",
+    true,
+    false
+   ],
+   "registro",
+   "ghcr.io/a/b:latest"
+  ],
+  [
+   "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+   [
+    "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "",
+    "",
+    false,
+    true
+   ],
+   "oficial",
+   ":latest"
+  ],
+  [
+   "0123456789ab",
+   [
+    "0123456789ab",
+    "",
+    "",
+    false,
+    true
+   ],
+   "oficial",
+   ":latest"
+  ],
+  [
+   "",
+   [
+    "",
+    "",
+    "latest",
+    false,
+    false
+   ],
+   "oficial",
+   ":latest"
+  ],
+  [
+   "Usuario/App:v1",
+   [
+    "Usuario/App:v1",
+    "Usuario/App",
+    "v1",
+    false,
+    false
+   ],
+   "hub",
+   "usuario/app:v1"
+  ],
+  [
+   "docker.io/library/redis",
+   [
+    "docker.io/library/redis",
+    "docker.io/library/redis",
+    "latest",
+    false,
+    false
+   ],
+   "oficial",
+   "redis:latest"
+  ],
+  [
+   "index.docker.io/u/app:x",
+   [
+    "index.docker.io/u/app:x",
+    "index.docker.io/u/app",
+    "x",
+    false,
+    false
+   ],
+   "hub",
+   "u/app:x"
+  ],
+  [
+   "localhost/app",
+   [
+    "localhost/app",
+    "localhost/app",
+    "latest",
+    false,
+    false
+   ],
+   "registro",
+   "localhost/app:latest"
+  ],
+  [
+   "a/b/c:1",
+   [
+    "a/b/c:1",
+    "a/b/c",
+    "1",
+    false,
+    false
+   ],
+   "registro",
+   "a/b/c:1"
+  ]
+ ],
+ "refs_a_inspeccionar": [
+  "miapp",
+  "nginx:1.27",
+  "otra:9",
+  "sha256:aaa",
+  "sha256:lll",
+  "sha256:nada",
+  "sha256:vieja"
+ ],
+ "registros": {
+  "leido": {
+   "ghcr.io/a/b:1": [
+    "sha256:i",
+    "sha256:m1"
+   ],
+   "solo:1": [
+    "sha256:s"
+   ]
+  },
+  "salida": "ruido\n@@contenedor-ssh@@ ghcr.io/a/b:1\n{\"digest\": \"sha256:i\", \"manifests\": [{\"digest\": \"sha256:m1\"}, {\"x\": 1}]}\n@@contenedor-ssh@@ x y\nERROR: no such manifest\n@@contenedor-ssh@@ solo:1\n{\"digest\": \"sha256:s\"}\n@@contenedor-ssh@@ vacio:1\n{}\n"
+ },
+ "remotos_casos": [
+  null,
+  [
+   "sha256:d1"
+  ],
+  [
+   "sha256:zz"
+  ],
+  "NO_EXISTE",
+  []
+ ],
+ "repo_normal": [
+  [
+   "nginx",
+   "nginx"
+  ],
+  [
+   "Library/Nginx",
+   "nginx"
+  ],
+  [
+   "docker.io/library/nginx",
+   "nginx"
+  ],
+  [
+   "index.docker.io/u/app",
+   "u/app"
+  ],
+  [
+   "library/a/b",
+   "library/a/b"
+  ],
+  [
+   " u/app ",
+   "u/app"
+  ]
+ ],
+ "servicio_config": [
+  [
+   "{\"services\": {\"web\": {\"image\": \"nginx:1\", \"build\": {\"context\": \".\"}}}}",
+   "web",
+   {
+    "build": {
+     "context": "."
+    },
+    "image": "nginx:1"
+   }
+  ],
+  [
+   "{\"services\": {\"web\": {\"image\": \"nginx:1\", \"build\": {\"context\": \".\"}}}}",
+   "otro",
+   null
+  ],
+  [
+   "no json",
+   "web",
+   null
+  ],
+  [
+   "{}",
+   "web",
+   null
+  ]
+ ],
+ "yaml_casos": [
+  {
+   "buscar": [
+    4,
+    [
+     "nginx:1.27",
+     "",
+     "   # la web"
+    ]
+   ],
+   "cambiar": "# proyecto\nname: t\nservices:\n  web:\n    image: nueva/img:9   # la web\n    ports:\n      - 80:80\n  bd:\n    image: \"postgres:16\"\n    environment:\n      image: falsa\n\nvolumes:\n  datos: {}\n",
+   "servicio": "web",
+   "yaml": "normal"
+  },
+  {
+   "buscar": [
+    8,
+    [
+     "postgres:16",
+     "\"",
+     ""
+    ]
+   ],
+   "cambiar": "# proyecto\nname: t\nservices:\n  web:\n    image: nginx:1.27   # la web\n    ports:\n      - 80:80\n  bd:\n    image: \"nueva/img:9\"\n    environment:\n      image: falsa\n\nvolumes:\n  datos: {}\n",
+   "servicio": "bd",
+   "yaml": "normal"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «ref» no tiene una línea image:.",
+   "servicio": "ref",
+   "yaml": "normal"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «ancla» no tiene una línea image:.",
+   "servicio": "ancla",
+   "yaml": "normal"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «blo» no tiene una línea image:.",
+   "servicio": "blo",
+   "yaml": "normal"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «vacia» no tiene una línea image:.",
+   "servicio": "vacia",
+   "yaml": "normal"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «comi» no tiene una línea image:.",
+   "servicio": "comi",
+   "yaml": "normal"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «otro» no tiene una línea image:.",
+   "servicio": "otro",
+   "yaml": "normal"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «nada» no tiene una línea image:.",
+   "servicio": "nada",
+   "yaml": "normal"
+  },
+  {
+   "buscar": [
+    2,
+    [
+     "nginx:1.27",
+     "'",
+     ""
+    ]
+   ],
+   "cambiar": "services:\r\n  web:\r\n    image:   'nueva/img:9'\r\n  otro:\r\n    build: .\r\n",
+   "servicio": "web",
+   "yaml": "crlf"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «bd» no tiene una línea image:.",
+   "servicio": "bd",
+   "yaml": "crlf"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «ref» no tiene una línea image:.",
+   "servicio": "ref",
+   "yaml": "crlf"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «ancla» no tiene una línea image:.",
+   "servicio": "ancla",
+   "yaml": "crlf"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «blo» no tiene una línea image:.",
+   "servicio": "blo",
+   "yaml": "crlf"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «vacia» no tiene una línea image:.",
+   "servicio": "vacia",
+   "yaml": "crlf"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «comi» no tiene una línea image:.",
+   "servicio": "comi",
+   "yaml": "crlf"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «otro» no tiene una línea image:.",
+   "servicio": "otro",
+   "yaml": "crlf"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «nada» no tiene una línea image:.",
+   "servicio": "nada",
+   "yaml": "crlf"
+  },
+  {
+   "buscar": [
+    2,
+    [
+     "nginx",
+     "",
+     ""
+    ]
+   ],
+   "cambiar": "services:\n  web:\n    image: nueva/img:9",
+   "servicio": "web",
+   "yaml": "sin_fin"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «bd» no tiene una línea image:.",
+   "servicio": "bd",
+   "yaml": "sin_fin"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «ref» no tiene una línea image:.",
+   "servicio": "ref",
+   "yaml": "sin_fin"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «ancla» no tiene una línea image:.",
+   "servicio": "ancla",
+   "yaml": "sin_fin"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «blo» no tiene una línea image:.",
+   "servicio": "blo",
+   "yaml": "sin_fin"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «vacia» no tiene una línea image:.",
+   "servicio": "vacia",
+   "yaml": "sin_fin"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «comi» no tiene una línea image:.",
+   "servicio": "comi",
+   "yaml": "sin_fin"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «otro» no tiene una línea image:.",
+   "servicio": "otro",
+   "yaml": "sin_fin"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «nada» no tiene una línea image:.",
+   "servicio": "nada",
+   "yaml": "sin_fin"
+  },
+  {
+   "buscar_error": "los servicios están escritos en una sola línea ({…}).",
+   "cambiar_error": "los servicios están escritos en una sola línea ({…}).",
+   "servicio": "web",
+   "yaml": "una_linea"
+  },
+  {
+   "buscar_error": "los servicios están escritos en una sola línea ({…}).",
+   "cambiar_error": "los servicios están escritos en una sola línea ({…}).",
+   "servicio": "bd",
+   "yaml": "una_linea"
+  },
+  {
+   "buscar_error": "los servicios están escritos en una sola línea ({…}).",
+   "cambiar_error": "los servicios están escritos en una sola línea ({…}).",
+   "servicio": "ref",
+   "yaml": "una_linea"
+  },
+  {
+   "buscar_error": "los servicios están escritos en una sola línea ({…}).",
+   "cambiar_error": "los servicios están escritos en una sola línea ({…}).",
+   "servicio": "ancla",
+   "yaml": "una_linea"
+  },
+  {
+   "buscar_error": "los servicios están escritos en una sola línea ({…}).",
+   "cambiar_error": "los servicios están escritos en una sola línea ({…}).",
+   "servicio": "blo",
+   "yaml": "una_linea"
+  },
+  {
+   "buscar_error": "los servicios están escritos en una sola línea ({…}).",
+   "cambiar_error": "los servicios están escritos en una sola línea ({…}).",
+   "servicio": "vacia",
+   "yaml": "una_linea"
+  },
+  {
+   "buscar_error": "los servicios están escritos en una sola línea ({…}).",
+   "cambiar_error": "los servicios están escritos en una sola línea ({…}).",
+   "servicio": "comi",
+   "yaml": "una_linea"
+  },
+  {
+   "buscar_error": "los servicios están escritos en una sola línea ({…}).",
+   "cambiar_error": "los servicios están escritos en una sola línea ({…}).",
+   "servicio": "otro",
+   "yaml": "una_linea"
+  },
+  {
+   "buscar_error": "los servicios están escritos en una sola línea ({…}).",
+   "cambiar_error": "los servicios están escritos en una sola línea ({…}).",
+   "servicio": "nada",
+   "yaml": "una_linea"
+  },
+  {
+   "buscar_error": "el servicio «web» está escrito en una sola línea o es una referencia YAML (*).",
+   "cambiar_error": "el servicio «web» está escrito en una sola línea o es una referencia YAML (*).",
+   "servicio": "web",
+   "yaml": "servicio_linea"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «bd» no tiene una línea image:.",
+   "servicio": "bd",
+   "yaml": "servicio_linea"
+  },
+  {
+   "buscar_error": "el servicio «ref» está escrito en una sola línea o es una referencia YAML (*).",
+   "cambiar_error": "el servicio «ref» está escrito en una sola línea o es una referencia YAML (*).",
+   "servicio": "ref",
+   "yaml": "servicio_linea"
+  },
+  {
+   "buscar": [
+    4,
+    [
+     "x:1",
+     "",
+     ""
+    ]
+   ],
+   "cambiar": "services:\n  web: {image: nginx}\n  ref: *base\n  ancla: &a\n    image: nueva/img:9\n",
+   "servicio": "ancla",
+   "yaml": "servicio_linea"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «blo» no tiene una línea image:.",
+   "servicio": "blo",
+   "yaml": "servicio_linea"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «vacia» no tiene una línea image:.",
+   "servicio": "vacia",
+   "yaml": "servicio_linea"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «comi» no tiene una línea image:.",
+   "servicio": "comi",
+   "yaml": "servicio_linea"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «otro» no tiene una línea image:.",
+   "servicio": "otro",
+   "yaml": "servicio_linea"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «nada» no tiene una línea image:.",
+   "servicio": "nada",
+   "yaml": "servicio_linea"
+  },
+  {
+   "buscar_error": "el servicio «web» toma su configuración de una plantilla YAML (<<).",
+   "cambiar_error": "el servicio «web» toma su configuración de una plantilla YAML (<<).",
+   "servicio": "web",
+   "yaml": "plantilla"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «bd» no tiene una línea image:.",
+   "servicio": "bd",
+   "yaml": "plantilla"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «ref» no tiene una línea image:.",
+   "servicio": "ref",
+   "yaml": "plantilla"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «ancla» no tiene una línea image:.",
+   "servicio": "ancla",
+   "yaml": "plantilla"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «blo» no tiene una línea image:.",
+   "servicio": "blo",
+   "yaml": "plantilla"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «vacia» no tiene una línea image:.",
+   "servicio": "vacia",
+   "yaml": "plantilla"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «comi» no tiene una línea image:.",
+   "servicio": "comi",
+   "yaml": "plantilla"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «otro» no tiene una línea image:.",
+   "servicio": "otro",
+   "yaml": "plantilla"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «nada» no tiene una línea image:.",
+   "servicio": "nada",
+   "yaml": "plantilla"
+  },
+  {
+   "buscar": [
+    2,
+    [
+     "${IMAGEN}:1",
+     "",
+     ""
+    ]
+   ],
+   "cambiar_error": "la imagen usa una variable (${IMAGEN}:1). Cambie su valor en el archivo .env del proyecto o en el entorno.",
+   "servicio": "web",
+   "yaml": "variable"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «bd» no tiene una línea image:.",
+   "servicio": "bd",
+   "yaml": "variable"
+  },
+  {
+   "buscar": [
+    7,
+    [
+     "*img",
+     "",
+     ""
+    ]
+   ],
+   "cambiar_error": "la imagen es una referencia YAML.",
+   "servicio": "ref",
+   "yaml": "variable"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «ancla» no tiene una línea image:.",
+   "servicio": "ancla",
+   "yaml": "variable"
+  },
+  {
+   "buscar": [
+    4,
+    [
+     "|",
+     "",
+     ""
+    ]
+   ],
+   "cambiar_error": "la imagen no está escrita en la misma línea que image:.",
+   "servicio": "blo",
+   "yaml": "variable"
+  },
+  {
+   "fallo_del_original": true,
+   "servicio": "vacia",
+   "yaml": "variable"
+  },
+  {
+   "buscar_error": "la línea image: tiene unas comillas sin cerrar.",
+   "cambiar_error": "la línea image: tiene unas comillas sin cerrar.",
+   "servicio": "comi",
+   "yaml": "variable"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «otro» no tiene una línea image:.",
+   "servicio": "otro",
+   "yaml": "variable"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «nada» no tiene una línea image:.",
+   "servicio": "nada",
+   "yaml": "variable"
+  },
+  {
+   "buscar": [
+    2,
+    [
+     "nginx:1",
+     "",
+     " #c"
+    ]
+   ],
+   "cambiar": "\"services\":\n  'web' :\n    \"image\":  nueva/img:9 #c\n    command: [\"a\"]\n",
+   "servicio": "web",
+   "yaml": "clave_citada"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «bd» no tiene una línea image:.",
+   "servicio": "bd",
+   "yaml": "clave_citada"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «ref» no tiene una línea image:.",
+   "servicio": "ref",
+   "yaml": "clave_citada"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «ancla» no tiene una línea image:.",
+   "servicio": "ancla",
+   "yaml": "clave_citada"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «blo» no tiene una línea image:.",
+   "servicio": "blo",
+   "yaml": "clave_citada"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «vacia» no tiene una línea image:.",
+   "servicio": "vacia",
+   "yaml": "clave_citada"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «comi» no tiene una línea image:.",
+   "servicio": "comi",
+   "yaml": "clave_citada"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «otro» no tiene una línea image:.",
+   "servicio": "otro",
+   "yaml": "clave_citada"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «nada» no tiene una línea image:.",
+   "servicio": "nada",
+   "yaml": "clave_citada"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «web» no tiene una línea image:.",
+   "servicio": "web",
+   "yaml": "sin_servicios"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «bd» no tiene una línea image:.",
+   "servicio": "bd",
+   "yaml": "sin_servicios"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «ref» no tiene una línea image:.",
+   "servicio": "ref",
+   "yaml": "sin_servicios"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «ancla» no tiene una línea image:.",
+   "servicio": "ancla",
+   "yaml": "sin_servicios"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «blo» no tiene una línea image:.",
+   "servicio": "blo",
+   "yaml": "sin_servicios"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «vacia» no tiene una línea image:.",
+   "servicio": "vacia",
+   "yaml": "sin_servicios"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «comi» no tiene una línea image:.",
+   "servicio": "comi",
+   "yaml": "sin_servicios"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «otro» no tiene una línea image:.",
+   "servicio": "otro",
+   "yaml": "sin_servicios"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «nada» no tiene una línea image:.",
+   "servicio": "nada",
+   "yaml": "sin_servicios"
+  },
+  {
+   "buscar": [
+    5,
+    [
+     "a:1",
+     "",
+     ""
+    ]
+   ],
+   "cambiar": "services:\n# comentario a la izquierda\n  web:\n\n      # otro\n    image: nueva/img:9\n---\nservices2:\n",
+   "servicio": "web",
+   "yaml": "comentarios"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «bd» no tiene una línea image:.",
+   "servicio": "bd",
+   "yaml": "comentarios"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «ref» no tiene una línea image:.",
+   "servicio": "ref",
+   "yaml": "comentarios"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «ancla» no tiene una línea image:.",
+   "servicio": "ancla",
+   "yaml": "comentarios"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «blo» no tiene una línea image:.",
+   "servicio": "blo",
+   "yaml": "comentarios"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «vacia» no tiene una línea image:.",
+   "servicio": "vacia",
+   "yaml": "comentarios"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «comi» no tiene una línea image:.",
+   "servicio": "comi",
+   "yaml": "comentarios"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «otro» no tiene una línea image:.",
+   "servicio": "otro",
+   "yaml": "comentarios"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «nada» no tiene una línea image:.",
+   "servicio": "nada",
+   "yaml": "comentarios"
+  },
+  {
+   "buscar": [
+    5,
+    [
+     "final:2",
+     "",
+     ""
+    ]
+   ],
+   "cambiar": "services:\n  web:\n    - image: a\n    image:nginx\n    a:b: c\n    image: nueva/img:9\n",
+   "servicio": "web",
+   "yaml": "guiones"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «bd» no tiene una línea image:.",
+   "servicio": "bd",
+   "yaml": "guiones"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «ref» no tiene una línea image:.",
+   "servicio": "ref",
+   "yaml": "guiones"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «ancla» no tiene una línea image:.",
+   "servicio": "ancla",
+   "yaml": "guiones"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «blo» no tiene una línea image:.",
+   "servicio": "blo",
+   "yaml": "guiones"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «vacia» no tiene una línea image:.",
+   "servicio": "vacia",
+   "yaml": "guiones"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «comi» no tiene una línea image:.",
+   "servicio": "comi",
+   "yaml": "guiones"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «otro» no tiene una línea image:.",
+   "servicio": "otro",
+   "yaml": "guiones"
+  },
+  {
+   "buscar": null,
+   "cambiar_error": "el servicio «nada» no tiene una línea image:.",
+   "servicio": "nada",
+   "yaml": "guiones"
+  }
+ ],
+ "yamls": {
+  "clave_citada": "\"services\":\n  'web' :\n    \"image\" :  nginx:1 #c\n    command: [\"a\"]\n",
+  "comentarios": "services:\n# comentario a la izquierda\n  web:\n\n      # otro\n    image: a:1\n---\nservices2:\n",
+  "crlf": "services:\r\n  web:\r\n    image:   'nginx:1.27'\r\n  otro:\r\n    build: .\r\n",
+  "guiones": "services:\n  web:\n    - image: a\n    image:nginx\n    a:b: c\n    image : final:2\n",
+  "normal": "# proyecto\nname: t\nservices:\n  web:\n    image: nginx:1.27   # la web\n    ports:\n      - 80:80\n  bd:\n    image: \"postgres:16\"\n    environment:\n      image: falsa\n\nvolumes:\n  datos: {}\n",
+  "plantilla": "x-base: &base\n  image: nginx\nservices:\n  web:\n    <<: *base\n    ports: []\n",
+  "servicio_linea": "services:\n  web: {image: nginx}\n  ref: *base\n  ancla: &a\n    image: x:1\n",
+  "sin_fin": "services:\n  web:\n    image: nginx",
+  "sin_servicios": "name: x\nservicios:\n  web:\n    image: a\n",
+  "una_linea": "services: {web: {image: nginx}}\n",
+  "variable": "services:\n  web:\n    image: ${IMAGEN}:1\n  blo:\n    image: |\n      nginx\n  ref:\n    image: *img\n  vacia:\n    image:\n  comi:\n    image: \"nginx\n"
+ }
+}

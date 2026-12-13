@@ -568,6 +568,27 @@ fn dentro_de_un_contenedor_todo_va_por_docker_exec() {
 }
 
 #[test]
+fn entrar_desde_la_lista_y_salir_dicen_lo_que_paso() {
+    use nucleo::contenedores::{Fila, Motor};
+    let (_srv, c, d) = conectada();
+    let docker = guion(d.path(), "docker", "#!/bin/sh\necho \"$@\"\n");
+    let motor = Motor { clave: "docker".into(), etiqueta: "Docker".into(), binario: docker.clone(), version: String::new() };
+    let fila = Fila { nombre: "web".into(), imagen: "nginx:1.27".into(), estado: "Up 1 hour".into(), puertos: String::new(), id: "abc123".into() };
+    assert_eq!(c.salir_de(), None);
+    assert_eq!(
+        c.entrar_en(&fila, &motor, "root\n"),
+        "Dentro del contenedor «web» (nginx:1.27) como root. Las acciones se ejecutan dentro del contenedor. Para volver al servidor, «Salir del contenedor» en el menú Conexión, o Ctrl+Mayús+K."
+    );
+    // La sesión no está elevada: Docker va sin sudo y sin contraseña.
+    assert_eq!(c.contenedor(), Some(contenedor(docker)));
+    assert_eq!(
+        c.salir_de().as_deref(),
+        Some("Se salió del contenedor «web» (nginx:1.27). Las acciones vuelven a ejecutarse en el servidor.")
+    );
+    assert_eq!(c.contenedor(), None);
+}
+
+#[test]
 fn si_el_contenedor_se_detuvo_no_se_mandan_mas_comandos() {
     let (_srv, c, d) = conectada();
     let cuenta = d.path().join("llamadas");
@@ -612,4 +633,53 @@ fn las_opciones_por_omision_son_las_del_original() {
     assert!(!al.como_root);
     assert_eq!(al.entrada, None);
     assert_eq!(al.tiempo, Some(30));
+}
+
+#[test]
+fn una_transferencia_por_comandos_que_no_da_senales_se_corta() {
+    use remoto::operaciones::Remoto;
+    let (_servidor, c, _carpeta) = conectada();
+    let opciones = remoto::conexion::Opciones { como_root: false, entrada: None, tiempo: Some(1) };
+    let error = c.correr_binario("sleep 5", opciones, None, None, None, &mut |_| {}).unwrap_err();
+    assert_eq!(error, ErrorRemoto::Otro("El comando estuvo 1s sin dar señales de vida".into()));
+    // Con datos llegando no se corta, y lo que usan las transferencias pone el límite.
+    let mut salida = Vec::new();
+    let remoto: &dyn Remoto = &*c;
+    remoto.correr_binario("printf abc", false, None, Some(&mut salida), None, &mut |_| {}).unwrap();
+    assert_eq!(salida, b"abc");
+}
+
+/// Si queda algún proceso con esa línea de comando.
+#[cfg(target_os = "linux")]
+fn sigue_vivo(marca: &str) -> bool {
+    std::process::Command::new("pgrep").args(["-f", marca]).output().is_ok_and(|s| s.status.success())
+}
+
+// El servidor de prueba ejecuta los comandos en este equipo, y detener lo
+// que quedó corriendo se apoya en /proc: los servidores que el programa
+// administra son Linux, así que solo ahí tiene sentido la prueba.
+#[cfg(target_os = "linux")]
+#[test]
+fn cancelar_detiene_lo_que_el_comando_dejo_corriendo() {
+    use remoto::operaciones::Remoto;
+    let (_srv, c, _d) = conectada();
+    let cancelacion = Cancelacion::nueva();
+    let otra = cancelacion.clone();
+    let hilo = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        otra.cancelar();
+    });
+    // El `sleep` es hijo del shell: cortar el canal no lo alcanza.
+    let error = Remoto::correr_seguido(&*c, "sleep 31.4159; true", false, None, 30, Some(&cancelacion), &mut |_| {})
+        .unwrap_err();
+    assert_eq!(error, ErrorRemoto::Cancelada);
+    hilo.join().unwrap();
+    let limite = Instant::now() + Duration::from_secs(5);
+    while sigue_vivo("sleep 31.4159") && Instant::now() < limite {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert!(!sigue_vivo("sleep 31.4159"), "el proceso siguió corriendo después de cancelar");
+    // Un comando que termina solo no se toca, y su entrada le llega.
+    let salida = Remoto::correr_seguido(&*c, "read x; echo \"dijo $x\"", false, Some("a 'b'\n"), 30, None, &mut |_| {}).unwrap();
+    assert_eq!(salida.stdout.trim(), "dijo a 'b'");
 }

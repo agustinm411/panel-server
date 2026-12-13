@@ -98,7 +98,19 @@ impl Servidor {
             .enable_all()
             .build()
             .expect("runtime del servidor de prueba");
-        let escucha = std::net::TcpListener::bind(("127.0.0.1", puerto)).expect("puerto de prueba");
+        // Un puerto que otro servidor de prueba acaba de soltar puede tardar
+        // un momento en quedar libre.
+        let limite = std::time::Instant::now() + Duration::from_secs(5);
+        let escucha = loop {
+            match std::net::TcpListener::bind(("127.0.0.1", puerto)) {
+                Ok(escucha) => break escucha,
+                Err(error) if puerto != 0 && std::time::Instant::now() < limite => {
+                    let _ = error;
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+                Err(error) => panic!("puerto de prueba: {error:?}"),
+            }
+        };
         escucha.set_nonblocking(true).expect("no bloqueante");
         let puerto = escucha.local_addr().expect("dirección").port();
         let llave = PrivateKey::new(

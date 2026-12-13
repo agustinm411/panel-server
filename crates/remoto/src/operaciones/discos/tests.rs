@@ -466,6 +466,18 @@ fn si_la_conexion_se_cae_se_dice() {
         fn correr(&self, _: &str, _: bool, _: Option<&str>, _: u64) -> Result<ResultadoComando, ErrorRemoto> {
             Err(ErrorRemoto::ConexionPerdida)
         }
+        fn correr_seguido(
+            &self,
+            comando: &str,
+            como_root: bool,
+            _entrada: Option<&str>,
+            tiempo: u64,
+            _cancelacion: Option<&crate::cancelacion::Cancelacion>,
+            al_llegar: &mut dyn FnMut(&str),
+        ) -> Result<ResultadoComando, ErrorRemoto> {
+            self.correr_en_vivo(comando, como_root, tiempo, al_llegar)
+        }
+
         fn correr_en_vivo(
             &self,
             _: &str,

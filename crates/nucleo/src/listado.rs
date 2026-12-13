@@ -48,15 +48,21 @@ pub struct Entrada {
     pub fecha: String,
 }
 
-/// Comando que imprime la ruta real y luego un registro por entrada.
+/// Comando que imprime la ruta real, un NUL y luego un registro por
+/// entrada. El NUL marca dónde termina la ruta aunque tenga saltos de línea.
 pub fn comando_listar(ruta: &str) -> String {
     format!(
-        "cd {} && pwd && if find . -maxdepth 0 -printf '' 2>/dev/null; then \
+        "cd {} && pwd && printf '\\0' && if find . -maxdepth 0 -printf '' 2>/dev/null; then \
          find . -maxdepth 1 -mindepth 1 -printf {}; else {}fi",
         citar(ruta),
         citar(FORMATO_FIND),
         LISTAR_SIN_PRINTF
     )
+}
+
+/// Parte la salida de `comando_listar` en la ruta real y los registros.
+pub fn separar_ruta(salida: &str) -> Option<(&str, &str)> {
+    salida.split_once("\n\0")
 }
 
 /// Convierte la salida de `comando_listar` (sin la línea de `pwd`) en una
@@ -345,8 +351,16 @@ mod tests {
     #[test]
     fn comando_listar_cita_la_ruta() {
         let c = comando_listar("/a b");
-        assert!(c.starts_with("cd '/a b' && pwd && if find . -maxdepth 0 -printf '' 2>/dev/null; then find . -maxdepth 1 -mindepth 1 -printf '%y\\t%Y\\t%m\\t%M\\t%u\\t%g\\t%s\\t%TY-%Tm-%Td %TH:%TM\\t%f\\0'; else for f in * .[!.]* ..?*; do\n"));
+        assert!(c.starts_with("cd '/a b' && pwd && printf '\\0' && if find . -maxdepth 0 -printf '' 2>/dev/null; then find . -maxdepth 1 -mindepth 1 -printf '%y\\t%Y\\t%m\\t%M\\t%u\\t%g\\t%s\\t%TY-%Tm-%Td %TH:%TM\\t%f\\0'; else for f in * .[!.]* ..?*; do\n"));
         assert!(c.ends_with("done\nfi"));
+    }
+
+    #[test]
+    fn separar_ruta_aguanta_saltos_de_linea_en_la_ruta() {
+        assert_eq!(separar_ruta("/a\nb\n\0f\tx\0"), Some(("/a\nb", "f\tx\0")));
+        assert_eq!(separar_ruta("/\n\0"), Some(("/", "")));
+        assert_eq!(separar_ruta("sin nada"), None);
+        assert_eq!(separar_ruta(""), None);
     }
 
     #[test]

@@ -5,7 +5,7 @@ members = ["crates/anuncio", "crates/nucleo", "crates/remoto", "crates/panel"]
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-license = "LicenseRef-Propietaria"
+license = "GPL-2.0-or-later"
 publish = false
 
 [workspace.dependencies]

@@ -25,6 +25,7 @@ pub const TIEMPO_DATOS: u64 = 120;
 const TIPO: u32 = 0o170000;
 const CARPETA: u32 = 0o040000;
 const ENLACE: u32 = 0o120000;
+const ARCHIVO: u32 = 0o100000;
 
 /// Lo que el panel usa de los atributos de un archivo.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -41,6 +42,12 @@ pub struct Atributos {
 impl Atributos {
     pub fn es_carpeta(&self) -> bool {
         self.modo & TIPO == CARPETA
+    }
+
+    /// Un archivo común: ni carpeta, ni enlace, ni dispositivo, tubería
+    /// o zócalo.
+    pub fn es_archivo(&self) -> bool {
+        self.modo & TIPO == ARCHIVO
     }
 
     pub fn es_enlace(&self) -> bool {

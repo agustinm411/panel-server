@@ -63,6 +63,23 @@ impl Drop for Pausa {
     }
 }
 
+/// Mientras exista, las pausas que había no cuentan: es para un diálogo
+/// que necesita resultados de trabajos en fondo aunque se haya abierto
+/// desde otro diálogo. Los diálogos que se abran encima vuelven a pausar.
+pub struct Reanudar(usize);
+
+impl Reanudar {
+    pub fn nueva() -> Self {
+        Self(PAUSAS.replace(0))
+    }
+}
+
+impl Drop for Reanudar {
+    fn drop(&mut self) {
+        PAUSAS.set(PAUSAS.get() + self.0);
+    }
+}
+
 /// Distingue el último pedido de los anteriores, para descartar respuestas
 /// viejas que llegan tarde.
 #[derive(Clone, Default)]
@@ -226,6 +243,31 @@ mod tests {
         assert_eq!(en_pausa.get(), 0);
         drop(pausa);
         atender_hasta(|| en_pausa.get() == 9);
+
+        // Un diálogo que necesita resultados levanta la pausa mientras dura.
+        let llegado = Rc::new(Cell::new(0));
+        let destino = llegado.clone();
+        let pausa = Pausa::nueva();
+        {
+            let _reanudar = Reanudar::nueva();
+            en_fondo(|| 4, move |v| destino.set(v));
+            atender_hasta(|| llegado.get() == 4);
+            // Un diálogo abierto encima vuelve a pausar.
+            let encima = Pausa::nueva();
+            let destino = llegado.clone();
+            en_fondo(|| 5, move |v| destino.set(v));
+            std::thread::sleep(Duration::from_millis(50));
+            assert_eq!(atender(), 0);
+            drop(encima);
+            atender_hasta(|| llegado.get() == 5);
+        }
+        // Al terminar, la pausa de antes sigue valiendo.
+        let destino = llegado.clone();
+        en_fondo(|| 6, move |v| destino.set(v));
+        std::thread::sleep(Duration::from_millis(50));
+        assert_eq!(atender(), 0);
+        drop(pausa);
+        atender_hasta(|| llegado.get() == 6);
     }
 
     #[test]
