@@ -223,7 +223,7 @@ impl Trabajo {
             // Sin conexión no hay cómo restaurar nada.
             Err(error @ ErrorOperacion::Remoto(ErrorRemoto::ConexionPerdida | ErrorRemoto::SinSesion)) => return Err(error),
             Err(error) => {
-                self.restaurar(r, informar, &copias);
+                self.restaurar(r, informar, &copias, &sello);
                 return Err(error);
             }
         }
@@ -267,6 +267,11 @@ impl Trabajo {
         }
         for archivo in &plan.archivos {
             if archivo.nuevo() {
+                // El plan lo cree nuevo, pero puede haber uno que no se
+                // leyó (una tabla sin usar, un script ya instalado): se
+                // guarda antes de pisarlo.
+                let (ruta, copia) = (citar(&archivo.ruta), citar(&format!("{}.bak-panel-{sello}", archivo.ruta)));
+                paso(r, informar, &format!("Copia de seguridad, si existe: {}", archivo.ruta), &format!("if [ -e {ruta} ]; then cp -a {ruta} {copia}; fi"), None)?;
                 let comando = cmd_crear_archivo(&archivo.ruta, archivo.modo.unwrap_or("644"));
                 paso(r, informar, &format!("Creando {}", archivo.ruta), &comando, Some(&archivo.despues))?;
             } else {
@@ -309,7 +314,7 @@ impl Trabajo {
 
     /// Deja los archivos como estaban. Se hace lo que se pueda: un paso
     /// que falle no impide los demás.
-    fn restaurar(&self, r: &dyn Remoto, informar: &mut dyn FnMut(&str), copias: &[(&str, String)]) {
+    fn restaurar(&self, r: &dyn Remoto, informar: &mut dyn FnMut(&str), copias: &[(&str, String)], sello: &str) {
         informar("Restaurando las copias de seguridad…");
         let correr = |comando: String| {
             let _ = r.correr(&comando, true, None, TIEMPO_PASO);
@@ -318,7 +323,9 @@ impl Trabajo {
             correr(format!("cp -a {} {}", citar(copia), citar(ruta)));
         }
         for archivo in self.plan.archivos.iter().filter(|a| a.nuevo()) {
-            correr(format!("rm -f {}", citar(&archivo.ruta)));
+            // Si había uno, vuelve; si de verdad era nuevo, se borra.
+            let (ruta, copia) = (citar(&archivo.ruta), citar(&format!("{}.bak-panel-{sello}", archivo.ruta)));
+            correr(format!("if [ -e {copia} ]; then cp -a {copia} {ruta}; else rm -f {ruta}; fi"));
         }
         for ruta in &self.plan.postmap {
             if copias.iter().any(|(copiada, _)| copiada == ruta) {

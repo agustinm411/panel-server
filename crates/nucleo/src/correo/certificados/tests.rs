@@ -37,6 +37,12 @@ fn vigia_lleva_la_ruta_del_certificado() {
 }
 
 #[test]
+fn vigia_cita_una_ruta_con_comillas() {
+    let texto = texto_vigia("/srv/o'brien; $(reboot)/fullchain.pem");
+    assert!(texto.contains("cert='/srv/o'\"'\"'brien; $(reboot)/fullchain.pem'\nestado="), "{texto}");
+}
+
+#[test]
 fn comando_del_puerto_80() {
     let fuera = cmd_puerto80("docker", None);
     assert!(fuera.starts_with("exec 2>/dev/null\necho '@@escucha@@'\nss -Hltnp 'sport = :80'"));

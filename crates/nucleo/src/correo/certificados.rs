@@ -167,6 +167,9 @@ exit 0
 /// nuestro certbot, así que nadie avisa. El script compara la huella con la
 /// anterior y, si cambió, recarga.
 pub fn texto_vigia(certificado: &str) -> String {
+    // La ruta viene del servidor (un volumen de Docker): va entre comillas
+    // simples, con las suyas escapadas.
+    let certificado = certificado.replace('\'', "'\"'\"'");
     format!(
         "#!/bin/sh
 # Instalado por el Panel de Administración: recarga Postfix y Dovecot

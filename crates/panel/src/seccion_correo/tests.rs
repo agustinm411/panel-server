@@ -72,3 +72,9 @@ fn los_rotulos_no_chocan_con_los_de_la_ventana_ni_el_panel_de_tarea() {
     }
     assert!(teclas_repetidas(ROTULOS).is_empty());
 }
+
+#[test]
+fn lo_calculado_para_otra_maquina_no_vale() {
+    assert!(vigente(3, 3));
+    assert!(!vigente(3, 4), "tras entrar a un contenedor, el plan del servidor no se ofrece");
+}

@@ -260,6 +260,7 @@ fn aplicar_va_en_orden_y_el_secreto_solo_por_la_entrada() {
         "Configuración aplicada. Las copias de seguridad quedaron junto a cada archivo (terminan en bak-panel-20261213-101500)."
     );
     let crear = |ruta: &str, modo: &str| format!("umask 077 && mkdir -p /etc/postfix && cat > {ruta} && chmod {modo} {ruta}");
+    let previa = |ruta: &str| format!("if [ -e {ruta} ]; then cp -a {ruta} {ruta}.bak-panel-{SELLO}; fi");
     assert_eq!(
         comandos(&pedidos),
         [
@@ -270,7 +271,9 @@ fn aplicar_va_en_orden_y_el_secreto_solo_por_la_entrada() {
             "postconf -e myhostname=mx.ejemplo.com 'relayhost=[smtp.x.com]:587' smtp_tls_policy_maps=hash:/etc/postfix/tls_policy smtp_sasl_password_maps=hash:/etc/postfix/sasl_passwd smtp_sasl_auth_enable=yes smtp_sasl_security_options=noanonymous smtp_sasl_tls_security_options=noanonymous",
             "postconf -M 'submission/inet=submission inet n - y - - smtpd'",
             "postconf -P submission/inet/syslog_name=postfix/submission",
+            previa("/etc/postfix/tls_policy").as_str(),
             crear("/etc/postfix/tls_policy", "644").as_str(),
+            previa("/etc/postfix/sasl_passwd").as_str(),
             crear("/etc/postfix/sasl_passwd", "600").as_str(),
             "cat > /etc/dovecot/conf.d/10-auth.conf",
             "postmap hash:/etc/postfix/sasl_passwd",
@@ -283,8 +286,8 @@ fn aplicar_va_en_orden_y_el_secreto_solo_por_la_entrada() {
         ]
     );
     assert!(pedidos.iter().all(|p| p.como_root && !p.en_servidor && p.tiempo == 120));
-    assert!(pedidos[8].entrada.as_deref().unwrap().ends_with("[smtp.x.com]:587 ana:s3cr3ta\n"));
-    assert!(pedidos[9].entrada.as_deref().unwrap().contains("auth_mechanisms = plain\n"));
+    assert!(pedidos[10].entrada.as_deref().unwrap().ends_with("[smtp.x.com]:587 ana:s3cr3ta\n"));
+    assert!(pedidos[11].entrada.as_deref().unwrap().contains("auth_mechanisms = plain\n"));
     assert!(!pedidos.iter().any(|p| p.comando.contains("s3cr3ta")), "la contraseña no va en ninguna orden");
     assert!(!informado.iter().any(|l| l.contains("s3cr3ta")), "{informado:?}");
     assert!(!format!("{trabajo:?}").contains("s3cr3ta"));
@@ -369,13 +372,17 @@ fn si_la_validacion_falla_se_restaura() {
             copia("/etc/postfix/main.cf").as_str(),
             copia("/etc/postfix/tls_policy").as_str(),
             copia("/etc/postfix/sasl_passwd").as_str(),
-            // El hook de renovación no existía: se borra.
-            format!("rm -f {HOOK_RENOVACION}").as_str(),
+            // El hook de renovación se creyó nuevo: si había uno vuelve, y si no se borra.
+            format!("if [ -e {HOOK_RENOVACION}.bak-panel-{SELLO} ]; then cp -a {HOOK_RENOVACION}.bak-panel-{SELLO} {HOOK_RENOVACION}; else rm -f {HOOK_RENOVACION}; fi").as_str(),
             "postmap hash:/etc/postfix/sasl_passwd",
             "postmap hash:/etc/postfix/tls_policy",
         ]
     );
     assert!(comandos[..desde].contains(&"cat > /etc/postfix/sasl_passwd"), "una tabla que ya existe conserva dueño y permisos");
+    // Lo que el plan cree nuevo puede existir: se copia antes de pisarlo.
+    let previa = format!("if [ -e {HOOK_RENOVACION} ]; then cp -a {HOOK_RENOVACION} {HOOK_RENOVACION}.bak-panel-{SELLO}; fi");
+    let lugar = comandos[..desde].iter().position(|c| *c == previa).expect("no se copió lo que podía existir");
+    assert!(comandos[lugar + 1..desde].iter().any(|c| c.contains(HOOK_RENOVACION)), "la copia va antes de crear el archivo");
     assert!(!comandos.iter().any(|c| c.contains("reload")));
     assert_eq!(&informado[informado.len() - 2..], ["Restaurando las copias de seguridad…", "Se dejó la configuración como estaba."]);
     assert!(!informado.iter().any(|l| l.contains("s3cr3ta")));

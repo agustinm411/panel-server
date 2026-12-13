@@ -197,6 +197,30 @@ fn si_la_configuracion_nueva_no_vale_todo_vuelve_a_como_estaba() {
     assert_eq!(postconf("myhostname"), valores_originales());
 }
 
+#[test]
+#[ignore = "requiere Postfix y Dovecot"]
+fn una_tabla_que_ya_estaba_sin_usarse_vuelve_tras_el_fallo() {
+    let _reponer = Reponer::nuevo();
+    std::fs::write("/etc/postfix/sasl_passwd", "[viejo.ejemplo.test]:25 uno:dos\n").unwrap();
+    let mut valores = con_nombre();
+    valores.poner_texto("relay_modo", "uno");
+    let mut relay = Relay::default();
+    relay.uso = "principal".to_owned();
+    relay.servidor = "smtp.ejemplo.test".to_owned();
+    relay.puerto = "587".to_owned();
+    relay.seguridad = "starttls".to_owned();
+    relay.autenticar = true;
+    relay.usuario = "usuario".to_owned();
+    relay.clave = CLAVE.to_owned();
+    valores.poner("relays", Valor::Relays(vec![relay]));
+    let Revision::Cambios { trabajo, .. } = revisar(&Local, &valores).unwrap() else { panic!("no hay cambios") };
+    std::fs::write("/etc/dovecot/conf.d/99-panel-roto.conf", "esto no es {\n").unwrap();
+    let error = trabajo.ejecutar(&Local, &mut |_| {}).unwrap_err();
+    std::fs::remove_file("/etc/dovecot/conf.d/99-panel-roto.conf").unwrap();
+    assert!(matches!(error, ErrorOperacion::Fallo { .. }), "{error:?}");
+    assert_eq!(std::fs::read_to_string("/etc/postfix/sasl_passwd").unwrap(), "[viejo.ejemplo.test]:25 uno:dos\n");
+}
+
 fn valores_originales() -> String {
     sh("postconf -c /tmp/panel-correo-real/postfix -h myhostname", None).stdout.trim().to_owned()
 }

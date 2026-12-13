@@ -87,6 +87,13 @@ pub fn conserva(titulo: &str) -> bool {
     titulo == operaciones::TITULO_CERTIFICADO
 }
 
+/// Si lo que se calculó en la época `pedida` sigue valiendo: entre tanto
+/// se pudo desconectar, o entrar o salir de un contenedor, y entonces es
+/// de otra máquina.
+pub fn vigente(pedida: u64, actual: u64) -> bool {
+    pedida == actual
+}
+
 fn mensaje_de(tarea: &Tarea) -> Option<String> {
     tarea.resultado().and_then(|resultado| resultado["mensaje"].as_str().map(str::to_owned))
 }
@@ -338,11 +345,15 @@ impl Correo {
         let valores = Arc::new(self.formulario.leer());
         self.anunciar("Calculando los cambios…");
         self.ocupado.set(true);
-        let (yo, enviados) = (self.clone(), valores.clone());
+        let (yo, enviados, epoca) = (self.clone(), valores.clone(), self.epoca.get());
         self.contexto.sesion.operar_como_root(
             move |conexion| operaciones::revisar(conexion, &enviados),
             move |resultado| {
                 yo.ocupado.set(false);
+                if !vigente(epoca, yo.epoca.get()) {
+                    // Se calculó para otro servidor o para otro contenedor.
+                    return yo.anunciar("Operación cancelada");
+                }
                 let marco = &yo.contexto.marco;
                 match resultado {
                     None => yo.anunciar("Operación cancelada"),
@@ -355,7 +366,8 @@ impl Correo {
                     }
                     Some(Ok(Revision::Vacio)) => dialogos::mensaje(marco, T_APLICAR, NADA),
                     Some(Ok(Revision::Cambios { texto, avisos, trabajo })) => {
-                        if dialogos::confirmar_texto(marco, T_APLICAR, &texto_confirmacion(&avisos), &texto, "Aplicar") {
+                        let acepta = dialogos::confirmar_texto(marco, T_APLICAR, &texto_confirmacion(&avisos), &texto, "Aplicar");
+                        if acepta && vigente(epoca, yo.epoca.get()) {
                             yo.lanzar_aplicar(trabajo);
                         } else {
                             yo.anunciar("Operación cancelada");
@@ -376,11 +388,14 @@ impl Correo {
         }
         let valores = self.formulario.leer();
         self.ocupado.set(true);
-        let yo = self.clone();
+        let (yo, epoca) = (self.clone(), self.epoca.get());
         self.contexto.sesion.operar_como_root(
             move |conexion| operaciones::preparar_certificado(conexion, &valores),
             move |resultado| {
                 yo.ocupado.set(false);
+                if !vigente(epoca, yo.epoca.get()) {
+                    return yo.anunciar("Operación cancelada");
+                }
                 match resultado {
                     None => yo.anunciar("Operación cancelada"),
                     Some(Err(error)) => yo.contexto.sesion.mostrar_fallo(T_CERTIFICADO, &error),
