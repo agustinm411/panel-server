@@ -240,7 +240,7 @@ pub(super) fn leer_columna(m: &Motor, fila: &[Dato]) -> Columna {
         // conservar.
         en_actualizar: en_actualizar(&extra),
         solo_lectura: tiene_palabra(&extra, &["VIRTUAL", "STORED", "PERSISTENT"]),
-        extra,
+        extra: Some(extra),
     }
 }
 

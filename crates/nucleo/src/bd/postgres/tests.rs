@@ -120,9 +120,9 @@ fn columnas() {
         vec![t("y"), t("text"), t("text"), Dato::Logico(true), Dato::Logico(false), Dato::Nulo, t("")],
     ];
     let columnas = m.leer_columnas(&filas);
-    assert_eq!(columnas[0], Columna { tipo_base: "int4".into(), nulo: false, clave: true, auto: true, extra: "identidad".into(), ..col("id", "integer") });
-    assert_eq!(columnas[1].extra, "serial");
-    assert_eq!((columnas[2].pred_modo, columnas[2].pred_valor.as_str(), columnas[2].extra.as_str()), (Pred::Expresion, "'a'::text", ""));
+    assert_eq!(columnas[0], Columna { tipo_base: "int4".into(), nulo: false, clave: true, auto: true, extra: Some("identidad".into()), ..col("id", "integer") });
+    assert_eq!(columnas[1].extra.as_deref(), Some("serial"));
+    assert_eq!((columnas[2].pred_modo, columnas[2].pred_valor.as_str(), columnas[2].extra.as_deref()), (Pred::Expresion, "'a'::text", Some("")));
     assert_eq!(columnas[3].pred_modo, Pred::Ninguno);
 }
 

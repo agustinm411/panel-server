@@ -62,7 +62,9 @@ pub struct Columna {
     pub en_actualizar: Option<String>,
     /// La calcula el motor: no se le puede dar un valor.
     pub solo_lectura: bool,
-    pub extra: String,
+    /// Lo que el motor dice de la columna; `None` en una que todavía no
+    /// existe en el servidor.
+    pub extra: Option<String>,
 }
 
 impl Columna {
@@ -78,7 +80,7 @@ impl Columna {
             pred_valor: String::new(),
             en_actualizar: None,
             solo_lectura: false,
-            extra: String::new(),
+            extra: None,
         }
     }
 }

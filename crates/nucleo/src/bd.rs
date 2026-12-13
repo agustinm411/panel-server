@@ -15,10 +15,14 @@
 //! saltos de línea o decir "NULL", y en JSON todo eso llega escapado y
 //! distinguible.
 
+pub mod bases;
+pub mod filas;
 pub mod json;
 pub mod motor;
 mod mysql;
 mod postgres;
+pub mod privilegios;
+pub mod tablas;
 
 pub use json::Dato;
 pub use motor::*;

@@ -114,7 +114,7 @@ fn tablas_y_columnas() {
         vec![t("gen"), t("int"), t("int"), n(1), n(0), Dato::Nulo, t("VIRTUAL GENERATED")],
     ];
     let columnas = m.leer_columnas(&filas);
-    assert_eq!(columnas[0], Columna { tipo_base: "int".into(), nulo: false, clave: true, auto: true, extra: "auto_increment".into(), ..col("id", "int unsigned") });
+    assert_eq!(columnas[0], Columna { tipo_base: "int".into(), nulo: false, clave: true, auto: true, extra: Some("auto_increment".into()), ..col("id", "int unsigned") });
     assert_eq!((columnas[1].pred_modo, columnas[1].pred_valor.as_str()), (Pred::Expresion, "CURRENT_TIMESTAMP"));
     assert_eq!(columnas[1].en_actualizar.as_deref(), Some("CURRENT_TIMESTAMP"));
     assert_eq!((columnas[2].pred_modo, columnas[2].pred_valor.as_str()), (Pred::Valor, "o'k"));

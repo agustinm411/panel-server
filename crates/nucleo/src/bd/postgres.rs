@@ -221,7 +221,7 @@ pub(super) fn leer_columna(fila: &[Dato]) -> Columna {
         pred_valor: pred.unwrap_or_default(),
         en_actualizar: None,
         solo_lectura: false,
-        extra: extra.to_owned(),
+        extra: Some(extra.to_owned()),
     }
 }
 
