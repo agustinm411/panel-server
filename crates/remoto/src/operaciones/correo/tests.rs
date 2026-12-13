@@ -71,7 +71,7 @@ fn t(texto: &str) -> Valor {
 
 fn trabajo(r: &Doble, cambios: &[(&str, Valor)]) -> Trabajo {
     match revisar(r, &valores(cambios)).unwrap() {
-        Revision::Cambios { trabajo, .. } => trabajo,
+        Revision::Cambios { trabajo, .. } => *trabajo,
         otra => panic!("se esperaban cambios: {otra:?}"),
     }
 }

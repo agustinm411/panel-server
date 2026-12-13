@@ -122,7 +122,7 @@ pub enum Revision {
         /// La vista previa de lo que cambia.
         texto: String,
         avisos: Vec<String>,
-        trabajo: Trabajo,
+        trabajo: Box<Trabajo>,
     },
 }
 
@@ -152,7 +152,7 @@ pub fn revisar(r: &dyn Remoto, recibidos: &Valores) -> Result<Revision, ErrorOpe
         return Ok(Revision::Vacio);
     }
     let (partes, avisos) = plan::vista_previa(&estado, &plan);
-    let trabajo = Trabajo { plan, dir_postfix: estado.dir_postfix.clone(), tipo_tabla: estado.tipo_tabla.clone(), contenedor: estado.contenedor.clone() };
+    let trabajo = Box::new(Trabajo { plan, dir_postfix: estado.dir_postfix.clone(), tipo_tabla: estado.tipo_tabla.clone(), contenedor: estado.contenedor.clone() });
     Ok(Revision::Cambios { texto: plan::texto_vista(&partes), avisos, trabajo })
 }
 
