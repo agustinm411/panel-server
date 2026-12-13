@@ -47,9 +47,23 @@ pub fn comando(entorno: &Entorno, datos: &Datos) -> String {
     }
     if datos.comprimiendo {
         let (base, nombres) = datos.base_y_nombres();
-        datos.formato.comando(entorno, &base, &nombres, &datos.destino, &datos.valores, datos.cifrar)
+        datos.formato.comando(entorno, &base, &nombres, &destino_real(datos), &datos.valores, datos.cifrar)
     } else {
         datos.formato.comando_extraer(entorno, primero, &datos.destino, &datos.valores, datos.cifrar)
+    }
+}
+
+/// Dónde queda de verdad lo que se pidió. zip, 7-Zip y rar le agregan su
+/// extensión a un nombre de archivo que no trae ninguna: se la pone uno
+/// antes, y así lo que se revisa, se reemplaza y se anuncia es lo mismo
+/// que se crea.
+pub fn destino_real(datos: &Datos) -> String {
+    let agrega = matches!(datos.formato, Formato::Zip | Formato::SieteZ | Formato::Rar);
+    let nombre = rutas::nombre(&datos.destino);
+    if datos.comprimiendo && agrega && !nombre.is_empty() && !nombre.contains('.') {
+        format!("{}{}", datos.destino, datos.formato.extension())
+    } else {
+        datos.destino.clone()
     }
 }
 
@@ -160,14 +174,14 @@ pub fn validar(datos: &Datos, clave: &str, repetida: Option<&str>) -> Option<Str
 
 pub fn mensaje_exito(datos: &Datos) -> String {
     if datos.comprimiendo {
-        format!("Se creó '{}'.", datos.destino)
+        format!("Se creó '{}'.", destino_real(datos))
     } else {
         format!("Se extrajo el contenido en '{}'.", datos.destino)
     }
 }
 
 pub fn titulo(datos: &Datos) -> String {
-    format!("{} en {}", if datos.comprimiendo { "Comprimir" } else { "Descomprimir" }, datos.destino)
+    format!("{} en {}", if datos.comprimiendo { "Comprimir" } else { "Descomprimir" }, destino_real(datos))
 }
 
 /// Lo que recibe el comando por su entrada: la contraseña, que la

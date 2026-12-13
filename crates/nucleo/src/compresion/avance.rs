@@ -50,11 +50,22 @@ impl Patron {
                 let digitos = antes.bytes().rev().take_while(u8::is_ascii_digit).take(3).count();
                 numero(&antes[antes.len() - digitos..])
             }),
-            Self::Tar => linea.match_indices(MARCA_TAR).find_map(|(posicion, _)| {
-                let resto = linea[posicion + MARCA_TAR.len()..].trim_start_matches(|c: char| !c.is_ascii_digit());
+            Self::Tar => {
+                // Con --verbose, entre los avisos van los nombres de los
+                // archivos, y alguno puede decir «avance»: solo vale la
+                // línea que escribe el propio tar.
+                let tras_programa = linea
+                    .split_once(": ")
+                    .filter(|(programa, _)| programa.ends_with("tar") && !programa.contains(char::is_whitespace))
+                    .map(|(_, resto)| resto);
+                let resto = match tras_programa {
+                    Some(resto) => resto.strip_prefix(MARCA_TAR).filter(|r| r.starts_with(' '))?,
+                    None => linea.strip_prefix(MARCA_TAR).filter(|r| r.starts_with(" R: "))?,
+                };
+                let resto = resto.trim_start_matches(|c: char| !c.is_ascii_digit());
                 let digitos = resto.bytes().take_while(u8::is_ascii_digit).count();
                 numero(&resto[..digitos])
-            }),
+            }
             Self::Dd => {
                 let mut i = 0;
                 while i < bytes.len() {

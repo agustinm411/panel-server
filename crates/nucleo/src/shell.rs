@@ -31,7 +31,7 @@ pub fn marcar(comando: &str, id: &str) -> String {
 /// pide que terminen y, a los que no hagan caso, los corta.
 pub fn detener(id: &str) -> String {
     format!(
-        "m() {{ for p in /proc/[0-9]*; do if tr '\\0' '\\n' < \"$p/environ\" 2>/dev/null | grep -qx '{MARCA}={id}'; \
+        "m() {{ for p in /proc/[0-9]*; do if tr '\\0' '\\n' 2>/dev/null < \"$p/environ\" | grep -qx '{MARCA}={id}'; \
          then kill -\"$1\" \"${{p#/proc/}}\" 2>/dev/null; fi; done; }}; m TERM; sleep 1; m KILL; true"
     )
 }
@@ -49,7 +49,9 @@ mod tests {
     fn detener_busca_la_marca_exacta() {
         let comando = detener("ab12");
         assert!(comando.contains("grep -qx 'PANEL_OPERACION=ab12'"), "{comando}");
-        assert!(comando.starts_with("m() { for p in /proc/[0-9]*; do if tr '\\0' '\\n' < \"$p/environ\""), "{comando}");
+        // El 2>/dev/null va antes: si no, no calla el aviso de un
+        // environ que no se puede abrir.
+        assert!(comando.starts_with("m() { for p in /proc/[0-9]*; do if tr '\\0' '\\n' 2>/dev/null < \"$p/environ\" | grep"), "{comando}");
         assert!(comando.ends_with("m TERM; sleep 1; m KILL; true"), "{comando}");
     }
 

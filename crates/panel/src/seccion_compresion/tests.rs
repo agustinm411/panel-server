@@ -91,3 +91,12 @@ fn el_detalle_no_repite_el_porcentaje_que_ya_muestra_el_panel() {
     assert_eq!(detalle_avance(None, "12 líneas de avance"), "12 líneas de avance");
     assert_eq!(detalle_avance(Some(3), "37 % raro"), "37 % raro");
 }
+
+#[test]
+fn al_volver_a_mirar_las_herramientas_se_dice_si_cambiaron() {
+    assert_eq!(texto_detectadas(false, 9), "Herramientas de compresión detectadas: 9 formatos disponibles.");
+    assert_eq!(
+        texto_detectadas(true, 12),
+        "Cambiaron las herramientas de compresión del servidor: ahora hay 12 formatos disponibles."
+    );
+}

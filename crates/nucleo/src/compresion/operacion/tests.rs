@@ -43,6 +43,23 @@ fn el_comando_segun_la_operacion() {
 }
 
 #[test]
+fn a_un_destino_sin_extension_se_le_pone_la_que_le_va_a_agregar_la_herramienta() {
+    let e = e8();
+    for (formato, real) in [(Formato::Zip, "/tmp/copia.zip"), (Formato::SieteZ, "/tmp/copia.7z"), (Formato::Rar, "/tmp/copia.rar")] {
+        let datos = comprimir(formato, "/tmp/copia");
+        assert_eq!(destino_real(&datos), real);
+        assert_eq!(mensaje_exito(&datos), format!("Se creó '{real}'."));
+        let comando = comando(&e, &datos);
+        assert!(comando.contains(&format!(" {real} ")) && !comando.contains("/tmp/copia "), "{comando}");
+    }
+    // tar escribe donde se le dice; y con extensión, o al extraer, no se toca.
+    assert_eq!(destino_real(&comprimir(TGZ, "/tmp/copia")), "/tmp/copia");
+    assert_eq!(destino_real(&comprimir(Formato::Zip, "/tmp.d/copia.bak")), "/tmp.d/copia.bak");
+    assert_eq!(destino_real(&comprimir(Formato::Zip, "/tmp.d/copia")), "/tmp.d/copia.zip");
+    assert_eq!(destino_real(&extraer(Formato::Zip, "/a.zip")), "/d");
+}
+
+#[test]
 fn destinos_propuestos() {
     let e = e8();
     assert_eq!(destino_propuesto(&r(&["/home/ana/docs"]), TGZ, &e, true), "/home/ana/docs.tar.gz");

@@ -122,7 +122,17 @@ fn crear_carpeta(carpeta: &str) -> String {
 /// zip, 7-Zip y rar no reemplazan un archivo que ya existe: le agregan.
 /// Quien llegó hasta aquí ya aceptó reemplazarlo, así que se quita antes.
 fn quitar_destino(destino: &str) -> String {
-    format!("rm -f -- {} || exit 2; ", citar(destino))
+    let citado = citar(destino);
+    // También las partes de cuando se creó en volúmenes: mezcladas con
+    // las nuevas darían un archivo roto.
+    let mut partes = format!("{citado} {citado}.[0-9][0-9][0-9]");
+    if let Some(base) = destino.strip_suffix(".zip") {
+        partes.push_str(&format!(" {}.z[0-9][0-9]", citar(base)));
+    }
+    if let Some(base) = destino.strip_suffix(".rar") {
+        partes.push_str(&format!(" {}.part[0-9]*.rar", citar(base)));
+    }
+    format!("rm -f -- {partes} || exit 2; ")
 }
 
 fn citados(nombres: &[String]) -> impl Iterator<Item = String> + '_ {
@@ -227,7 +237,9 @@ fn comando_7z(
     partes.extend(opciones_7z(valores, entorno, zip, cifrado).iter().map(|o| citar(o)));
     // -bb1 nombra cada archivo y -bsp1 manda el porcentaje a la salida
     // normal: las dos cosas alimentan el avance en pantalla.
-    partes.extend(["-bb1", "-bsp1", "-y", "--"].map(str::to_owned));
+    // -spd: los nombres van al pie de la letra. Sin eso, un «*» o un «?»
+    // en un nombre se toma como comodín, también después de «--».
+    partes.extend(["-bb1", "-bsp1", "-y", "-spd", "--"].map(str::to_owned));
     partes.push(citar(destino));
     partes.extend(citados(nombres));
     en_carpeta(base, &format!("{}{}", quitar_destino(destino), partes.join(" ")))
@@ -237,7 +249,7 @@ fn comando_7z(
 /// la contraseña y la lee de la entrada.
 fn comando_extraer_7z(entorno: &Entorno, archivo: &str, destino: &str, valores: &Valores) -> String {
     format!(
-        "{}{} x -mmt={} {} -bb1 -bsp1 -y -o{destino} -- {}",
+        "{}{} x -mmt={} {} -bb1 -bsp1 -y -spd -o{destino} -- {}",
         crear_carpeta(destino),
         binario_7z(entorno).unwrap_or("7z"),
         valores.entero_o("hilos", entorno.cpus),
@@ -767,6 +779,16 @@ pub fn carpeta_propuesta(archivo: &str) -> String {
 }
 
 /// Comprueba si algo ocupa ya esa ruta en el servidor.
+/// Con volúmenes el archivo no queda con ese nombre sino con el de su
+/// primera parte, que también cuenta.
 pub fn comando_existe(ruta: &str) -> String {
-    format!("test -e {} && echo existe || echo libre", citar(ruta))
+    let mut rutas = vec![ruta.to_owned(), format!("{ruta}.001")];
+    if let Some(base) = ruta.strip_suffix(".zip") {
+        rutas.push(format!("{base}.z01"));
+    }
+    if let Some(base) = ruta.strip_suffix(".rar") {
+        rutas.extend(["1", "01", "001"].map(|parte| format!("{base}.part{parte}.rar")));
+    }
+    let pruebas: Vec<String> = rutas.iter().map(|r| format!("test -e {}", citar(r))).collect();
+    format!("{} && echo existe || echo libre", pruebas.join(" || "))
 }

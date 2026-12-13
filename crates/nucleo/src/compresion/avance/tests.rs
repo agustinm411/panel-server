@@ -22,6 +22,11 @@ fn patrones() {
     assert_eq!(Patron::Porcentaje.leer("% solo"), None);
     assert_eq!(Patron::Tar.leer("tar: avance 5120000T"), Some(5_120_000));
     assert_eq!(Patron::Tar.leer("avance R: 10240 (10KiB, ?/s)"), Some(10_240));
+    assert_eq!(Patron::Tar.leer("/usr/bin/gtar: avance R: 20480 (20KiB, ?/s)"), Some(20_480));
+    // El nombre de un archivo que diga «avance» no es avance.
+    assert_eq!(Patron::Tar.leer("docs/notas avance 2024.txt"), None);
+    assert_eq!(Patron::Tar.leer("avance 2024.txt"), None);
+    assert_eq!(Patron::Tar.leer("informe: avance 3.txt"), None);
     assert_eq!(Patron::Tar.leer("./avance/notas.txt"), None);
     assert_eq!(Patron::Tar.leer("docs/a.txt"), None);
     assert_eq!(Patron::Dd.leer("1048576 bytes (1.0 MB, 1.0 MiB) copied, 1 s, 1.0 MB/s"), Some(1_048_576));

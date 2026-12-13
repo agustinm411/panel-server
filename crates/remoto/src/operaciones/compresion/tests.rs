@@ -103,6 +103,24 @@ fn preparar_pregunta_por_el_destino_que_existe() {
 }
 
 #[test]
+fn lo_que_ya_existe_se_mira_con_la_identidad_con_que_se_va_a_escribir() {
+    let r = Doble::nuevo().con("test -e", &[bien("libre\n")]);
+    preparar(&r, &entorno(), &comprimir(TGZ, "/root/x.tar.gz"), true).unwrap();
+    assert!(r.pedido("test -e").como_root);
+    let r = Doble::nuevo().con("test -e", &[bien("libre\n")]).con("sh -c ", &[bien("")]);
+    preparar(&r, &entorno(), &comprimir(TGZ, "/tmp/x.tar.gz"), false).unwrap();
+    assert!(!r.pedido("test -e").como_root);
+}
+
+#[test]
+fn un_destino_sin_extension_se_nombra_como_va_a_quedar() {
+    // zip, 7-Zip y rar le agregan la suya a un nombre que no trae ninguna.
+    let r = Doble::nuevo().con("test -e /tmp/copia.zip", &[bien("existe\n")]).con("sh -c ", &[bien("")]);
+    let previa = preparar(&r, &entorno(), &comprimir(Formato::Zip, "/tmp/copia"), false).unwrap();
+    assert_eq!(previa.existe.unwrap(), "Ya hay algo en '/tmp/copia.zip'.\n\n¿Desea reemplazarlo?");
+}
+
+#[test]
 fn preparar_avisa_permiso() {
     let r = Doble::nuevo()
         .con("test -e", &[bien("libre\n")])
@@ -166,7 +184,7 @@ fn si_no_se_puede_medir_se_ejecuta_igual() {
 
 #[test]
 fn la_contrasena_va_por_la_entrada_y_no_en_el_comando() {
-    let r = Doble::nuevo().con("cd -- /home/ana || exit 2; rm -f -- /home/ana/docs.7z || exit 2; 7z a", &[bien("Everything is Ok\n")]);
+    let r = Doble::nuevo().con("cd -- /home/ana || exit 2; rm -f -- /home/ana/docs.7z /home/ana/docs.7z.[0-9][0-9][0-9] || exit 2; 7z a", &[bien("Everything is Ok\n")]);
     let datos = Datos { cifrar: true, ..comprimir(Formato::SieteZ, "/tmp/x.7z") };
     let (fin, _) = correr(&r, &datos, Some("cl4ve 'rara"), false);
     assert_eq!(fin.unwrap().desenlace, Desenlace::Exito);

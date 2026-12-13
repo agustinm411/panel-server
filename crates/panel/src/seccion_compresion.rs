@@ -158,6 +158,16 @@ pub fn cuerpo_final(desenlace: Desenlace, exito: &str, problemas: &str) -> Strin
     }
 }
 
+/// Lo que se anuncia al saber qué herramientas hay; `cambiaron` si ya se
+/// conocían otras.
+pub fn texto_detectadas(cambiaron: bool, formatos: usize) -> String {
+    if cambiaron {
+        format!("Cambiaron las herramientas de compresión del servidor: ahora hay {formatos} formatos disponibles.")
+    } else {
+        format!("Herramientas de compresión detectadas: {formatos} formatos disponibles.")
+    }
+}
+
 /// El avance en palabras, sin el porcentaje con que empieza: el panel de
 /// la operación ya lo muestra.
 pub fn detalle_avance(porcentaje: Option<u8>, detalle: &str) -> String {
@@ -194,6 +204,15 @@ enum Campo {
 }
 
 impl Campo {
+    fn tiene_foco(&self) -> bool {
+        match self {
+            Self::Eleccion(control) => control.has_focus(),
+            Self::Entero(control) => control.has_focus(),
+            Self::Casilla(control) => control.has_focus(),
+            Self::Texto(control) => control.has_focus(),
+        }
+    }
+
     fn crudo(&self) -> Crudo {
         match self {
             Self::Eleccion(control) => Crudo::Indice(control.get_selection().map(|i| i as usize)),
@@ -645,8 +664,15 @@ impl Compresion {
                     Err(error) => yo.contexto.sesion.mostrar_fallo("Descomprimir", &error),
                     Ok(reconocido) => match reconocido.formato {
                         Some(indice) => {
+                            // Los parámetros se rehacen: si el foco estaba
+                            // en uno, se quedaría en un control que ya no
+                            // existe.
+                            let en_parametros = yo.campos.borrow().iter().any(|(_, campo)| campo.tiene_foco());
                             yo.formato.set_selection(indice as u32);
                             yo.al_cambiar_formato();
+                            if en_parametros {
+                                yo.formato.set_focus();
+                            }
                             let etiqueta = yo.formato.get_string_selection().unwrap_or_default();
                             let texto = if reconocido.mensaje.is_empty() {
                                 format!("Formato: {etiqueta}")
@@ -908,15 +934,17 @@ impl Compresion {
                 match resultado {
                     Err(error) => yo.contexto.sesion.mostrar_fallo(NOMBRE, &error),
                     Ok(entorno) => {
+                        let antes = yo.entorno.borrow().clone();
+                        if antes.as_deref() == Some(&entorno) {
+                            // Se volvió a mirar y no cambió nada.
+                            return;
+                        }
                         let hay = formatos::hay_motores(&entorno);
                         yo.poner_entorno(Some(entorno));
                         if hay && yo.encargo.borrow().is_some() {
                             yo.atender_encargo();
                         } else if hay {
-                            yo.anunciar(&format!(
-                                "Herramientas de compresión detectadas: {} formatos disponibles.",
-                                yo.formatos.borrow().len()
-                            ));
+                            yo.anunciar(&texto_detectadas(antes.is_some(), yo.formatos.borrow().len()));
                         } else {
                             dialogos::mensaje(&yo.contexto.marco, NOMBRE, SIN_MOTORES);
                         }
@@ -975,10 +1003,16 @@ impl Compresion {
         if let Some(encargo) = self.contexto.tomar_encargo(NOMBRE) {
             self.encargo.replace(Some(encargo));
         }
-        if self.entorno.borrow().is_none() {
-            self.detectar();
-        } else {
+        let conocido = self.entorno.borrow().is_some();
+        if conocido {
             self.atender_encargo();
+        }
+        // Las herramientas se vuelven a mirar cada vez que se entra: puede
+        // haberse instalado alguna desde Programas. Con una operación en
+        // marcha no, que el formulario es el de esa operación.
+        let libre = self.siguiendo.borrow().is_none() && self.contexto.sesion.conexion().is_some();
+        if !conocido || libre {
+            self.detectar();
         }
     }
 }

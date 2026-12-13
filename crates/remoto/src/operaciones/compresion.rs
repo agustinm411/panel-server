@@ -111,9 +111,12 @@ pub fn preparar(r: &dyn Remoto, entorno: &Entorno, datos: &Datos, root: bool) ->
     validar(datos, if datos.cifrar { "-" } else { "" }, None)?;
     let mut previa = Previa { memoria: logica::aviso_memoria(entorno, datos), ..Default::default() };
     if datos.comprimiendo {
-        let salida = r.correr(&formatos::comando_existe(&datos.destino), false, None, TIEMPO_CORTO)?;
+        // Con la identidad con que se va a escribir: en una carpeta que
+        // el usuario no puede mirar, todo le parecería libre.
+        let destino = logica::destino_real(datos);
+        let salida = r.correr(&formatos::comando_existe(&destino), root, None, TIEMPO_CORTO)?;
         if salida.stdout.contains("existe") {
-            previa.existe = Some(format!("Ya hay algo en '{}'.\n\n¿Desea reemplazarlo?", datos.destino));
+            previa.existe = Some(format!("Ya hay algo en '{destino}'.\n\n¿Desea reemplazarlo?"));
         }
     }
     if !root {
