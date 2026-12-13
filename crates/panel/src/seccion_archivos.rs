@@ -70,13 +70,8 @@ const R_IR: &str = "Ir";
 const R_TABLA: &str = "Cont&enido de la carpeta:";
 const R_SUBIR_NIVEL: &str = "Subir ni&vel";
 const R_ACTUALIZAR: &str = "Actuali&zar";
-const R_SUBIR_ARCHIVOS: &str = "Subir arc&hivos…";
-const R_SUBIR_CARPETA: &str = "Su&bir carpeta…";
 const R_DESCARGAR: &str = "&Descargar…";
-const R_COPIAR: &str = "Co&piar";
-const R_CORTAR: &str = "Cor&tar";
 const R_PEGAR: &str = "Pe&gar";
-const R_ELIMINAR: &str = "Eli&minar";
 const R_PERMISOS: &str = "Pe&rmisos…";
 const R_PROPIETARIO: &str = "Propietar&io…";
 
@@ -87,13 +82,8 @@ pub const ROTULOS: &[&str] = &[
     R_TABLA,
     R_SUBIR_NIVEL,
     R_ACTUALIZAR,
-    R_SUBIR_ARCHIVOS,
-    R_SUBIR_CARPETA,
     R_DESCARGAR,
-    R_COPIAR,
-    R_CORTAR,
     R_PEGAR,
-    R_ELIMINAR,
     R_PERMISOS,
     R_PROPIETARIO,
     panel_tarea::R_SALIDA,
@@ -1338,18 +1328,15 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     });
 
     // --- Botones ----------------------------------------------------------
-    // Son muchos: pasan al renglón siguiente cuando no entran.
+    // Subir archivos o una carpeta, copiar, cortar y eliminar no tienen
+    // botón: están en el menú «Acciones» y en sus teclas. Los botones que
+    // quedan pasan al renglón siguiente cuando no entran.
     let fila_botones = WrapSizer::builder(Orientation::Horizontal).with_flags(WrapSizerFlag::RemoveLeadingSpaces).build();
     let botones: Vec<(Boton, Button)> = [
         (Boton::SubirNivel, R_SUBIR_NIVEL),
         (Boton::Actualizar, R_ACTUALIZAR),
-        (Boton::SubirArchivos, R_SUBIR_ARCHIVOS),
-        (Boton::SubirCarpeta, R_SUBIR_CARPETA),
         (Boton::Descargar, R_DESCARGAR),
-        (Boton::Copiar, R_COPIAR),
-        (Boton::Cortar, R_CORTAR),
         (Boton::Pegar, R_PEGAR),
-        (Boton::Eliminar, R_ELIMINAR),
         (Boton::Permisos, R_PERMISOS),
         (Boton::Propietario, R_PROPIETARIO),
     ]

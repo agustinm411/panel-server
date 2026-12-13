@@ -24,10 +24,12 @@ hitos. El programa se descarga igual que en el hito 1
 - Intro sobre una carpeta entra en ella; sobre un archivo, lo abre en el
   editor. Retroceso sube un nivel. Control+C copia, Control+X corta,
   Control+V pega en la carpeta abierta, Supr elimina.
-- Botones: Subir nivel (Alt+V), Actualizar (Alt+Z, F5), Subir archivos…
-  (Alt+H, Control+U), Subir carpeta… (Alt+B, Control+Mayúsculas+U),
-  Descargar… (Alt+D, Control+D), Copiar (Alt+P), Cortar (Alt+T), Pegar
-  (Alt+G), Eliminar (Alt+M), Permisos… (Alt+R), Propietario… (Alt+I).
+- Botones: Subir nivel (Alt+V), Actualizar (Alt+Z, F5), Descargar…
+  (Alt+D, Control+D), Pegar (Alt+G), Permisos… (Alt+R), Propietario…
+  (Alt+I).
+- Subir archivos… (Control+U), Subir carpeta… (Control+Mayúsculas+U),
+  Copiar, Cortar y Eliminar no tienen botón: están en el menú «Acciones»
+  y en sus teclas.
   Todos están también en el menú «Acciones».
 - Debajo, el panel de la transferencia: título, avance, «Salida de la
   operación» (Alt+L) y «Cancelar» (Alt+N).
@@ -109,7 +111,7 @@ Anotar en cada punto: bien, o qué se oyó y qué se esperaba.
 
 ## Para quien ve
 
-- La tabla y los once botones no se superponen al achicar la ventana: los
+- La tabla y los seis botones no se superponen al achicar la ventana: los
   botones pasan al renglón siguiente.
 - El editor usa una letra de ancho fijo y no parte las líneas largas.
 - El diálogo «Examinar…» se puede agrandar.
