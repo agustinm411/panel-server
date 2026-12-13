@@ -11,7 +11,7 @@ los términos de la GPL versión 3.
 
 ## Estado
 
-Hito 9 de 10: el programa se conecta por SSH (contraseña o llave), recuerda
+Hito 10 de 10: el programa se conecta por SSH (contraseña o llave), recuerda
 credenciales y la llave del servidor, eleva privilegios con sudo y avisa si
 se pierde la conexión; muestra la información del sistema, administra los
 discos (reconocer cambios, ampliar, montar, desmontar, formatear) y los
@@ -26,13 +26,16 @@ las bases de datos MySQL, MariaDB y PostgreSQL del servidor (bases, tablas,
 estructura, filas, usuarios y privilegios, exportar e importar), y
 administra los contenedores de Docker (detener, reiniciar, eliminar, entrar
 a uno, arrancar un proyecto Compose, crear uno con un asistente, y comprobar
-y aplicar actualizaciones de imagen). La sección que falta llega en el hito
-siguiente. Guías de prueba:
+y aplicar actualizaciones de imagen), y configura el correo (Postfix y
+Dovecot por pestañas, relays de salida y certificados TLS con certbot, Nginx
+Proxy Manager o propios, con vista previa de los cambios, copia de seguridad
+y restauración si la configuración nueva no es válida). Están todas las
+secciones del programa original. Guías de prueba:
 `docs/pruebas/hito-2-conexion.md`, `docs/pruebas/hito-3-servidor.md`,
 `docs/pruebas/hito-4-archivos.md`, `docs/pruebas/hito-5-usuarios.md`,
 `docs/pruebas/hito-6-programas.md`, `docs/pruebas/hito-7-compresion.md`,
-`docs/pruebas/hito-8-bases-de-datos.md` y
-`docs/pruebas/hito-9-contenedores.md`.
+`docs/pruebas/hito-8-bases-de-datos.md`,
+`docs/pruebas/hito-9-contenedores.md` y `docs/pruebas/hito-10-correo.md`.
 
 ## Estructura
 

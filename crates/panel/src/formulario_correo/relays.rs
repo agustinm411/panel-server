@@ -22,6 +22,9 @@ const SIN_RELAYS: &str = "Sin relays.";
 const T_REVISE: &str = "Revise los datos";
 const ANCHOS: [i32; 6] = [190, 170, 60, 150, 110, 190];
 const ALTO_LISTA: i32 = 120;
+/// El ancho mínimo de la tabla: si no cabe entera, se desplaza ella y no
+/// toda la página.
+const ANCHO_LISTA: i32 = 320;
 /// El ancho del formulario de un relay.
 const ANCHO_DIALOGO: i32 = 520;
 const ALTO_DIALOGO: i32 = 470;
@@ -47,7 +50,7 @@ impl CtrlRelays {
         let marco = StaticBox::builder(lugar.padre).with_label(&literal(&campo.etiqueta)).build();
         let grupo = StaticBoxSizerBuilder::new_with_box(&marco, Orientation::Vertical).build();
         let lista =
-            ListCtrl::builder(lugar.padre).with_style(ListCtrlStyle::Report | ListCtrlStyle::SingleSel).with_size(Size::new(-1, ALTO_LISTA)).build();
+            ListCtrl::builder(lugar.padre).with_style(ListCtrlStyle::Report | ListCtrlStyle::SingleSel).with_size(Size::new(ANCHO_LISTA, ALTO_LISTA)).build();
         for (i, (titulo, ancho)) in COLUMNAS_RELAY.iter().zip(ANCHOS).enumerate() {
             lista.insert_column(i as i64, titulo, ListColumnFormat::Left, ancho);
         }
