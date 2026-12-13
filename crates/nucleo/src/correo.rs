@@ -5,6 +5,7 @@ pub mod esquema;
 pub mod estado;
 pub mod formatos;
 pub mod lectura;
+pub mod plan;
 pub mod validacion;
 pub mod valores;
 
@@ -14,5 +15,7 @@ pub(crate) mod ejemplo;
 mod tests_esquema;
 #[cfg(test)]
 mod tests_lectura;
+#[cfg(test)]
+mod tests_plan;
 #[cfg(test)]
 mod tests_validacion;
