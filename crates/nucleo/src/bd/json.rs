@@ -52,15 +52,15 @@ impl Dato {
 
 /// La fila de una línea de respuesta: una lista JSON, o un valor suelto
 /// (que queda como fila de un solo valor).
-pub fn fila(linea: &str) -> Result<Vec<Dato>, ()> {
+pub fn fila(linea: &str) -> Option<Vec<Dato>> {
     let mut lector = Lector { texto: linea.as_bytes(), pos: 0 };
     lector.blancos();
     let dato = lector.valor(0)?;
     lector.blancos();
     if lector.pos != lector.texto.len() {
-        return Err(());
+        return None;
     }
-    Ok(match dato {
+    Some(match dato {
         Dato::Lista(lista) => lista,
         otro => vec![otro],
     })
@@ -81,16 +81,16 @@ impl Lector<'_> {
         }
     }
 
-    fn palabra(&mut self, palabra: &str, dato: Dato) -> Result<Dato, ()> {
+    fn palabra(&mut self, palabra: &str, dato: Dato) -> Option<Dato> {
         if self.texto[self.pos..].starts_with(palabra.as_bytes()) {
             self.pos += palabra.len();
-            Ok(dato)
+            Some(dato)
         } else {
-            Err(())
+            None
         }
     }
 
-    fn valor(&mut self, nivel: usize) -> Result<Dato, ()> {
+    fn valor(&mut self, nivel: usize) -> Option<Dato> {
         match self.texto.get(self.pos) {
             Some(b'[') if nivel < PROFUNDIDAD => self.lista(nivel),
             Some(b'"') => self.cadena().map(Dato::Texto),
@@ -98,17 +98,17 @@ impl Lector<'_> {
             Some(b't') => self.palabra("true", Dato::Logico(true)),
             Some(b'f') => self.palabra("false", Dato::Logico(false)),
             Some(b'-' | b'0'..=b'9') => self.numero(),
-            _ => Err(()),
+            _ => None,
         }
     }
 
-    fn lista(&mut self, nivel: usize) -> Result<Dato, ()> {
+    fn lista(&mut self, nivel: usize) -> Option<Dato> {
         self.pos += 1;
         let mut lista = Vec::new();
         self.blancos();
         if self.texto.get(self.pos) == Some(&b']') {
             self.pos += 1;
-            return Ok(Dato::Lista(lista));
+            return Some(Dato::Lista(lista));
         }
         loop {
             self.blancos();
@@ -118,44 +118,44 @@ impl Lector<'_> {
                 Some(b',') => self.pos += 1,
                 Some(b']') => {
                     self.pos += 1;
-                    return Ok(Dato::Lista(lista));
+                    return Some(Dato::Lista(lista));
                 }
-                _ => return Err(()),
+                _ => return None,
             }
         }
     }
 
-    fn numero(&mut self) -> Result<Dato, ()> {
+    fn numero(&mut self) -> Option<Dato> {
         let inicio = self.pos;
         while matches!(self.texto.get(self.pos), Some(b'-' | b'+' | b'.' | b'e' | b'E' | b'0'..=b'9')) {
             self.pos += 1;
         }
-        let texto = std::str::from_utf8(&self.texto[inicio..self.pos]).map_err(|_| ())?;
+        let texto = std::str::from_utf8(&self.texto[inicio..self.pos]).ok()?;
         if texto.parse::<f64>().is_err() {
-            return Err(());
+            return None;
         }
-        Ok(Dato::Numero(texto.to_string()))
+        Some(Dato::Numero(texto.to_string()))
     }
 
-    fn hex4(&mut self) -> Result<u32, ()> {
-        let tramo = self.texto.get(self.pos..self.pos + 4).ok_or(())?;
-        let texto = std::str::from_utf8(tramo).map_err(|_| ())?;
-        let valor = u32::from_str_radix(texto, 16).map_err(|_| ())?;
+    fn hex4(&mut self) -> Option<u32> {
+        let tramo = self.texto.get(self.pos..self.pos + 4)?;
+        let texto = std::str::from_utf8(tramo).ok()?;
+        let valor = u32::from_str_radix(texto, 16).ok()?;
         self.pos += 4;
-        Ok(valor)
+        Some(valor)
     }
 
     /// Una cadena. Los caracteres de control sin escapar se aceptan.
-    fn cadena(&mut self) -> Result<String, ()> {
+    fn cadena(&mut self) -> Option<String> {
         self.pos += 1;
         let mut bytes = Vec::new();
         loop {
-            let byte = *self.texto.get(self.pos).ok_or(())?;
+            let byte = *self.texto.get(self.pos)?;
             self.pos += 1;
             match byte {
                 b'"' => break,
                 b'\\' => {
-                    let escape = *self.texto.get(self.pos).ok_or(())?;
+                    let escape = *self.texto.get(self.pos)?;
                     self.pos += 1;
                     let caracter = match escape {
                         b'"' => '"',
@@ -167,7 +167,7 @@ impl Lector<'_> {
                         b'r' => '\r',
                         b't' => '\t',
                         b'u' => self.unicode()?,
-                        _ => return Err(()),
+                        _ => return None,
                     };
                     let mut espacio = [0u8; 4];
                     bytes.extend_from_slice(caracter.encode_utf8(&mut espacio).as_bytes());
@@ -175,12 +175,12 @@ impl Lector<'_> {
                 otro => bytes.push(otro),
             }
         }
-        String::from_utf8(bytes).map_err(|_| ())
+        String::from_utf8(bytes).ok()
     }
 
     /// Lo que sigue a `\u`, juntando los pares sustitutos. Una mitad suelta
     /// queda como el carácter de reemplazo.
-    fn unicode(&mut self) -> Result<char, ()> {
+    fn unicode(&mut self) -> Option<char> {
         let primero = self.hex4()?;
         if (0xD800..0xDC00).contains(&primero) && self.texto[self.pos..].starts_with(b"\\u") {
             let vuelta = self.pos;
@@ -188,11 +188,11 @@ impl Lector<'_> {
             let segundo = self.hex4()?;
             if (0xDC00..0xE000).contains(&segundo) {
                 let codigo = 0x10000 + ((primero - 0xD800) << 10) + (segundo - 0xDC00);
-                return Ok(char::from_u32(codigo).unwrap_or('\u{FFFD}'));
+                return Some(char::from_u32(codigo).unwrap_or('\u{FFFD}'));
             }
             self.pos = vuelta;
         }
-        Ok(char::from_u32(primero).unwrap_or('\u{FFFD}'))
+        Some(char::from_u32(primero).unwrap_or('\u{FFFD}'))
     }
 }
 
@@ -227,7 +227,7 @@ mod tests {
     #[test]
     fn lo_que_no_es_json_se_rechaza() {
         for basura in ["", "hola", "[1,", "[1] x", "{\"a\": 1}", "[\"a]", "[1 2]", "[\"\\x\"]", "nul"] {
-            assert!(fila(basura).is_err(), "{basura}");
+            assert!(fila(basura).is_none(), "{basura}");
         }
     }
 

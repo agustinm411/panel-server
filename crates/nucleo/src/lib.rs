@@ -2,6 +2,7 @@
 //! servidor contesta, valida y redacta los textos.
 
 pub mod archivos;
+pub mod bd;
 pub mod comando;
 pub mod compresion;
 pub mod conexion;
