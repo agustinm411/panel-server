@@ -1035,8 +1035,11 @@ struct Autoprueba {
     terminada: bool,
 }
 
-/// Tiempo máximo que la interfaz puede pasar sin atender eventos.
-const PAUSA_MAXIMA: Duration = Duration::from_millis(500);
+/// Tiempo máximo que la interfaz puede pasar sin atender eventos. En las
+/// máquinas virtuales de macOS de la integración continua, sin aceleración
+/// gráfica, mostrar por primera vez una sección con varias listas lleva
+/// entre 600 y 800 ms: ahí el límite es más holgado.
+const PAUSA_MAXIMA: Duration = Duration::from_millis(if cfg!(target_os = "macos") { 1200 } else { 500 });
 
 /// Cuánto se espera, al cerrar la ventana, a que el servidor se despida.
 const ESPERA_AL_CERRAR: Duration = Duration::from_secs(1);
