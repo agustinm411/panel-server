@@ -94,6 +94,21 @@ pub fn texto_tamano(bytes: u64) -> String {
     format!("{valor:.1} GB").replace('.', ",")
 }
 
+/// La fecha (AAAA-MM-DD, en UTC) de un instante dado en segundos desde 1970.
+pub fn fecha_iso(segundos: u64) -> String {
+    // De días a fecha civil (algoritmo de Howard Hinnant).
+    let dias = (segundos / 86_400) as i64 + 719_468;
+    let era = dias.div_euclid(146_097);
+    let dia_era = dias.rem_euclid(146_097);
+    let anio_era = (dia_era - dia_era / 1_460 + dia_era / 36_524 - dia_era / 146_096) / 365;
+    let dia_anio = dia_era - (365 * anio_era + anio_era / 4 - anio_era / 100);
+    let mes_marzo = (5 * dia_anio + 2) / 153;
+    let dia = dia_anio - (153 * mes_marzo + 2) / 5 + 1;
+    let mes = if mes_marzo < 10 { mes_marzo + 3 } else { mes_marzo - 9 };
+    let anio = anio_era + era * 400 + i64::from(mes <= 2);
+    format!("{anio:04}-{mes:02}-{dia:02}")
+}
+
 /// El nombre que se propone para guardar el volcado. `fecha`: AAAA-MM-DD.
 pub fn nombre_exportacion(bd: &str, comprimido: bool, fecha: &str) -> String {
     let limpio: String = bd.chars().map(|c| if "\\/:*?\"<>|".contains(c) || (c as u32) < 0x20 { '_' } else { c }).collect();
@@ -157,6 +172,16 @@ pub fn importacion_cancelada(eliminada: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fecha_de_un_instante() {
+        assert_eq!(fecha_iso(0), "1970-01-01");
+        assert_eq!(fecha_iso(951_782_400), "2000-02-29");
+        assert_eq!(fecha_iso(1_797_119_999), "2026-12-12");
+        assert_eq!(fecha_iso(1_797_120_000), "2026-12-13");
+        assert_eq!(fecha_iso(1_709_251_199), "2024-02-29");
+        assert_eq!(fecha_iso(1_709_251_200), "2024-03-01");
+    }
     use crate::bd::motor::tests::{mariadb, pg};
 
     fn base(nombre: &str) -> Base {

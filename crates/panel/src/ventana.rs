@@ -14,7 +14,7 @@ use wxdragon::prelude::*;
 use crate::anuncio::Anunciador;
 use crate::sesion::{self, Sesion};
 use crate::{
-    dialogos, estilo, hilo, pantalla_conexion, seccion_archivos, seccion_compresion, seccion_conexion, seccion_discos, seccion_info, seccion_programas,
+    dialogos, estilo, hilo, pantalla_conexion, seccion_archivos, seccion_bd, seccion_compresion, seccion_conexion, seccion_discos, seccion_info, seccion_programas,
     seccion_usuarios,
 };
 
@@ -54,6 +54,9 @@ type AlConectar = Rc<dyn Fn(Arc<Conexion>)>;
 
 /// Pasa a la sección de ese nombre.
 type IrA = Rc<dyn Fn(&'static str)>;
+
+/// Cambia las acciones de la sección de ese nombre.
+type PonerAcciones = Rc<dyn Fn(&'static str, Vec<Accion>)>;
 
 type Oyentes = Rc<RefCell<Vec<Rc<dyn Fn()>>>>;
 
@@ -105,6 +108,8 @@ pub struct Contexto {
     encargo: Rc<RefCell<Option<(&'static str, Encargo)>>>,
     /// Cómo se pasa a otra sección por su nombre.
     ir_a: Rc<RefCell<Option<IrA>>>,
+    /// Cómo se cambian las acciones de una sección.
+    poner_acciones: Rc<RefCell<Option<PonerAcciones>>>,
 }
 
 /// Lo que una sección le deja a otra para que lo haga al mostrarse.
@@ -124,6 +129,15 @@ impl Contexto {
             ir_a(seccion);
         }
         self.encargo.replace(None);
+    }
+
+    /// Cambia las acciones de `seccion`: las de una sección con varios
+    /// niveles dependen de cuál se está viendo.
+    pub fn poner_acciones(&self, seccion: &'static str, acciones: Vec<Accion>) {
+        let poner = self.poner_acciones.borrow().clone();
+        if let Some(poner) = poner {
+            poner(seccion, acciones);
+        }
     }
 
     /// El encargo que le dejaron a `seccion`, si hay.
@@ -559,6 +573,10 @@ fn secciones_del_programa() -> Vec<Seccion> {
             nombre: seccion_compresion::NOMBRE,
             crear: seccion_compresion::crear,
         },
+        Seccion {
+            nombre: seccion_bd::NOMBRE,
+            crear: seccion_bd::crear,
+        },
     ]
 }
 
@@ -645,6 +663,7 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
         sesion: Sesion::nueva(&marco, &anunciador),
         oyentes_tareas: Rc::new(RefCell::new(Vec::new())),
         encargo: Rc::default(),
+        poner_acciones: Rc::default(),
         ir_a: Rc::default(),
     };
 
@@ -773,6 +792,29 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
         let indice = estado.nombres.borrow().iter().position(|n| *n == nombre);
         if let Some(indice) = indice {
             estado.cambiar_seccion(indice);
+        }
+    })));
+
+    let debil = Rc::downgrade(&estado);
+    contexto.poner_acciones.replace(Some(Rc::new(move |nombre, acciones| {
+        let Some(estado) = debil.upgrade() else {
+            return;
+        };
+        let Some(indice) = estado.nombres.borrow().iter().position(|n| *n == nombre) else {
+            return;
+        };
+        // Mientras se crean las secciones la lista está tomada: la sección
+        // que se está creando ya entrega sus acciones al terminar.
+        let Ok(mut creadas) = estado.creadas.try_borrow_mut() else {
+            return;
+        };
+        let Some(creada) = creadas.get_mut(indice) else {
+            return;
+        };
+        creada.acciones = acciones.clone();
+        drop(creadas);
+        if indice == estado.actual.get() && !estado.en_conexion.get() {
+            estado.poner_menu_acciones(&acciones);
         }
     })));
 
