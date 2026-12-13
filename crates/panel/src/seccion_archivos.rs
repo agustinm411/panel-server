@@ -62,6 +62,11 @@ pub fn pide_root(resultado: &Value) -> Option<&str> {
 /// Las transferencias comparten grupo: corre una sola a la vez.
 const GRUPO: &str = "archivos";
 
+/// El primer identificador del menú contextual de la tabla. Queda por
+/// debajo de los del menú «Acciones» de la ventana: si el pedido llegara
+/// a ella, no haría nada.
+const ID_CONTEXTUAL: Id = ID_HIGHEST + 80;
+
 /// Cuántas carpetas se miden a la vez.
 const MEDICIONES_A_LA_VEZ: usize = 4;
 
@@ -269,6 +274,35 @@ pub fn habilitado(boton: Boton, situacion: Situacion) -> bool {
 /// Lo que se dice al copiar o cortar.
 pub fn texto_recordado(cantidad: usize, cortar: bool) -> String {
     format!("{}. Abra la carpeta de destino y elija Pegar.", elementos(cantidad, if cortar { "cortado" } else { "copiado" }))
+}
+
+/// Las acciones de la tabla, en el orden del menú «Acciones» y del menú
+/// contextual: rótulo, atajo de la ventana, tecla de la tabla y botón.
+pub const ACCIONES: [(&str, Option<&str>, Option<&str>, Boton); 13] = [
+    ("Subir nivel", None, Some("Retroceso"), Boton::SubirNivel),
+    ("Actualizar", Some("F5"), None, Boton::Actualizar),
+    ("Subir archivos…", Some("Ctrl+U"), None, Boton::SubirArchivos),
+    ("Subir carpeta…", Some("Ctrl+Shift+U"), None, Boton::SubirCarpeta),
+    ("Descargar…", Some("Ctrl+D"), None, Boton::Descargar),
+    ("Copiar", None, Some("Ctrl+C"), Boton::Copiar),
+    ("Cortar", None, Some("Ctrl+X"), Boton::Cortar),
+    ("Pegar", None, Some("Ctrl+V"), Boton::Pegar),
+    ("Eliminar", None, Some("Supr"), Boton::Eliminar),
+    ("Permisos…", None, None, Boton::Permisos),
+    ("Propietario…", None, None, Boton::Propietario),
+    ("Comprimir…", None, None, Boton::Comprimir),
+    ("Descomprimir…", None, None, Boton::Descomprimir),
+];
+
+/// Los rótulos del menú contextual de la tabla: los del menú «Acciones»,
+/// con la tecla de cada acción a la vista.
+pub fn rotulos_contextual() -> Vec<String> {
+    ACCIONES.iter().map(|(etiqueta, atajo, tecla, _)| crate::ventana::rotulo(etiqueta, *atajo, *tecla)).collect()
+}
+
+/// La acción del elemento `id` del menú contextual.
+pub fn boton_de_contextual(id: Id) -> Option<Boton> {
+    usize::try_from(id - ID_CONTEXTUAL).ok().and_then(|i| ACCIONES.get(i)).map(|(_, _, _, boton)| *boton)
 }
 
 /// Las teclas que la tabla atiende por su cuenta. En el cuadro de la
@@ -482,6 +516,17 @@ impl Archivos {
             ocupado: self.ocupacion.get() > 0,
             transfiriendo: self.siguiendo.borrow().is_some(),
         }
+    }
+
+    /// Abre el menú contextual de la tabla. Desde el teclado no hay
+    /// posición: se abre en la esquina de la tabla.
+    fn menu_contextual(&self, posicion: Option<Point>) {
+        let mut menu = Menu::builder().build();
+        for (i, rotulo) in rotulos_contextual().iter().enumerate() {
+            menu.append(ID_CONTEXTUAL + i as Id, rotulo, "", ItemKind::Normal);
+        }
+        let posicion = posicion.unwrap_or_else(|| self.lista.client_to_screen(Point { x: 0, y: 0 }));
+        self.lista.popup_menu(&mut menu, Some(posicion));
     }
 
     fn actualizar_disponibilidad(&self) {
@@ -1409,6 +1454,19 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         }
         None => false,
     });
+    // El menú contextual: la tecla Aplicaciones, Mayúsculas+F10 o el botón
+    // derecho del ratón. Lo elegido se atiende en la tabla y no sigue a
+    // la ventana.
+    let a = archivos.clone();
+    teclas::al_pedir_menu(&lista, move |posicion| a.menu_contextual(posicion));
+    let a = archivos.clone();
+    teclas::al_elegir_del_menu(&lista, move |id| match boton_de_contextual(id) {
+        Some(boton) => {
+            a.pedir(boton);
+            true
+        }
+        None => false,
+    });
     let a = archivos.clone();
     archivos.editor.al_cerrar(move || a.mostrar_lista(true));
     let a = archivos.clone();
@@ -1429,21 +1487,8 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         tecla_local: None,
         ejecutar: Rc::new(move || if e.abierto() { e.pedir_cierre() } else { e.avisar_sin_archivo() }),
     };
-    let mut acciones = vec![
-        accion("Subir nivel", None, Some("Retroceso"), Boton::SubirNivel),
-        accion("Actualizar", Some("F5"), None, Boton::Actualizar),
-        accion("Subir archivos…", Some("Ctrl+U"), None, Boton::SubirArchivos),
-        accion("Subir carpeta…", Some("Ctrl+Shift+U"), None, Boton::SubirCarpeta),
-        accion("Descargar…", Some("Ctrl+D"), None, Boton::Descargar),
-        accion("Copiar", None, Some("Ctrl+C"), Boton::Copiar),
-        accion("Cortar", None, Some("Ctrl+X"), Boton::Cortar),
-        accion("Pegar", None, Some("Ctrl+V"), Boton::Pegar),
-        accion("Eliminar", None, Some("Supr"), Boton::Eliminar),
-        accion("Permisos…", None, None, Boton::Permisos),
-        accion("Propietario…", None, None, Boton::Propietario),
-        accion("Comprimir…", None, None, Boton::Comprimir),
-        accion("Descomprimir…", None, None, Boton::Descomprimir),
-    ];
+    let mut acciones: Vec<Accion> =
+        ACCIONES.iter().map(|(etiqueta, atajo, tecla, boton)| accion(*etiqueta, *atajo, *tecla, *boton)).collect();
     acciones.push(guardar);
     acciones.push(cerrar);
 

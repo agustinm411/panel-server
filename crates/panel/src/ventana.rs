@@ -619,10 +619,16 @@ pub fn teclas_repetidas(rotulos: &[&str]) -> Vec<char> {
 
 /// El texto de una acción en el menú, con su atajo.
 pub fn rotulo_de_menu(accion: &Accion) -> String {
-    match (accion.atajo, accion.tecla_local) {
-        (Some(atajo), _) => format!("{}\t{atajo}", accion.etiqueta),
-        (None, Some(tecla)) => format!("{} ({tecla})", accion.etiqueta),
-        (None, None) => accion.etiqueta.to_string(),
+    rotulo(accion.etiqueta, accion.atajo, accion.tecla_local)
+}
+
+/// El texto de una acción en un menú: el atajo de la ventana va tras un
+/// tabulador; la tecla que solo atiende un control, entre paréntesis.
+pub fn rotulo(etiqueta: &str, atajo: Option<&str>, tecla_local: Option<&str>) -> String {
+    match (atajo, tecla_local) {
+        (Some(atajo), _) => format!("{etiqueta}\t{atajo}"),
+        (None, Some(tecla)) => format!("{etiqueta} ({tecla})"),
+        (None, None) => etiqueta.to_string(),
     }
 }
 

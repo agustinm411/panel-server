@@ -30,6 +30,11 @@ hitos. El programa se descarga igual que en el hito 1
 - Subir archivos… (Control+U), Subir carpeta… (Control+Mayúsculas+U),
   Copiar, Cortar y Eliminar no tienen botón: están en el menú «Acciones»
   y en sus teclas.
+- Menú contextual: con el foco en la tabla, la tecla Aplicaciones (o
+  Mayúsculas+F10, o el botón derecho del ratón) abre un menú con las
+  mismas acciones del menú «Acciones», cada una con su tecla. Lo elegido
+  actúa sobre las filas elegidas; Escape lo cierra y el foco sigue en la
+  tabla.
   Todos están también en el menú «Acciones».
 - Debajo, el panel de la transferencia: título, avance, «Salida de la
   operación» (Alt+L) y «Cancelar» (Alt+N).

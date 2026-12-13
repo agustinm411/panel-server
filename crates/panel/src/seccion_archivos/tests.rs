@@ -359,3 +359,30 @@ fn lo_elegido_se_lleva_a_compresion() {
         Ok(Encargo::Compresion { comprimiendo: false, elementos: vec!["/copia.tar.gz".to_owned()] })
     );
 }
+
+#[test]
+fn el_menu_contextual_tiene_las_acciones_con_sus_teclas() {
+    let rotulos = rotulos_contextual();
+    assert_eq!(rotulos.len(), ACCIONES.len());
+    assert_eq!(rotulos[0], "Subir nivel (Retroceso)");
+    assert!(rotulos.contains(&"Subir archivos…\tCtrl+U".to_owned()));
+    assert!(rotulos.contains(&"Subir carpeta…\tCtrl+Shift+U".to_owned()));
+    assert!(rotulos.contains(&"Copiar (Ctrl+C)".to_owned()));
+    assert!(rotulos.contains(&"Cortar (Ctrl+X)".to_owned()));
+    assert!(rotulos.contains(&"Eliminar (Supr)".to_owned()));
+    // Están todas las acciones de la tabla, una vez cada una.
+    for boton in TODOS {
+        assert_eq!(ACCIONES.iter().filter(|(_, _, _, b)| *b == boton).count(), 1, "{boton:?}");
+    }
+}
+
+#[test]
+fn cada_elemento_del_menu_contextual_pide_su_accion() {
+    for (i, (_, _, _, boton)) in ACCIONES.iter().enumerate() {
+        assert_eq!(boton_de_contextual(ID_CONTEXTUAL + i as Id), Some(*boton));
+    }
+    assert_eq!(boton_de_contextual(ID_CONTEXTUAL - 1), None);
+    assert_eq!(boton_de_contextual(ID_CONTEXTUAL + ACCIONES.len() as Id), None);
+    // Por debajo de los del menú «Acciones» de la ventana.
+    assert!(ID_CONTEXTUAL + (ACCIONES.len() as Id) < ID_HIGHEST + 100);
+}
