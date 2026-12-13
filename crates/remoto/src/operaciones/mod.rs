@@ -75,6 +75,18 @@ pub trait Remoto {
     fn nombre_contenedor(&self) -> Option<String>;
 }
 
+/// Segundos que se espera a que se detengan los procesos de una operación.
+const TIEMPO_DETENER: u64 = 30;
+
+/// Una marca que no se repite, para los procesos de una operación.
+fn marca_nueva() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::{SystemTime, UNIX_EPOCH};
+    static CUENTA: AtomicU64 = AtomicU64::new(0);
+    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    format!("{:x}x{:x}x{:x}", std::process::id(), nanos, CUENTA.fetch_add(1, Ordering::Relaxed))
+}
+
 impl Remoto for Conexion {
     fn correr(
         &self,
@@ -105,7 +117,18 @@ impl Remoto for Conexion {
         cancelacion: Option<&Cancelacion>,
         al_llegar: &mut dyn FnMut(&str),
     ) -> Result<ResultadoComando, ErrorRemoto> {
-        Conexion::correr_en_vivo(self, comando, Opciones { como_root, entrada, tiempo: Some(tiempo) }, cancelacion, al_llegar)
+        // Cortar el canal no detiene lo que el comando dejó corriendo en
+        // el servidor: sus procesos van marcados y, si la operación no
+        // termina sola, se los detiene.
+        let marca = marca_nueva();
+        let marcado = nucleo::shell::marcar(comando, &marca);
+        let opciones = Opciones { como_root, entrada, tiempo: Some(tiempo) };
+        let resultado = Conexion::correr_en_vivo(self, &marcado, opciones, cancelacion, al_llegar);
+        if matches!(resultado, Err(ErrorRemoto::Cancelada | ErrorRemoto::Otro(_))) {
+            let opciones = Opciones { como_root, entrada: None, tiempo: Some(TIEMPO_DETENER) };
+            let _ = Conexion::correr(self, &nucleo::shell::detener(&marca), opciones);
+        }
+        resultado
     }
 
     fn correr_binario(

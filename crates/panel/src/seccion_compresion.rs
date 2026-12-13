@@ -23,13 +23,15 @@ use remoto::operaciones::compresion::{self as operaciones, Previa};
 use remoto::tareas::{Estado, Progreso, Tarea};
 use serde_json::json;
 use wxdragon::keycode::WXK_DELETE;
+use wxdragon::event::WxEvtHandler;
 use wxdragon::prelude::*;
+use wxdragon::widgets::scrolled_window::ScrollBarConfig;
 use zeroize::Zeroizing;
 
 use crate::panel_tarea::{self, PanelTarea};
 use crate::selector::{self, Elegido, Modo};
 use crate::sesion::Resumen;
-use crate::ventana::{Accion, Contexto, Prueba, SeccionCreada};
+use crate::ventana::{Accion, Contexto, Encargo, Prueba, SeccionCreada};
 use crate::{dialogos, estilo, teclas};
 
 #[cfg(test)]
@@ -38,6 +40,8 @@ mod tests;
 pub const NOMBRE: &str = "Compresión";
 
 const GRUPO: &str = "compresion";
+/// Puntos que se desplaza el formulario por paso.
+const PASO: i32 = 16;
 
 const R_OPERACION: &str = "O&peración:";
 const R_FORMATO: &str = "&Formato:";
@@ -154,6 +158,16 @@ pub fn cuerpo_final(desenlace: Desenlace, exito: &str, problemas: &str) -> Strin
     }
 }
 
+/// El avance en palabras, sin el porcentaje con que empieza: el panel de
+/// la operación ya lo muestra.
+pub fn detalle_avance(porcentaje: Option<u8>, detalle: &str) -> String {
+    let resto = porcentaje.and_then(|p| detalle.strip_prefix(&format!("{p} %")));
+    match resto {
+        Some(resto) => resto.trim_start_matches(" — ").to_owned(),
+        None => detalle.to_owned(),
+    }
+}
+
 pub fn pregunta_root(problemas: &str) -> String {
     format!("El servidor negó el permiso.\n\n{problemas}\n\n¿Desea reintentar con privilegios de root?")
 }
@@ -200,6 +214,9 @@ struct EnCurso {
 struct Compresion {
     contexto: Contexto,
     panel: Panel,
+    formulario: ScrolledWindow,
+    /// Lo que se desplaza dentro del formulario.
+    contenido: Panel,
     operacion: Choice,
     formato: Choice,
     rotulo_elementos: StaticText,
@@ -210,6 +227,8 @@ struct Compresion {
     marco_parametros: Panel,
     interior: Cell<Option<Panel>>,
     campos: RefCell<Vec<(&'static str, Campo)>>,
+    /// La ayuda del parámetro que tiene el foco.
+    ayuda: StaticText,
     cifrar: CheckBox,
     clave: TextCtrl,
     repetir: TextCtrl,
@@ -233,6 +252,8 @@ struct Compresion {
     detectando: Cell<bool>,
     siguiendo: RefCell<Option<Arc<Tarea>>>,
     en_curso: RefCell<Option<EnCurso>>,
+    /// Lo que pidió otra sección, hasta saber qué tiene el servidor.
+    encargo: RefCell<Option<Encargo>>,
     /// Cambia con la máquina: lo detectado en otra no sirve.
     epoca: Cell<u64>,
 }
@@ -328,19 +349,26 @@ impl Compresion {
         };
 
         let interior = Panel::builder(&self.marco_parametros).build();
-        let grilla = FlexGridSizer::builder(0, 3).with_vgap(estilo::SEPARACION / 2).with_hgap(estilo::SEPARACION).build();
-        grilla.add_growable_col(2, 1);
+        // Dos parámetros por renglón: rótulo y control, rótulo y control.
+        let grilla = FlexGridSizer::builder(0, 4).with_vgap(estilo::SEPARACION / 2).with_hgap(estilo::SEPARACION).build();
+        grilla.add_growable_col(1, 1);
+        grilla.add_growable_col(3, 1);
+        let casillas = BoxSizer::builder(Orientation::Vertical).build();
+        // Una lista se achica hasta aquí aunque sus textos sean largos.
+        let angosto = Size::new(140, -1);
         for parametro in &lista {
             let centrado = SizerFlag::AlignCenterVertical;
             // El rótulo se crea justo antes que el control: de ahí sale
             // el nombre que lee el lector de pantalla.
             let campo = if parametro.tipo == Tipo::Casilla {
-                grilla.add_spacer(0);
+                // Las casillas van debajo, una por renglón: sus textos
+                // son largos.
                 let control = CheckBox::builder(&interior).with_label(&parametro.etiqueta.replace('&', "&&")).build();
                 control.set_value(parametro.predeterminado == Valor::Si(true));
                 let yo = self.clone();
                 control.on_toggled(move |_| yo.actualizar_vista());
-                grilla.add(&control, 0, centrado, 0);
+                self.con_ayuda(&control, parametro);
+                casillas.add(&control, 0, SizerFlag::Top, estilo::SEPARACION / 2);
                 Campo::Casilla(control)
             } else {
                 let rotulo = StaticText::builder(&interior).with_label(&etiqueta_parametro(&parametro.etiqueta)).build();
@@ -354,7 +382,9 @@ impl Compresion {
                         control.set_selection(parametros::indice_opcion(parametro) as u32);
                         let yo = self.clone();
                         control.on_selection_changed(move |_| yo.actualizar_vista());
-                        grilla.add(&control, 0, centrado, 0);
+                        control.set_min_size(angosto);
+                        self.con_ayuda(&control, parametro);
+                        grilla.add(&control, 0, centrado | SizerFlag::Expand, 0);
                         Campo::Eleccion(control)
                     }
                     Tipo::Entero => {
@@ -369,6 +399,7 @@ impl Compresion {
                         control.set_value(inicial.clamp(minimo, maximo));
                         let yo = self.clone();
                         control.on_value_changed(move |_| yo.actualizar_vista());
+                        self.con_ayuda(&control, parametro);
                         grilla.add(&control, 0, centrado, 0);
                         Campo::Entero(control)
                     }
@@ -379,31 +410,91 @@ impl Compresion {
                         }
                         let yo = self.clone();
                         control.on_text_changed(move |_| yo.actualizar_vista());
-                        grilla.add(&control, 0, centrado, 0);
+                        control.set_min_size(angosto);
+                        self.con_ayuda(&control, parametro);
+                        grilla.add(&control, 0, centrado | SizerFlag::Expand, 0);
                         Campo::Texto(control)
                     }
                 }
             };
-            // La ayuda se ve al lado, y el lector la lee como descripción.
-            let ayuda = StaticText::builder(&interior).with_label(&parametro.ayuda.replace('&', "&&")).build();
-            grilla.add(&ayuda, 0, SizerFlag::AlignCenterVertical, 0);
-            if !parametro.ayuda.is_empty() {
-                match campo {
-                    Campo::Eleccion(c) => describir(&c, &parametro.ayuda),
-                    Campo::Entero(c) => describir(&c, &parametro.ayuda),
-                    Campo::Casilla(c) => describir(&c, &parametro.ayuda),
-                    Campo::Texto(c) => describir(&c, &parametro.ayuda),
-                }
-            }
             self.campos.borrow_mut().push((parametro.clave, campo));
         }
-        interior.set_sizer(grilla, true);
+        self.mostrar_ayuda("");
+        let columna = BoxSizer::builder(Orientation::Vertical).build();
+        columna.add_sizer(&grilla, 0, SizerFlag::Expand, 0);
+        columna.add_sizer(&casillas, 0, SizerFlag::Expand, 0);
+        interior.set_sizer(columna, true);
         let caja = BoxSizer::builder(Orientation::Vertical).build();
         caja.add(&interior, 0, SizerFlag::Expand, 0);
         self.marco_parametros.set_sizer(caja, true);
         self.interior.set(Some(interior));
         self.parametros.replace(lista);
-        self.panel.layout();
+        self.ajustar_desplazamiento();
+    }
+
+    /// Dice al formulario cuánto ocupa ahora su contenido, que cambió con
+    /// los parámetros: de eso sale cuánto hay para desplazar.
+    fn ajustar_desplazamiento(&self) {
+        let ocupa = self.contenido.get_best_size();
+        let pasos = |puntos: i32| (puntos + PASO - 1) / PASO;
+        let (x, y) = self.formulario.get_view_start();
+        self.formulario.set_scrollbars(ScrollBarConfig {
+            pixels_per_unit_x: PASO,
+            pixels_per_unit_y: PASO,
+            no_units_x: pasos(ocupa.width),
+            no_units_y: pasos(ocupa.height),
+            x_pos: x,
+            y_pos: y,
+            no_refresh: false,
+        });
+        self.formulario.layout();
+    }
+
+    /// Da a un control la ayuda de su parámetro: como globo, como
+    /// descripción para el lector de pantalla y, mientras tenga el foco,
+    /// a la vista bajo los parámetros.
+    fn con_ayuda<C: WxWidget + WxEvtHandler + Copy + 'static>(self: &Rc<Self>, control: &C, parametro: &Parametro) {
+        if !parametro.ayuda.is_empty() {
+            control.set_tooltip(&parametro.ayuda);
+            control.set_accessibility_description(&parametro.ayuda);
+        }
+        self.seguir_foco(control, parametro.ayuda.clone());
+    }
+
+    /// Cuando `control` recibe el foco, se muestra su ayuda y el
+    /// formulario se desplaza hasta dejarlo a la vista.
+    fn seguir_foco<C: WxWidget + WxEvtHandler + Copy + 'static>(self: &Rc<Self>, control: &C, ayuda: String) {
+        let (yo, enfocado) = (self.clone(), *control);
+        teclas::al_enfocar(control, move || {
+            yo.mostrar_ayuda(&ayuda);
+            yo.acercar(&enfocado);
+        });
+    }
+
+    /// Desplaza el formulario lo justo para que `control` se vea entero.
+    fn acercar(&self, control: &impl WxWidget) {
+        let origen = Point::new(0, 0);
+        let arriba = control.client_to_screen(origen).y - self.formulario.client_to_screen(origen).y;
+        let abajo = arriba + control.get_size().height;
+        let alto = self.formulario.get_client_size().height;
+        let puntos = if arriba < 0 {
+            arriba - estilo::SEPARACION
+        } else if abajo > alto {
+            abajo - alto + estilo::SEPARACION
+        } else {
+            return;
+        };
+        // Hacia arriba o hacia abajo, siempre pasos enteros que alcancen.
+        let pasos = if puntos < 0 { (puntos - PASO + 1) / PASO } else { (puntos + PASO - 1) / PASO };
+        let (x, y) = self.formulario.get_view_start();
+        self.formulario.scroll_coords(x, (y + pasos).max(0));
+    }
+
+    fn mostrar_ayuda(&self, texto: &str) {
+        if self.ayuda.get_label() != texto {
+            self.ayuda.set_label(&texto.replace('&', "&&"));
+            self.ayuda.wrap(self.marco_parametros.get_size().width.max(200));
+        }
     }
 
     /// Llena la lista de formatos con los del modo y elige el preferido.
@@ -720,7 +811,8 @@ impl Compresion {
                 root,
                 cancelacion.as_ref(),
                 &mut |porcentaje, detalle| {
-                    tarea.fijar_progreso(Progreso { porcentaje: porcentaje.map(f64::from), detalle: detalle.to_owned() });
+                    let detalle = detalle_avance(porcentaje, detalle);
+                    tarea.fijar_progreso(Progreso { porcentaje: porcentaje.map(f64::from), detalle });
                 },
             )?;
             Ok(json!({ "desenlace": fin.desenlace.clave(), "exito": fin.exito, "problemas": fin.problemas }))
@@ -816,7 +908,9 @@ impl Compresion {
                     Ok(entorno) => {
                         let hay = formatos::hay_motores(&entorno);
                         yo.poner_entorno(Some(entorno));
-                        if hay {
+                        if hay && yo.encargo.borrow().is_some() {
+                            yo.atender_encargo();
+                        } else if hay {
                             yo.anunciar(&format!(
                                 "Herramientas de compresión detectadas: {} formatos disponibles.",
                                 yo.formatos.borrow().len()
@@ -836,9 +930,27 @@ impl Compresion {
         self.llenar_formatos();
     }
 
+    /// Hace lo que pidió otra sección: deja listo el formulario.
+    fn atender_encargo(self: &Rc<Self>) {
+        let Some(Encargo::Compresion { comprimiendo, elementos }) = self.encargo.take() else {
+            return;
+        };
+        self.operacion.set_selection(if comprimiendo { 0 } else { 1 });
+        self.al_cambiar_modo();
+        if let Some(primero) = elementos.first() {
+            self.recordar_carpeta(primero);
+        }
+        if comprimiendo {
+            self.agregar_rutas(elementos);
+        } else if let Some(archivo) = elementos.into_iter().next() {
+            self.poner_archivo(archivo);
+        }
+    }
+
     /// Cambió la máquina: nada de lo que había vale.
     fn descartar(self: &Rc<Self>) {
         self.epoca.set(self.epoca.get() + 1);
+        self.encargo.replace(None);
         self.en_curso.replace(None);
         self.rutas.borrow_mut().clear();
         self.mostrar_rutas(None);
@@ -858,17 +970,15 @@ impl Compresion {
         {
             self.seguir(tarea, false);
         }
+        if let Some(encargo) = self.contexto.tomar_encargo(NOMBRE) {
+            self.encargo.replace(Some(encargo));
+        }
         if self.entorno.borrow().is_none() {
             self.detectar();
+        } else {
+            self.atender_encargo();
         }
     }
-}
-
-/// Da a un control la ayuda de su parámetro: como globo y como descripción
-/// para el lector de pantalla.
-fn describir(control: &impl WxWidget, ayuda: &str) {
-    control.set_tooltip(ayuda);
-    control.set_accessibility_description(ayuda);
 }
 
 pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
@@ -877,83 +987,101 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     let centrado = SizerFlag::AlignCenterVertical | SizerFlag::Right;
     let abajo = SizerFlag::Expand | SizerFlag::Bottom;
 
+    // El formulario puede no caber entero (hay formatos con muchos
+    // parámetros): se desplaza, y la operación en curso queda a la vista.
+    let formulario = ScrolledWindow::builder(&panel).build();
+    formulario.set_scroll_rate(PASO, PASO);
+    let contenido = Panel::builder(&formulario).build();
+    let forma = BoxSizer::builder(Orientation::Vertical).build();
+
     // --- Operación y formato -----------------------------------------------------
     let fila = BoxSizer::builder(Orientation::Horizontal).build();
-    let rotulo = StaticText::builder(&panel).with_label(R_OPERACION).build();
-    let operacion = Choice::builder(&panel).build();
+    let rotulo = StaticText::builder(&contenido).with_label(R_OPERACION).build();
+    let operacion = Choice::builder(&contenido).build();
     operacion.append("Comprimir");
     operacion.append("Descomprimir");
     operacion.set_selection(0);
     fila.add(&rotulo, 0, centrado, estilo::SEPARACION / 2);
     fila.add(&operacion, 0, centrado, estilo::SEPARACION);
-    let rotulo = StaticText::builder(&panel).with_label(R_FORMATO).build();
-    let formato = Choice::builder(&panel).build();
+    let rotulo = StaticText::builder(&contenido).with_label(R_FORMATO).build();
+    let formato = Choice::builder(&contenido).build();
     fila.add(&rotulo, 0, centrado, estilo::SEPARACION / 2);
     fila.add(&formato, 1, SizerFlag::AlignCenterVertical, 0);
-    caja.add_sizer(&fila, 0, abajo, estilo::SEPARACION);
+    forma.add_sizer(&fila, 0, abajo, estilo::SEPARACION);
 
     // --- Elementos -----------------------------------------------------------------
-    let rotulo_elementos = StaticText::builder(&panel).with_label(R_ELEMENTOS).build();
-    let elementos = ListBox::builder(&panel).build();
-    caja.add(&rotulo_elementos, 0, SizerFlag::Bottom, estilo::SEPARACION / 2);
-    caja.add(&elementos, 2, abajo, estilo::SEPARACION / 2);
+    let rotulo_elementos = StaticText::builder(&contenido).with_label(R_ELEMENTOS).build();
+    let elementos = ListBox::builder(&contenido).build();
+    forma.add(&rotulo_elementos, 0, SizerFlag::Bottom, estilo::SEPARACION / 2);
+    forma.add(&elementos, 2, abajo, estilo::SEPARACION / 2);
     let fila = BoxSizer::builder(Orientation::Horizontal).build();
-    let agregar = Button::builder(&panel).with_label(R_AGREGAR).build();
-    let quitar = Button::builder(&panel).with_label(R_QUITAR).build();
-    let limpiar = Button::builder(&panel).with_label(R_LIMPIAR).build();
+    let agregar = Button::builder(&contenido).with_label(R_AGREGAR).build();
+    let quitar = Button::builder(&contenido).with_label(R_QUITAR).build();
+    let limpiar = Button::builder(&contenido).with_label(R_LIMPIAR).build();
     fila.add(&agregar, 0, SizerFlag::Right, estilo::SEPARACION);
     fila.add(&quitar, 0, SizerFlag::Right, estilo::SEPARACION);
     fila.add(&limpiar, 0, SizerFlag::empty(), 0);
-    caja.add_sizer(&fila, 0, SizerFlag::Bottom, estilo::SEPARACION);
+    forma.add_sizer(&fila, 0, SizerFlag::Bottom, estilo::SEPARACION);
 
     // --- Destino ---------------------------------------------------------------------
     let fila = BoxSizer::builder(Orientation::Horizontal).build();
-    let rotulo = StaticText::builder(&panel).with_label(R_DESTINO).build();
-    let destino = TextCtrl::builder(&panel).build();
-    let examinar = Button::builder(&panel).with_label(R_EXAMINAR).build();
+    let rotulo = StaticText::builder(&contenido).with_label(R_DESTINO).build();
+    let destino = TextCtrl::builder(&contenido).build();
+    let examinar = Button::builder(&contenido).with_label(R_EXAMINAR).build();
     fila.add(&rotulo, 0, centrado, estilo::SEPARACION / 2);
     fila.add(&destino, 1, centrado, estilo::SEPARACION);
     fila.add(&examinar, 0, SizerFlag::AlignCenterVertical, 0);
-    caja.add_sizer(&fila, 0, abajo, estilo::SEPARACION);
+    forma.add_sizer(&fila, 0, abajo, estilo::SEPARACION);
 
     // --- Parámetros --------------------------------------------------------------------
-    let titulo = StaticText::builder(&panel).with_label("Parámetros del formato").build();
-    let marco_parametros = Panel::builder(&panel).build();
-    caja.add(&titulo, 0, SizerFlag::Bottom, estilo::SEPARACION / 2);
-    caja.add(&marco_parametros, 0, abajo, estilo::SEPARACION);
+    let titulo = StaticText::builder(&contenido).with_label("Parámetros del formato").build();
+    let marco_parametros = Panel::builder(&contenido).build();
+    forma.add(&titulo, 0, SizerFlag::Bottom, estilo::SEPARACION / 2);
+    forma.add(&marco_parametros, 0, abajo, estilo::SEPARACION / 2);
+    // Dos renglones, para que la ayuda no mueva lo que sigue.
+    let ayuda = StaticText::builder(&contenido).with_label("").build();
+    ayuda.set_min_size(Size::new(-1, ayuda.get_size().height * 2));
+    forma.add(&ayuda, 0, abajo, estilo::SEPARACION / 2);
 
     // --- Contraseña ----------------------------------------------------------------------
     let fila = BoxSizer::builder(Orientation::Horizontal).build();
-    let cifrar = CheckBox::builder(&panel).with_label(R_CIFRAR).build();
-    let rotulo_clave = StaticText::builder(&panel).with_label(R_CLAVE).build();
-    let clave = TextCtrl::builder(&panel).with_style(TextCtrlStyle::Password).build();
-    let rotulo_repetir = StaticText::builder(&panel).with_label(R_REPETIR).build();
-    let repetir = TextCtrl::builder(&panel).with_style(TextCtrlStyle::Password).build();
-    fila.add(&cifrar, 0, centrado, estilo::SEPARACION);
+    let cifrar = CheckBox::builder(&contenido).with_label(R_CIFRAR).build();
+    let rotulo_clave = StaticText::builder(&contenido).with_label(R_CLAVE).build();
+    let clave = TextCtrl::builder(&contenido).with_style(TextCtrlStyle::Password).build();
+    let rotulo_repetir = StaticText::builder(&contenido).with_label(R_REPETIR).build();
+    let repetir = TextCtrl::builder(&contenido).with_style(TextCtrlStyle::Password).build();
+    forma.add(&cifrar, 0, SizerFlag::Bottom, estilo::SEPARACION / 2);
     fila.add(&rotulo_clave, 0, centrado, estilo::SEPARACION / 2);
     fila.add(&clave, 1, centrado, estilo::SEPARACION);
     fila.add(&rotulo_repetir, 0, centrado, estilo::SEPARACION / 2);
     fila.add(&repetir, 1, SizerFlag::AlignCenterVertical, 0);
-    caja.add_sizer(&fila, 0, abajo, estilo::SEPARACION);
+    forma.add_sizer(&fila, 0, abajo, estilo::SEPARACION);
 
     // --- Vista previa ----------------------------------------------------------------------
-    let rotulo = StaticText::builder(&panel).with_label(R_VISTA).build();
-    let vista = TextCtrl::builder(&panel).with_style(TextCtrlStyle::MultiLine | TextCtrlStyle::ReadOnly).build();
-    let memoria = StaticText::builder(&panel).with_label("").build();
-    caja.add(&rotulo, 0, SizerFlag::Bottom, estilo::SEPARACION / 2);
-    caja.add(&vista, 1, abajo, estilo::SEPARACION / 2);
-    caja.add(&memoria, 0, abajo, estilo::SEPARACION);
-    let ejecutar = Button::builder(&panel).with_label(R_EJECUTAR).build();
-    caja.add(&ejecutar, 0, SizerFlag::Bottom, estilo::SEPARACION);
+    let rotulo = StaticText::builder(&contenido).with_label(R_VISTA).build();
+    let vista = TextCtrl::builder(&contenido).with_style(TextCtrlStyle::MultiLine | TextCtrlStyle::ReadOnly).build();
+    let memoria = StaticText::builder(&contenido).with_label("").build();
+    forma.add(&rotulo, 0, SizerFlag::Bottom, estilo::SEPARACION / 2);
+    forma.add(&vista, 1, abajo, estilo::SEPARACION / 2);
+    forma.add(&memoria, 0, abajo, estilo::SEPARACION);
+    let ejecutar = Button::builder(&contenido).with_label(R_EJECUTAR).build();
+    forma.add(&ejecutar, 0, SizerFlag::empty(), 0);
+    contenido.set_sizer(forma, true);
+    let marco = BoxSizer::builder(Orientation::Vertical).build();
+    marco.add(&contenido, 1, SizerFlag::Expand, 0);
+    formulario.set_sizer(marco, true);
+    caja.add(&formulario, 3, abajo, estilo::SEPARACION);
 
     // --- La operación en curso ---------------------------------------------------------------
     let panel_tarea = PanelTarea::nuevo(&panel, contexto);
-    caja.add(&panel_tarea.panel(), 2, SizerFlag::Expand, 0);
+    caja.add(&panel_tarea.panel(), 1, SizerFlag::Expand, 0);
     panel.set_sizer(caja, true);
 
     let seccion = Rc::new(Compresion {
         contexto: contexto.clone(),
         panel,
+        formulario,
+        contenido,
         operacion,
         formato,
         rotulo_elementos,
@@ -963,6 +1091,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         marco_parametros,
         interior: Cell::new(None),
         campos: RefCell::default(),
+        ayuda,
         cifrar,
         clave,
         repetir,
@@ -980,9 +1109,23 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         detectando: Cell::new(false),
         siguiendo: RefCell::default(),
         en_curso: RefCell::default(),
+        encargo: RefCell::default(),
         epoca: Cell::new(0),
     });
     seccion.ajustar_clave();
+
+    // El formulario sigue al foco, y la ayuda de un parámetro se borra al
+    // dejarlo.
+    seccion.seguir_foco(&operacion, String::new());
+    seccion.seguir_foco(&formato, String::new());
+    seccion.seguir_foco(&elementos, String::new());
+    for boton in [&agregar, &quitar, &limpiar, &examinar, &ejecutar] {
+        seccion.seguir_foco(boton, String::new());
+    }
+    for campo in [&destino, &clave, &repetir, &vista] {
+        seccion.seguir_foco(campo, String::new());
+    }
+    seccion.seguir_foco(&cifrar, String::new());
 
     let s = seccion.clone();
     operacion.on_selection_changed(move |_| s.al_cambiar_modo());
@@ -1171,8 +1314,12 @@ fn pruebas(seccion: &Rc<Compresion>) -> Vec<Prueba> {
         if s.contexto.anunciador.ultimo() != anuncio_modo(false) || s.repetir.is_enabled() {
             return Err("el modo descomprimir no se anunció".into());
         }
-        s.operacion.set_selection(0);
-        s.al_cambiar_modo();
+        // Lo que llega de Archivos deja listo el formulario.
+        s.encargo.replace(Some(Encargo::Compresion { comprimiendo: true, elementos: vec!["/datos/x".to_owned()] }));
+        s.atender_encargo();
+        if !s.comprimiendo() || s.elementos.get_count() != 1 || !s.destino.get_value().starts_with("/datos/x") {
+            return Err("el encargo de Archivos no dejó listo el formulario".into());
+        }
         s.descartar();
         s.epoca.set(0);
         if s.formato.get_count() != 0 || s.entorno.borrow().is_some() {

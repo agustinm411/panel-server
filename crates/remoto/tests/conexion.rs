@@ -627,3 +627,33 @@ fn una_transferencia_por_comandos_que_no_da_senales_se_corta() {
     remoto.correr_binario("printf abc", false, None, Some(&mut salida), None, &mut |_| {}).unwrap();
     assert_eq!(salida, b"abc");
 }
+
+/// Si queda algún proceso con esa línea de comando.
+fn sigue_vivo(marca: &str) -> bool {
+    std::process::Command::new("pgrep").args(["-f", marca]).output().is_ok_and(|s| s.status.success())
+}
+
+#[test]
+fn cancelar_detiene_lo_que_el_comando_dejo_corriendo() {
+    use remoto::operaciones::Remoto;
+    let (_srv, c, _d) = conectada();
+    let cancelacion = Cancelacion::nueva();
+    let otra = cancelacion.clone();
+    let hilo = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        otra.cancelar();
+    });
+    // El `sleep` es hijo del shell: cortar el canal no lo alcanza.
+    let error = Remoto::correr_seguido(&*c, "sleep 31.4159; true", false, None, 30, Some(&cancelacion), &mut |_| {})
+        .unwrap_err();
+    assert_eq!(error, ErrorRemoto::Cancelada);
+    hilo.join().unwrap();
+    let limite = Instant::now() + Duration::from_secs(5);
+    while sigue_vivo("sleep 31.4159") && Instant::now() < limite {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert!(!sigue_vivo("sleep 31.4159"), "el proceso siguió corriendo después de cancelar");
+    // Un comando que termina solo no se toca, y su entrada le llega.
+    let salida = Remoto::correr_seguido(&*c, "read x; echo \"dijo $x\"", false, Some("a 'b'\n"), 30, None, &mut |_| {}).unwrap();
+    assert_eq!(salida.stdout.trim(), "dijo a 'b'");
+}

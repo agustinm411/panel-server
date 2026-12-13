@@ -11,7 +11,7 @@ los términos de la GPL versión 3.
 
 ## Estado
 
-Hito 6 de 10: el programa se conecta por SSH (contraseña o llave), recuerda
+Hito 7 de 10: el programa se conecta por SSH (contraseña o llave), recuerda
 credenciales y la llave del servidor, eleva privilegios con sudo y avisa si
 se pierde la conexión; muestra la información del sistema, administra los
 discos (reconocer cambios, ampliar, montar, desmontar, formatear) y los
@@ -19,11 +19,13 @@ archivos del servidor (navegar, subir, descargar, copiar, mover, eliminar,
 permisos, propietario) con un editor de texto, y administra los usuarios y
 grupos (alta, modificación y baja, con vista previa del comando) y los
 programas (apt, dnf, yum y pacman: buscar, instalar, desinstalar y purgar,
-con simulación previa y salida en vivo). Las demás
+con simulación previa y salida en vivo), y comprime y descomprime en el
+servidor (tar con gzip, bzip2, xz, zstd y otros, 7z, zip y rar, con
+contraseña donde el formato la admite, avance y cancelación). Las demás
 secciones llegan en los hitos siguientes. Guías de prueba:
 `docs/pruebas/hito-2-conexion.md`, `docs/pruebas/hito-3-servidor.md`,
-`docs/pruebas/hito-4-archivos.md`, `docs/pruebas/hito-5-usuarios.md` y
-`docs/pruebas/hito-6-programas.md`.
+`docs/pruebas/hito-4-archivos.md`, `docs/pruebas/hito-5-usuarios.md`,
+`docs/pruebas/hito-6-programas.md` y `docs/pruebas/hito-7-compresion.md`.
 
 ## Estructura
 

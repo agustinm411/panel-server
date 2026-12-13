@@ -83,3 +83,11 @@ fn el_cuerpo_del_resultado_junta_exito_y_problemas() {
     assert_eq!(cuerpo_final(Desenlace::Fallo, "Se creó 'a'.", "tar: error"), "tar: error");
     assert_eq!(cuerpo_final(Desenlace::Fallo, "Se creó 'a'.", ""), "El servidor no dijo por qué.");
 }
+
+#[test]
+fn el_detalle_no_repite_el_porcentaje_que_ya_muestra_el_panel() {
+    assert_eq!(detalle_avance(Some(37), "37 % — 1.0 GiB de 2.0 GiB — faltan 2 min"), "1.0 GiB de 2.0 GiB — faltan 2 min");
+    assert_eq!(detalle_avance(Some(100), "100 %"), "");
+    assert_eq!(detalle_avance(None, "12 líneas de avance"), "12 líneas de avance");
+    assert_eq!(detalle_avance(Some(3), "37 % raro"), "37 % raro");
+}

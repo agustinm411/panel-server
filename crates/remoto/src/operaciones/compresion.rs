@@ -107,7 +107,8 @@ fn validar(datos: &Datos, clave: &str, repetida: Option<&str>) -> Result<(), Err
 /// se decidió ejecutar como root. La contraseña la valida la interfaz, que
 /// es quien la tiene.
 pub fn preparar(r: &dyn Remoto, entorno: &Entorno, datos: &Datos, root: bool) -> Result<Previa, ErrorOperacion> {
-    validar(&Datos { cifrar: false, ..datos.clone() }, "", None)?;
+    // La contraseña se da por puesta: aquí no llega.
+    validar(datos, if datos.cifrar { "-" } else { "" }, None)?;
     let mut previa = Previa { memoria: logica::aviso_memoria(entorno, datos), ..Default::default() };
     if datos.comprimiendo {
         let salida = r.correr(&formatos::comando_existe(&datos.destino), false, None, TIEMPO_CORTO)?;

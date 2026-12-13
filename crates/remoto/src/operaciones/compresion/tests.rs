@@ -241,3 +241,12 @@ fn cancelada_devuelve_el_error_de_cancelacion() {
     let fin = ejecutar(&r, &entorno(), &comprimir(TGZ, "/tmp/x.tar.gz"), None, false, Some(&cancelacion), &mut |_, _| {});
     assert!(matches!(fin, Err(ErrorOperacion::Remoto(ErrorRemoto::Cancelada))));
 }
+
+#[test]
+fn preparar_no_pide_la_clave_que_tiene_la_interfaz() {
+    use nucleo::compresion::parametros::Valor;
+    let r = Doble::nuevo().con("test -e", &[bien("libre\n")]).con("sh -c ", &[bien("")]);
+    let mut datos = Datos { cifrar: true, ..comprimir(Formato::SieteZ, "/tmp/x.7z") };
+    datos.valores.poner("cifrar", Valor::Si(true));
+    assert_eq!(preparar(&r, &entorno(), &datos, false).unwrap(), Previa::default());
+}

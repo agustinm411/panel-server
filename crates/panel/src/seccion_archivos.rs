@@ -33,8 +33,8 @@ use wxdragon::prelude::*;
 use crate::editor::Editor;
 use crate::hilo::Vigencia;
 use crate::panel_tarea::{self, PanelTarea};
-use crate::ventana::{Accion, Contexto, Prueba, SeccionCreada};
-use crate::{dialogos, dialogos_archivos, estilo, teclas};
+use crate::ventana::{Accion, Contexto, Encargo, Prueba, SeccionCreada};
+use crate::{dialogos, dialogos_archivos, estilo, seccion_compresion, teclas};
 
 #[cfg(test)]
 mod tests;
@@ -115,6 +115,7 @@ const OCUPADO: &str = "Hay una operación en curso.";
 const EDITANDO: &str = "Hay un archivo abierto en el editor. Ciérrelo para volver a la lista.";
 const NADA_DESCARGADO: &str = "No se descargó nada.";
 const SIN_SELECCION: &str = "Seleccione al menos un archivo o carpeta";
+const UN_ARCHIVO: &str = "Para descomprimir, seleccione un solo archivo.";
 const TITULO_LISTA: &str = "No se pudo abrir la carpeta";
 const TITULO_SUBIR: &str = "Subir al servidor";
 const TITULO_DESCARGAR: &str = "Descargar del servidor";
@@ -212,6 +213,22 @@ pub enum Boton {
     Eliminar,
     Permisos,
     Propietario,
+    Comprimir,
+    Descomprimir,
+}
+
+/// Lo que se le encarga a la sección «Compresión» con lo elegido en
+/// `carpeta`, o por qué no se puede.
+pub fn pedido_compresion(elegidas: &[Entrada], carpeta: &str, comprimiendo: bool) -> Result<Encargo, &'static str> {
+    if elegidas.is_empty() {
+        return Err(SIN_SELECCION);
+    }
+    let es_carpeta = |e: &Entrada| e.tipo == "d" || (e.tipo == "l" && e.destino == "d");
+    if !comprimiendo && (elegidas.len() != 1 || es_carpeta(&elegidas[0])) {
+        return Err(UN_ARCHIVO);
+    }
+    let elementos = elegidas.iter().map(|e| rutas::unir(carpeta, &e.nombre)).collect();
+    Ok(Encargo::Compresion { comprimiendo, elementos })
 }
 
 /// Lo que decide qué se puede hacer. La selección no cuenta: si falta, se
@@ -1220,6 +1237,21 @@ impl Archivos {
             Boton::Eliminar => self.eliminar(),
             Boton::Permisos => self.permisos(),
             Boton::Propietario => self.propietario(),
+            Boton::Comprimir => self.a_compresion(true),
+            Boton::Descomprimir => self.a_compresion(false),
+        }
+    }
+
+    /// Lleva lo elegido a la sección «Compresión».
+    fn a_compresion(&self, comprimiendo: bool) {
+        let carpeta = self.datos.borrow().ruta.clone();
+        match pedido_compresion(&self.elegidas(), &carpeta, comprimiendo) {
+            Ok(encargo) => self.contexto.encargar(seccion_compresion::NOMBRE, encargo),
+            Err(motivo) => {
+                let titulo = if comprimiendo { "Comprimir" } else { "Descomprimir" };
+                dialogos::mensaje(&self.contexto.marco, titulo, motivo);
+                self.lista.set_focus();
+            }
         }
     }
 
@@ -1409,6 +1441,8 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         accion("Eliminar", None, Some("Supr"), Boton::Eliminar),
         accion("Permisos…", None, None, Boton::Permisos),
         accion("Propietario…", None, None, Boton::Propietario),
+        accion("Comprimir…", None, None, Boton::Comprimir),
+        accion("Descomprimir…", None, None, Boton::Descomprimir),
     ];
     acciones.push(guardar);
     acciones.push(cerrar);

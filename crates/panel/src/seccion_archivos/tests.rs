@@ -23,7 +23,9 @@ fn entrada(nombre: &str, tipo: &str) -> Entrada {
 const LIBRE: Situacion =
     Situacion { activa: true, listada: true, en_raiz: false, hay_portapapeles: true, ocupado: false, transfiriendo: false };
 
-const TODOS: [Boton; 11] = [
+const TODOS: [Boton; 13] = [
+    Boton::Comprimir,
+    Boton::Descomprimir,
     Boton::SubirNivel,
     Boton::Actualizar,
     Boton::SubirArchivos,
@@ -337,4 +339,23 @@ fn los_demas_errores_de_una_descarga_siguen_siendo_errores() {
     assert_eq!(error, ErrorTarea::Otro("no".into()));
     let cortada = resultado_descarga(Err(ErrorOperacion::Remoto(ErrorRemoto::ConexionPerdida)), "Listo").unwrap_err();
     assert!(matches!(cortada, ErrorTarea::ConexionPerdida(_)));
+}
+
+#[test]
+fn lo_elegido_se_lleva_a_compresion() {
+    use crate::ventana::Encargo;
+    let elegidas = [entrada("a b.txt", "f"), entrada("fotos", "d")];
+    assert_eq!(pedido_compresion(&[], "/datos", true), Err(SIN_SELECCION));
+    assert_eq!(
+        pedido_compresion(&elegidas, "/datos", true),
+        Ok(Encargo::Compresion { comprimiendo: true, elementos: vec!["/datos/a b.txt".to_owned(), "/datos/fotos".to_owned()] })
+    );
+    // Se descomprime un archivo por vez, y una carpeta no es un archivo.
+    assert_eq!(pedido_compresion(&[], "/datos", false), Err(SIN_SELECCION));
+    assert_eq!(pedido_compresion(&elegidas, "/datos", false), Err(UN_ARCHIVO));
+    assert_eq!(pedido_compresion(&elegidas[1..], "/datos", false), Err(UN_ARCHIVO));
+    assert_eq!(
+        pedido_compresion(&[entrada("copia.tar.gz", "f")], "/", false),
+        Ok(Encargo::Compresion { comprimiendo: false, elementos: vec!["/copia.tar.gz".to_owned()] })
+    );
 }

@@ -52,6 +52,9 @@ pub type Prueba = Box<dyn FnMut() -> Result<bool, String>>;
 /// Lo que se hace con una conexión recién abierta.
 type AlConectar = Rc<dyn Fn(Arc<Conexion>)>;
 
+/// Pasa a la sección de ese nombre.
+type IrA = Rc<dyn Fn(&'static str)>;
+
 type Oyentes = Rc<RefCell<Vec<Rc<dyn Fn()>>>>;
 
 /// Lo que una sección entrega al crearse.
@@ -98,9 +101,37 @@ pub struct Contexto {
     /// La conexión con el servidor y sus privilegios.
     pub sesion: Sesion,
     oyentes_tareas: Oyentes,
+    /// Lo que una sección le dejó a otra, hasta que esa lo tome.
+    encargo: Rc<RefCell<Option<(&'static str, Encargo)>>>,
+    /// Cómo se pasa a otra sección por su nombre.
+    ir_a: Rc<RefCell<Option<IrA>>>,
+}
+
+/// Lo que una sección le deja a otra para que lo haga al mostrarse.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Encargo {
+    /// Comprimir estos elementos, o descomprimir el primero.
+    Compresion { comprimiendo: bool, elementos: Vec<String> },
 }
 
 impl Contexto {
+    /// Pasa a la sección `seccion` y le deja `encargo`. Si no se pudo
+    /// cambiar de sección, el encargo se pierde.
+    pub fn encargar(&self, seccion: &'static str, encargo: Encargo) {
+        self.encargo.replace(Some((seccion, encargo)));
+        let ir_a = self.ir_a.borrow().clone();
+        if let Some(ir_a) = ir_a {
+            ir_a(seccion);
+        }
+        self.encargo.replace(None);
+    }
+
+    /// El encargo que le dejaron a `seccion`, si hay.
+    pub fn tomar_encargo(&self, seccion: &str) -> Option<Encargo> {
+        let mut encargo = self.encargo.borrow_mut();
+        if encargo.as_ref().is_some_and(|(para, _)| *para == seccion) { encargo.take().map(|(_, e)| e) } else { None }
+    }
+
     /// Registra algo que se llama, en el hilo de la interfaz, cuando alguna
     /// tarea tuvo novedades (como mucho una vez por período de atención).
     pub fn al_cambiar_tareas(&self, oyente: impl Fn() + 'static) {
@@ -607,6 +638,8 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
         tareas: tareas.clone(),
         sesion: Sesion::nueva(&marco, &anunciador),
         oyentes_tareas: Rc::new(RefCell::new(Vec::new())),
+        encargo: Rc::default(),
+        ir_a: Rc::default(),
     };
 
     // --- Lista de secciones a la izquierda, contenido a la derecha -------
@@ -724,6 +757,18 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
         menu_seccion,
         menu_acciones: menu_seccion + 1,
     });
+
+    // Referencia débil: el contexto vive dentro del estado.
+    let debil = Rc::downgrade(&estado);
+    contexto.ir_a.replace(Some(Rc::new(move |nombre| {
+        let Some(estado) = debil.upgrade() else {
+            return;
+        };
+        let indice = estado.nombres.borrow().iter().position(|n| *n == nombre);
+        if let Some(indice) = indice {
+            estado.cambiar_seccion(indice);
+        }
+    })));
 
     if con_conexion {
         estado.poner_menu_seccion();
