@@ -59,8 +59,6 @@ jobs:
 
   windows:
     runs-on: windows-latest
-    env:
-      CARGO_PROFILE_RELEASE_DEBUG: line-tables-only
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -72,22 +70,6 @@ jobs:
       - name: Autoprueba de la interfaz
         shell: bash
         run: ./target/release/panel-admin.exe --autoprueba && ./target/release/panel-admin.exe --prototipo --autoprueba
-      - name: Pila del fallo
-        if: failure()
-        shell: pwsh
-        run: |
-          $clave = "HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps"
-          New-Item -Path $clave -Force | Out-Null
-          New-Item -ItemType Directory -Path C:\volcados -Force | Out-Null
-          Set-ItemProperty -Path $clave -Name DumpFolder -Value "C:\volcados" -Type ExpandString
-          Set-ItemProperty -Path $clave -Name DumpType -Value 2 -Type DWord
-          foreach ($i in 1..4) { & target\release\panel-admin.exe --autoprueba | Out-Host; Write-Host "salida $LASTEXITCODE" }
-          Start-Sleep -Seconds 5
-          $cdb = "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe"
-          Get-ChildItem C:\volcados -Filter *.dmp | Select-Object -First 2 | ForEach-Object {
-            & $cdb -z $_.FullName -y "target\release" -c ".lines; .ecxr; kp 60; ~*kp 25; q" | Select-String -NotMatch "ModLoad|NatVis"
-          }
-          exit 0
       - name: Juntar lo que se entrega
         shell: bash
         run: |
