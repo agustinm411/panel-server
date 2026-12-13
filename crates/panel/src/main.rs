@@ -24,6 +24,7 @@ mod selector;
 mod seccion_conexion;
 mod seccion_archivos;
 mod seccion_bd;
+mod seccion_correo;
 mod seccion_compresion;
 mod seccion_contenedores;
 mod seccion_discos;

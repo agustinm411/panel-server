@@ -321,6 +321,9 @@ struct Pagina {
     contenido: Panel,
 }
 
+/// Lo que atiende el botón de un campo de acción: recibe su clave.
+type AlAccion = Rc<dyn Fn(&str)>;
+
 pub struct Formulario {
     cuaderno: Option<Notebook>,
     paginas: Vec<Pagina>,
@@ -330,7 +333,7 @@ pub struct Formulario {
     ocultos: RefCell<BTreeSet<String>>,
     /// Mientras se ponen valores, los controles no avisan de cambios.
     poniendo: Cell<bool>,
-    al_accion: RefCell<Option<Rc<dyn Fn(&str)>>>,
+    al_accion: RefCell<Option<AlAccion>>,
 }
 
 impl Formulario {
@@ -525,15 +528,6 @@ impl Formulario {
             entrada.control.limitar(permitidas);
         }
         self.actualizar(Some(clave));
-    }
-
-    /// Dice qué secretos tiene guardados el servidor.
-    pub fn guardados(&self, secretos: Vec<String>) {
-        self.entorno.guardados(secretos);
-    }
-
-    pub fn cuaderno(&self) -> Option<Notebook> {
-        self.cuaderno
     }
 
     pub fn pagina(&self) -> usize {
