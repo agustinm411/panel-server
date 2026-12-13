@@ -338,9 +338,13 @@ pub fn convertir_formulario(campos: &[Campo], crudo: &Crudo) -> Valor {
     Valor::Mapa(convertir_pares(campos, crudo))
 }
 
+/// Al comando le falta cerrar una comilla, o termina en barra invertida.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SinCerrar;
+
 /// Parte un comando en palabras como lo hace el shell: comillas simples y
 /// dobles y barra invertida. Falla si queda una comilla sin cerrar.
-pub fn partir_comando(texto: &str) -> Result<Vec<String>, ()> {
+pub fn partir_comando(texto: &str) -> Result<Vec<String>, SinCerrar> {
     let mut palabras = Vec::new();
     let mut actual: Option<String> = None;
     let mut letras = texto.chars();
@@ -353,7 +357,7 @@ pub fn partir_comando(texto: &str) -> Result<Vec<String>, ()> {
                     match letras.next() {
                         Some('\'') => break,
                         Some(otra) => palabra.push(otra),
-                        None => return Err(()),
+                        None => return Err(SinCerrar),
                     }
                 }
             }
@@ -367,14 +371,14 @@ pub fn partir_comando(texto: &str) -> Result<Vec<String>, ()> {
                         Some('\\') => match letras.next() {
                             Some(escapada @ ('"' | '\\')) => palabra.push(escapada),
                             Some(otra) => palabra.extend(['\\', otra]),
-                            None => return Err(()),
+                            None => return Err(SinCerrar),
                         },
                         Some(otra) => palabra.push(otra),
-                        None => return Err(()),
+                        None => return Err(SinCerrar),
                     }
                 }
             }
-            '\\' => actual.get_or_insert_default().push(letras.next().ok_or(())?),
+            '\\' => actual.get_or_insert_default().push(letras.next().ok_or(SinCerrar)?),
             otra => actual.get_or_insert_default().push(otra),
         }
     }
@@ -390,7 +394,7 @@ fn convertir_prueba(crudo: &Crudo) -> Option<Valor> {
         "CMD-SHELL" => vec!["CMD-SHELL".to_string(), comando.to_string()],
         _ => {
             let mut palabras = vec!["CMD".to_string()];
-            palabras.extend(partir_comando(comando).unwrap_or_else(|()| vec![comando.to_string()]));
+            palabras.extend(partir_comando(comando).unwrap_or_else(|_| vec![comando.to_string()]));
             palabras
         }
     };
