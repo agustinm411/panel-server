@@ -5,6 +5,7 @@ use std::fmt;
 use std::io::{Read, Write};
 
 use nucleo::ResultadoComando;
+use nucleo::comando::Contenedor;
 
 use crate::cancelacion::Cancelacion;
 use crate::conexion::{Conexion, Opciones};
@@ -14,6 +15,7 @@ pub mod archivos;
 pub mod bd;
 pub mod compresion;
 pub mod contenedores;
+pub mod correo;
 pub mod discos;
 #[cfg(test)]
 pub(crate) mod doble;
@@ -75,6 +77,25 @@ pub trait Remoto {
 
     /// El contenedor dentro del cual se está trabajando, si hay.
     fn nombre_contenedor(&self) -> Option<String>;
+
+    /// Corre en el servidor aunque se haya entrado a un contenedor: hay
+    /// cosas que solo existen fuera (quién ocupa un puerto, los otros
+    /// contenedores, cron). Fuera de un contenedor es `correr`.
+    fn correr_en_servidor(
+        &self,
+        comando: &str,
+        como_root: bool,
+        entrada: Option<&str>,
+        tiempo: u64,
+    ) -> Result<ResultadoComando, ErrorRemoto> {
+        self.correr(comando, como_root, entrada, tiempo)
+    }
+
+    /// El contenedor dentro del cual se está trabajando, con cómo se llega
+    /// a él desde el servidor.
+    fn contenedor(&self) -> Option<Contenedor> {
+        None
+    }
 }
 
 /// Segundos que se espera a que se detengan los procesos de una operación.
@@ -156,7 +177,21 @@ impl Remoto for Conexion {
     }
 
     fn nombre_contenedor(&self) -> Option<String> {
-        self.contenedor().map(|contenedor| contenedor.nombre)
+        Conexion::contenedor(self).map(|contenedor| contenedor.nombre)
+    }
+
+    fn correr_en_servidor(
+        &self,
+        comando: &str,
+        como_root: bool,
+        entrada: Option<&str>,
+        tiempo: u64,
+    ) -> Result<ResultadoComando, ErrorRemoto> {
+        Conexion::correr_en_servidor(self, comando, Opciones { como_root, entrada, tiempo: Some(tiempo) })
+    }
+
+    fn contenedor(&self) -> Option<Contenedor> {
+        Conexion::contenedor(self)
     }
 }
 

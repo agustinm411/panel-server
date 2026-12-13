@@ -5,6 +5,7 @@ use std::collections::VecDeque;
 use std::io::{Read, Write};
 
 use nucleo::ResultadoComando;
+use nucleo::comando::Contenedor;
 
 use super::Remoto;
 use crate::cancelacion::Cancelacion;
@@ -19,6 +20,8 @@ pub struct Pedido {
     pub tiempo: u64,
     /// Los datos que recibió un comando binario por su entrada.
     pub recibido: Option<Vec<u8>>,
+    /// Se pidió para el servidor, fuera del contenedor.
+    pub en_servidor: bool,
 }
 
 pub struct Doble {
@@ -31,11 +34,13 @@ pub struct Doble {
     pub pedidos: RefCell<Vec<Pedido>>,
     pub root: Cell<bool>,
     pub contenedor: Option<String>,
+    /// El contenedor con sus datos, para lo que los necesita.
+    pub dentro: Option<Contenedor>,
 }
 
 impl Doble {
     pub fn nuevo() -> Self {
-        Doble { reglas: RefCell::new(Vec::new()), datos: RefCell::new(Vec::new()), caidas: RefCell::new(Vec::new()), pedidos: RefCell::new(Vec::new()), root: Cell::new(true), contenedor: None }
+        Doble { reglas: RefCell::new(Vec::new()), datos: RefCell::new(Vec::new()), caidas: RefCell::new(Vec::new()), pedidos: RefCell::new(Vec::new()), root: Cell::new(true), contenedor: None, dentro: None }
     }
 
     /// A los comandos que empiezan con `comienzo` se les responde, en orden,
@@ -64,6 +69,13 @@ impl Doble {
 
     pub fn en_contenedor(mut self, nombre: &str) -> Self {
         self.contenedor = Some(nombre.to_owned());
+        self
+    }
+
+    /// Dentro de un contenedor, con todo lo que se sabe de él.
+    pub fn en_contenedor_de(mut self, contenedor: Contenedor) -> Self {
+        self.contenedor = Some(contenedor.nombre.clone());
+        self.dentro = Some(contenedor);
         self
     }
 
@@ -100,7 +112,7 @@ impl Remoto for Doble {
         if let Some((_, error)) = self.caidas.borrow().iter().find(|(comienzo, _)| comando.starts_with(comienzo.as_str())) {
             return Err(ErrorRemoto::Otro(error.clone()));
         }
-        Ok(self.responder(Pedido { comando: comando.to_owned(), como_root, entrada: entrada.map(str::to_owned), tiempo, recibido: None }))
+        Ok(self.responder(Pedido { comando: comando.to_owned(), como_root, entrada: entrada.map(str::to_owned), tiempo, recibido: None, en_servidor: false }))
     }
 
     fn correr_binario(
@@ -123,7 +135,7 @@ impl Remoto for Doble {
             recibido = Some(datos);
         }
         let respuesta =
-            self.responder(Pedido { comando: comando.to_owned(), como_root, entrada: None, tiempo: 0, recibido });
+            self.responder(Pedido { comando: comando.to_owned(), como_root, entrada: None, tiempo: 0, recibido, en_servidor: false });
         if let Some(salida) = salida
             && respuesta.ok()
         {
@@ -178,6 +190,24 @@ impl Remoto for Doble {
 
     fn nombre_contenedor(&self) -> Option<String> {
         self.contenedor.clone()
+    }
+
+    fn correr_en_servidor(
+        &self,
+        comando: &str,
+        como_root: bool,
+        entrada: Option<&str>,
+        tiempo: u64,
+    ) -> Result<ResultadoComando, ErrorRemoto> {
+        let resultado = self.correr(comando, como_root, entrada, tiempo)?;
+        if let Some(pedido) = self.pedidos.borrow_mut().last_mut() {
+            pedido.en_servidor = true;
+        }
+        Ok(resultado)
+    }
+
+    fn contenedor(&self) -> Option<Contenedor> {
+        self.dentro.clone()
     }
 }
 
