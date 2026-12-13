@@ -18,6 +18,7 @@ mod reloj;
 mod selector;
 mod seccion_conexion;
 mod seccion_archivos;
+mod seccion_compresion;
 mod seccion_discos;
 mod seccion_info;
 mod seccion_programas;

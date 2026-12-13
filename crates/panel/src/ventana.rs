@@ -14,7 +14,7 @@ use wxdragon::prelude::*;
 use crate::anuncio::Anunciador;
 use crate::sesion::{self, Sesion};
 use crate::{
-    dialogos, estilo, hilo, pantalla_conexion, seccion_archivos, seccion_conexion, seccion_discos, seccion_info, seccion_programas,
+    dialogos, estilo, hilo, pantalla_conexion, seccion_archivos, seccion_compresion, seccion_conexion, seccion_discos, seccion_info, seccion_programas,
     seccion_usuarios,
 };
 
@@ -517,6 +517,10 @@ fn secciones_del_programa() -> Vec<Seccion> {
         Seccion {
             nombre: seccion_programas::NOMBRE,
             crear: seccion_programas::crear,
+        },
+        Seccion {
+            nombre: seccion_compresion::NOMBRE,
+            crear: seccion_compresion::crear,
         },
     ]
 }
