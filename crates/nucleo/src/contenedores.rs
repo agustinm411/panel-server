@@ -25,7 +25,7 @@ pub const SIN_MOTORES: &str = "No hay ningún gestor de contenedores disponible 
                                característica instale uno (Docker o Podman), por ejemplo desde el Administrador de programas.";
 
 pub const DENTRO_DE_CONTENEDOR: &str =
-    "Está trabajando dentro de un contenedor. Salga de él desde el panel para gestionar los contenedores.";
+    "Está dentro de un contenedor. Para volver al servidor pulse «Salir del contenedor» (Ctrl+Mayús+K).";
 
 pub const YA_NO_EXISTE: &str = "Ese contenedor ya no existe. Actualice la lista.";
 
@@ -254,7 +254,8 @@ pub fn contenedor_para_entrar(fila: &Fila, motor: &Motor, con_sudo: bool, clave:
 pub fn mensaje_dentro(contenedor: &Contenedor) -> String {
     let usuario = if contenedor.usuario.is_empty() { String::new() } else { format!(" como {}", contenedor.usuario) };
     format!(
-        "Dentro del contenedor {}{usuario}. Las acciones se ejecutan dentro del contenedor.",
+        "Dentro del contenedor {}{usuario}. Las acciones se ejecutan dentro del contenedor. Para volver al servidor, \
+         «Salir del contenedor» en el menú Conexión, o Ctrl+Mayús+K.",
         contenedor.descripcion()
     )
 }

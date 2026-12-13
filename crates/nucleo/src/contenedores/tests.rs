@@ -165,10 +165,10 @@ fn los_mensajes_de_entrar_y_salir() {
     assert_eq!(contenedor_para_entrar(&fila("Up"), &docker(), false, Some("clave"), "").clave, None);
     assert_eq!(
         mensaje_dentro(&c),
-        "Dentro del contenedor «web» (nginx:1.27) como root. Las acciones se ejecutan dentro del contenedor."
+        "Dentro del contenedor «web» (nginx:1.27) como root. Las acciones se ejecutan dentro del contenedor. Para volver al servidor, «Salir del contenedor» en el menú Conexión, o Ctrl+Mayús+K."
     );
     let anonimo = contenedor_para_entrar(&fila("Up"), &docker(), false, None, "");
-    assert_eq!(mensaje_dentro(&anonimo), "Dentro del contenedor «web» (nginx:1.27). Las acciones se ejecutan dentro del contenedor.");
+    assert_eq!(mensaje_dentro(&anonimo), "Dentro del contenedor «web» (nginx:1.27). Las acciones se ejecutan dentro del contenedor. Para volver al servidor, «Salir del contenedor» en el menú Conexión, o Ctrl+Mayús+K.");
     assert_eq!(
         mensaje_fuera(&c),
         "Se salió del contenedor «web» (nginx:1.27). Las acciones vuelven a ejecutarse en el servidor."

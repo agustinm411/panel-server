@@ -1259,10 +1259,18 @@ impl Archivos {
     /// personal) y se retoma la transferencia que siga corriendo.
     fn al_mostrar(self: &Rc<Self>) {
         self.actualizar_disponibilidad();
-        if !self.contexto.sesion.resumen().activa || self.editor.abierto() {
+        let resumen = self.contexto.sesion.resumen();
+        let otra_maquina = resumen.contenedor != *self.pedido_en.borrow();
+        if !resumen.activa || (self.editor.abierto() && !otra_maquina) {
             return;
         }
-        self.recargar(None);
+        if otra_maquina {
+            // Mientras se estaba en otra sección se entró o se salió de un
+            // contenedor: la carpeta que se veía es de otra máquina.
+            self.empezar_de_nuevo();
+        } else {
+            self.recargar(None);
+        }
         if self.siguiendo.borrow().is_none()
             && let Some(tarea) = self.contexto.tareas.del_grupo(GRUPO)
             && tarea.estado() == Estado::Corriendo
@@ -1271,19 +1279,24 @@ impl Archivos {
         }
     }
 
+    /// Los archivos son de otra máquina: se empieza de nuevo, en la
+    /// carpeta en la que se entra allí.
+    fn empezar_de_nuevo(self: &Rc<Self>) {
+        if self.editor.abierto() {
+            self.editor.olvidar();
+            self.mostrar_lista(false);
+        }
+        self.datos.borrow_mut().listada = false;
+        self.portapapeles.replace(None);
+        self.cargar(String::new(), None, None);
+    }
+
     /// Al conectar, elevar, perder la conexión o entrar o salir de un
     /// contenedor.
     fn al_cambiar_sesion(self: &Rc<Self>) {
         let resumen = self.contexto.sesion.resumen();
         if resumen.activa && resumen.contenedor != *self.pedido_en.borrow() && self.exterior.is_shown() {
-            // Los archivos son de otra máquina: se empieza de nuevo.
-            if self.editor.abierto() {
-                self.editor.olvidar();
-                self.mostrar_lista(false);
-            }
-            self.datos.borrow_mut().listada = false;
-            self.portapapeles.replace(None);
-            self.cargar(String::new(), None, None);
+            self.empezar_de_nuevo();
         } else {
             self.actualizar_disponibilidad();
         }

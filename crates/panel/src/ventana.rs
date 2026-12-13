@@ -24,6 +24,7 @@ const ID_SECCION: Id = ID_HIGHEST + 1;
 const ID_ALTERNAR_FOCO: Id = ID_HIGHEST + 50;
 const ID_ELEVAR: Id = ID_HIGHEST + 60;
 const ID_DESCONECTAR: Id = ID_HIGHEST + 61;
+const ID_SALIR_CONTENEDOR: Id = ID_HIGHEST + 62;
 const ID_ACCION: Id = ID_HIGHEST + 100;
 
 /// Algo que se puede hacer en una sección. Figura en el menú «Acciones».
@@ -407,6 +408,7 @@ impl Estado {
                 sesion::puede_elevar(resumen.activa, resumen.root, resumen.contenedor.is_some()),
             );
             barra.enable_item(ID_DESCONECTAR, resumen.descripcion.is_some());
+            barra.enable_item(ID_SALIR_CONTENEDOR, resumen.contenedor.is_some());
         }
     }
 
@@ -743,6 +745,12 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
             ItemKind::Normal,
         );
         menu_conexion.append(
+            ID_SALIR_CONTENEDOR,
+            "Salir del &contenedor\tCtrl+Shift+K",
+            "",
+            ItemKind::Normal,
+        );
+        menu_conexion.append(
             ID_DESCONECTAR,
             "&Desconectar\tCtrl+Shift+D",
             "",
@@ -889,8 +897,8 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
                 &e.marco,
                 "Acerca de",
                 &format!(
-                    "{NOMBRE_PROGRAMA} {}\n\nSoftware propietario. Los avisos de las bibliotecas de \
-                     terceros están en el archivo:\n{}",
+                    "{NOMBRE_PROGRAMA} {}\n\nSoftware libre, bajo la licencia GPL, versión 2 o posterior. Los avisos \
+                     de las bibliotecas de terceros están en el archivo:\n{}",
                     env!("CARGO_PKG_VERSION"),
                     std::env::current_exe()
                         .map(|exe| ruta_terceros(&exe).display().to_string())
@@ -901,6 +909,8 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
             e.alternar_foco();
         } else if id == ID_ELEVAR {
             e.contexto.sesion.solicitar_elevacion();
+        } else if id == ID_SALIR_CONTENEDOR {
+            crate::seccion_contenedores::salir_del_contenedor(&e.contexto);
         } else if id == ID_DESCONECTAR {
             e.pedir_desconexion();
         } else if (ID_SECCION..ID_SECCION + e.creadas.borrow().len() as Id).contains(&id) {
@@ -1307,6 +1317,9 @@ impl Autoprueba {
             return Err(
                 "sin conexión, «Solicitar elevación» o «Desconectar» están habilitadas".into(),
             );
+        }
+        if barra.is_item_enabled(ID_SALIR_CONTENEDOR) {
+            return Err("sin estar en un contenedor, «Salir del contenedor» está habilitada".into());
         }
         let textos = self.estado.textos_barra.borrow().clone();
         if textos != ("Sin conexión".to_owned(), "contenedor: ninguno".to_owned()) {

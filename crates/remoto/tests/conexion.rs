@@ -577,7 +577,7 @@ fn entrar_desde_la_lista_y_salir_dicen_lo_que_paso() {
     assert_eq!(c.salir_de(), None);
     assert_eq!(
         c.entrar_en(&fila, &motor, "root\n"),
-        "Dentro del contenedor «web» (nginx:1.27) como root. Las acciones se ejecutan dentro del contenedor."
+        "Dentro del contenedor «web» (nginx:1.27) como root. Las acciones se ejecutan dentro del contenedor. Para volver al servidor, «Salir del contenedor» en el menú Conexión, o Ctrl+Mayús+K."
     );
     // La sesión no está elevada: Docker va sin sudo y sin contraseña.
     assert_eq!(c.contenedor(), Some(contenedor(docker)));

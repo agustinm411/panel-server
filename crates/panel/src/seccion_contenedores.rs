@@ -1137,6 +1137,14 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
             (*boton, control)
         })
         .collect();
+    // Dentro de un contenedor aquí no se puede hacer otra cosa que salir:
+    // el botón aparece entonces. Sin tecla de acceso: no queda letra libre;
+    // el atajo es el del menú Conexión.
+    let salir = Button::builder(&panel).with_label("Salir del contenedor").build();
+    fila.add(&salir, 0, SizerFlag::Right | SizerFlag::Bottom, estilo::SEPARACION / 2);
+    salir.show(contexto.sesion.resumen().contenedor.is_some());
+    let para_salir = contexto.clone();
+    salir.on_click(move |_| salir_del_contenedor(&para_salir));
     caja.add_sizer(&fila, 0, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION / 2);
 
     // --- La tabla -----------------------------------------------------------------
@@ -1148,6 +1156,18 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     }
     let resumen = StaticText::builder(&panel).with_label("").build();
     let detalle = StaticText::builder(&panel).with_label("").build();
+    let (sesion, donde) = (contexto.sesion.clone(), panel);
+    contexto.sesion.al_cambiar(move || {
+        let dentro = sesion.resumen().contenedor.is_some();
+        if salir.is_shown() != dentro {
+            // Un botón que se esconde no puede quedarse con el foco.
+            if !dentro && salir.has_focus() {
+                tabla.set_focus();
+            }
+            salir.show(dentro);
+            donde.layout();
+        }
+    });
     caja.add(&rotulo, 0, SizerFlag::Bottom, estilo::SEPARACION / 2);
     caja.add(&tabla, 3, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION / 2);
     caja.add(&resumen, 0, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION / 2);
