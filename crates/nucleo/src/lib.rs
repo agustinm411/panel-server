@@ -6,6 +6,7 @@ pub mod bd;
 pub mod comando;
 pub mod compresion;
 pub mod conexion;
+pub mod contenedores;
 pub mod discos;
 pub mod edicion;
 pub mod formularios_cuentas;
