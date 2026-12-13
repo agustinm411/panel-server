@@ -90,9 +90,7 @@ fn si_el_contenedor_recibe_el_puerto_80() {
 
 #[test]
 fn instrucciones_para_el_proxy() {
-    let mut p = Puerto80::default();
-    p.ips = vec!["10.0.0.5".to_owned()];
-    p.proxy = Some("nginx");
+    let mut p = Puerto80 { ips: vec!["10.0.0.5".to_owned()], proxy: Some("nginx"), ..Puerto80::default() };
     let texto = instrucciones_proxy(&p, None);
     assert!(texto.starts_with("En nginx, reenvíe las peticiones a http://{dominios_cert}/.well-known/acme-challenge/ hacia http://10.0.0.5:{puerto_certbot}. Con nginx, por ejemplo:\n\nlocation ^~ /.well-known/acme-challenge/ {\n    proxy_pass http://10.0.0.5:{puerto_certbot};\n}\n\nDespués pulse «Obtener certificado ahora»."));
     p.npm = Some("proxy".to_owned());

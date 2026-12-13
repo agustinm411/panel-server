@@ -2,8 +2,14 @@
 
 pub mod certificados;
 pub mod esquema;
+pub mod estado;
 pub mod formatos;
+pub mod lectura;
 pub mod valores;
 
 #[cfg(test)]
+pub(crate) mod ejemplo;
+#[cfg(test)]
 mod tests_esquema;
+#[cfg(test)]
+mod tests_lectura;

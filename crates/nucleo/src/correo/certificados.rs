@@ -414,7 +414,7 @@ pub fn leer_certificados(salida: &str) -> Vec<Certificado> {
         .filter_map(|(nombre, texto)| {
             let carpeta = nombre.strip_prefix("cert:")?;
             let dominios = texto.lines().filter_map(|l| l.trim().strip_prefix("DNS:")).map(str::to_owned).collect();
-            let vence = texto.lines().filter_map(|l| l.strip_prefix("notAfter=")).last().map(|v| v.trim().to_owned()).unwrap_or_default();
+            let vence = texto.lines().filter_map(|l| l.strip_prefix("notAfter=")).next_back().map(|v| v.trim().to_owned()).unwrap_or_default();
             Some(Certificado { carpeta: carpeta.trim_end_matches('/').to_owned(), dominios, vence })
         })
         .collect()

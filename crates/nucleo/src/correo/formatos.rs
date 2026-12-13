@@ -383,7 +383,7 @@ pub fn fijar(texto: &str, clave: &str, valor: &str) -> String {
         }
     }
     if !cambiadas {
-        let posicion = originales.iter().enumerate().filter(|(i, linea)| niveles[*i] == 0 && comentada(linea, clave)).map(|(i, _)| i + 1).last();
+        let posicion = originales.iter().enumerate().filter(|(i, linea)| niveles[*i] == 0 && comentada(linea, clave)).map(|(i, _)| i + 1).next_back();
         match posicion {
             Some(posicion) => lineas.insert(posicion, nueva),
             None => {
