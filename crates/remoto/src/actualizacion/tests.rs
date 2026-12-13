@@ -111,7 +111,11 @@ fn arma_los_comandos_como_el_original() {
     assert_eq!(cmd_reemplazar("/srv/mi app/c.yaml"), c["reemplazar"]);
     assert_eq!(cmd_restaurar("/srv/c.yaml"), c["restaurar"]);
     assert_eq!(cmd_descargar(&m, "nginx:1"), c["descargar"]);
-    assert_eq!(cmd_construir(&m, "mi:1", "/srv/Dockerfile", "/srv/mi app"), c["construir"]);
+    // El original no pone `--` antes del contexto; aquí sí, para que una
+    // carpeta que empiece por guion no se lea como opción.
+    let construir = c["construir"].as_str().expect("texto").replace(" '/srv/mi app'", " -- '/srv/mi app'");
+    assert_eq!(cmd_construir(&m, "mi:1", "/srv/Dockerfile", "/srv/mi app"), construir);
+    assert!(cmd_construir(&m, "mi:1", "/srv/Dockerfile", "-app").ends_with(" -- -app"));
     assert_eq!(cmd_eliminar_imagen(&m, "sha256:aaa"), c["eliminar_imagen"]);
 }
 

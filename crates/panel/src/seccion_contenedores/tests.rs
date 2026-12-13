@@ -106,3 +106,30 @@ fn el_final_de_una_tarea_se_reconoce_por_su_resultado() {
     assert_eq!(fin.imagen_anterior, Some(("sha256:v".into(), "nginx:1.26 (v)".into())));
     assert_eq!(Final::de(None), Final::default());
 }
+
+fn fin(ok: bool, falta_permiso: bool) -> Final {
+    Final { ok, estado: "Estado.".into(), falta_permiso, ..Final::default() }
+}
+
+#[test]
+fn que_se_hace_al_terminar_una_tarea() {
+    // Una tarea que falló se explica, haya dicho lo que haya dicho.
+    assert_eq!(paso_final(false, &fin(true, false)), Paso::Fallo);
+    assert_eq!(paso_final(true, &fin(true, false)), Paso::Recargar);
+    // Si el servidor negó el permiso se ofrece root; si no, se muestra la salida.
+    assert_eq!(paso_final(true, &fin(false, true)), Paso::OfrecerRoot);
+    assert_eq!(paso_final(true, &fin(false, false)), Paso::MostrarSalida);
+}
+
+#[test]
+fn como_root_se_repite_lo_que_se_estaba_haciendo() {
+    let peticion = operaciones::Peticion { id: "abc".into(), version: "1.28".into(), ..Default::default() };
+    // Un arranque dice su archivo: se repite el arranque aunque quede una petición vieja.
+    let arranque = Final { ruta: Some("/srv/compose.yaml".into()), ..fin(false, true) };
+    assert_eq!(reintento(&arranque, Some(peticion.clone())), Reintento::Arranque("/srv/compose.yaml".into()));
+    // Una actualización se repite igual, como root.
+    let esperada = operaciones::Peticion { root: true, ..peticion.clone() };
+    assert_eq!(reintento(&fin(false, true), Some(peticion)), Reintento::Actualizacion(esperada));
+    // Si ya no se sabe qué se pidió, no se repite nada.
+    assert_eq!(reintento(&fin(false, true), None), Reintento::Nada);
+}

@@ -76,6 +76,7 @@ const COLUMNAS: [(&str, i32); 6] =
 
 pub const SIN_ELECCION: &str = "Seleccione un contenedor de la lista";
 const SIN_ROOT: &str = "Hacen falta privilegios de root para usar Docker en este servidor.";
+const SIN_REINTENTO: &str = "Ya no se sabe qué se había pedido. Vuelva a pedir la operación; se hará con privilegios de root.";
 const T_LISTA: &str = "No se pudo leer la lista de contenedores";
 const T_ANADIR: &str = "Añadir contenedor";
 const T_ARRANCAR: &str = "Arrancar proyecto";
@@ -242,6 +243,49 @@ impl Final {
             actualizado: resultado["actualizado"].as_bool().unwrap_or(false),
             imagen_anterior: texto(&anterior["id"]).zip(texto(&anterior["texto"])),
         }
+    }
+}
+
+/// Lo que toca al terminar la tarea que se seguía.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Paso {
+    /// La tarea falló: se explica y se vuelve a leer la lista.
+    Fallo,
+    /// Salió bien: se vuelve a leer la lista.
+    Recargar,
+    /// El servidor negó el permiso: se ofrece repetirla como root.
+    OfrecerRoot,
+    /// No salió bien: se muestra la salida del servidor.
+    MostrarSalida,
+}
+
+pub fn paso_final(terminada: bool, fin: &Final) -> Paso {
+    if !terminada {
+        Paso::Fallo
+    } else if fin.ok {
+        Paso::Recargar
+    } else if fin.falta_permiso {
+        Paso::OfrecerRoot
+    } else {
+        Paso::MostrarSalida
+    }
+}
+
+/// Lo que se repite como root.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Reintento {
+    /// El arranque de ese archivo Compose.
+    Arranque(String),
+    Actualizacion(operaciones::Peticion),
+    /// Ya no se sabe qué se había pedido.
+    Nada,
+}
+
+pub fn reintento(fin: &Final, peticion: Option<operaciones::Peticion>) -> Reintento {
+    match (&fin.ruta, peticion) {
+        (Some(ruta), _) => Reintento::Arranque(ruta.clone()),
+        (None, Some(peticion)) => Reintento::Actualizacion(operaciones::Peticion { root: true, ..peticion }),
+        (None, None) => Reintento::Nada,
     }
 }
 
@@ -813,31 +857,33 @@ impl Contenedores {
             // Lo que se sabía de su imagen ya no vale.
             self.actualizaciones.borrow_mut().remove(&peticion.id);
         }
-        if tarea.estado() != EstadoTarea::Terminada {
-            self.anunciar(&format!("{titulo}: falló."));
-            if tarea.conexion_perdida() {
-                return self.contexto.sesion.mostrar_error(titulo, &ErrorRemoto::ConexionPerdida);
-            }
-            dialogos::error(marco, titulo, &tarea.error().unwrap_or_default());
-            return self.cargar(String::new());
-        }
-        if fin.ok {
-            self.imagen_anterior.replace(fin.imagen_anterior);
-            return self.cargar(fin.estado);
-        }
-        self.anunciar(&fin.estado);
-        if fin.falta_permiso {
-            // El usuario no puede leer el archivo o usar Docker: se ofrece sudo.
-            if dialogos::confirmar(marco, "Permiso denegado", &pregunta_permiso(&fin.estado), "Usar root") {
-                if let Some(ruta) = fin.ruta {
-                    return self.arrancar(ruta, true);
+        match paso_final(tarea.estado() == EstadoTarea::Terminada, &fin) {
+            Paso::Fallo => {
+                self.anunciar(&format!("{titulo}: falló."));
+                if tarea.conexion_perdida() {
+                    return self.contexto.sesion.mostrar_error(titulo, &ErrorRemoto::ConexionPerdida);
                 }
-                if let (Some(peticion), Some(motor)) = (peticion, self.motor_actual()) {
-                    return self.lanzar_actualizacion(motor, operaciones::Peticion { root: true, ..peticion });
+                dialogos::error(marco, titulo, &tarea.error().unwrap_or_default());
+            }
+            Paso::Recargar => {
+                self.imagen_anterior.replace(fin.imagen_anterior);
+                return self.cargar(fin.estado);
+            }
+            Paso::OfrecerRoot => {
+                self.anunciar(&fin.estado);
+                // El usuario no puede leer el archivo o usar Docker: se ofrece sudo.
+                if dialogos::confirmar(marco, "Permiso denegado", &pregunta_permiso(&fin.estado), "Usar root") {
+                    match (reintento(&fin, peticion), self.motor_actual()) {
+                        (Reintento::Arranque(ruta), _) => return self.arrancar(ruta, true),
+                        (Reintento::Actualizacion(peticion), Some(motor)) => return self.lanzar_actualizacion(motor, peticion),
+                        _ => dialogos::mensaje(marco, titulo, SIN_REINTENTO),
+                    }
                 }
             }
-        } else {
-            dialogos::texto_largo(marco, titulo, &fin.estado, self.panel_tarea.salida().trim());
+            Paso::MostrarSalida => {
+                self.anunciar(&fin.estado);
+                dialogos::texto_largo(marco, titulo, &fin.estado, self.panel_tarea.salida().trim());
+            }
         }
         // Puede haber arrancado una parte de los servicios.
         self.cargar(String::new());

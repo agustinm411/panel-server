@@ -496,7 +496,7 @@ pub fn cmd_descargar(motor: &Motor, imagen: &str) -> String {
 }
 
 pub fn cmd_construir(motor: &Motor, imagen: &str, dockerfile: &str, contexto: &str) -> String {
-    format!("{} build --pull -t {} -f {} {}", citar(&motor.binario), citar(imagen), citar(dockerfile), citar(contexto))
+    format!("{} build --pull -t {} -f {} -- {}", citar(&motor.binario), citar(imagen), citar(dockerfile), citar(contexto))
 }
 
 /// Las capas y la configuración de una imagen inspeccionada.

@@ -464,7 +464,7 @@ fn reconstruir_desde_un_dockerfile() {
     assert_eq!(lineas[0], "Construyendo nginx:1.27 con /srv/mi app/Dockerfile...");
     assert_eq!(
         doble.pedido("/usr/bin/docker build").comando,
-        "/usr/bin/docker build --pull -t nginx:1.27 -f '/srv/mi app/Dockerfile' '/srv/mi app'"
+        "/usr/bin/docker build --pull -t nginx:1.27 -f '/srv/mi app/Dockerfile' -- '/srv/mi app'"
     );
 }
 
