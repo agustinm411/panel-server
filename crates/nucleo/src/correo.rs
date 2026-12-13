@@ -19,3 +19,7 @@ mod tests_lectura;
 mod tests_plan;
 #[cfg(test)]
 mod tests_validacion;
+
+/// Una salida de la detección de ejemplo (Debian, Postfix 3.8, Dovecot
+/// 2.3): para las pruebas y para la autoprueba de la interfaz.
+pub const EJEMPLO: &str = include_str!("correo/ejemplo.txt");

@@ -13,7 +13,7 @@
 use std::cell::RefCell;
 
 use nucleo::ResultadoComando;
-use nucleo::correo::certificados::{self, CRON, DIR_LETSENCRYPT, MARCA_CRON, TIEMPO_CERTBOT};
+use nucleo::correo::certificados::{self, CRON, DIR_LETSENCRYPT, MARCA_CRON, TIEMPO_CERTBOT, TIEMPO_PUERTO80};
 use nucleo::correo::estado::{EnContenedor, Estado, TIEMPO_DETECCION, TIEMPO_PASO, cmd_estado};
 use nucleo::correo::lectura::leer_valores;
 use nucleo::correo::plan::{self, Certbot, Plan, TareaCron, cmd_crear_archivo};
@@ -44,8 +44,10 @@ fn en_contenedor(r: &dyn Remoto) -> Option<EnContenedor> {
 /// Lee la configuración del correo.
 pub fn leer(r: &dyn Remoto) -> Result<Leido, ErrorOperacion> {
     r.exigir_root()?;
-    let salida = r.correr(&cmd_estado(), true, None, TIEMPO_DETECCION)?;
+    let mut salida = r.correr(&cmd_estado(), true, None, TIEMPO_DETECCION)?;
     let mut estado = Estado::leer(&salida.stdout, en_contenedor(r));
+    // Lo leído trae las tablas con contraseñas: no queda en memoria.
+    nucleo::secreto::borrar(&mut salida.stdout);
     if let Some(mensaje) = estado.sin_servicios() {
         return Err(ErrorOperacion::Validacion(mensaje));
     }
@@ -60,9 +62,14 @@ pub fn leer(r: &dyn Remoto) -> Result<Leido, ErrorOperacion> {
 ///
 /// Mirar el puerto 80 o los contenedores puede fallar (no hay Docker, no
 /// hay permiso): eso no impide configurar el correo, y da `None`.
-fn mirar_servidor(r: &dyn Remoto, estado: &Estado, comando: &str) -> Result<Option<ResultadoComando>, ErrorRemoto> {
+fn mirar_servidor(r: &dyn Remoto, estado: &Estado, comando: &str, tiempo: u64) -> Result<Option<ResultadoComando>, ErrorRemoto> {
     let como_root = estado.contenedor.as_ref().is_none_or(|c| c.sudo);
-    match r.correr_en_servidor(comando, como_root, None, TIEMPO_PASO) {
+    tolerar(r.correr_en_servidor(comando, como_root, None, tiempo))
+}
+
+/// Un fallo al mirar algo accesorio da `None`; que se caiga la conexión, no.
+fn tolerar(resultado: Result<ResultadoComando, ErrorRemoto>) -> Result<Option<ResultadoComando>, ErrorRemoto> {
+    match resultado {
         Ok(resultado) => Ok(Some(resultado)),
         Err(error @ (ErrorRemoto::ConexionPerdida | ErrorRemoto::SinSesion | ErrorRemoto::Cancelada)) => Err(error),
         Err(_) => Ok(None),
@@ -76,11 +83,11 @@ fn completar_servidor(r: &dyn Remoto, estado: &mut Estado) -> Result<(), ErrorRe
     let salida = |resultado: Option<ResultadoComando>| resultado.map(|r| r.stdout).unwrap_or_default();
 
     let id = estado.contenedor.as_ref().map(|c| c.id.clone());
-    let puerto = salida(mirar_servidor(r, estado, &certificados::cmd_puerto80(&docker, id.as_deref()))?);
+    let puerto = salida(mirar_servidor(r, estado, &certificados::cmd_puerto80(&docker, id.as_deref()), TIEMPO_PUERTO80)?);
     estado.puerto80 = certificados::leer_puerto80(&puerto);
     let Some(npm) = estado.puerto80.npm.clone() else { return Ok(()) };
 
-    let montajes = certificados::leer_montajes(&salida(mirar_servidor(r, estado, &certificados::cmd_montajes(&docker, &npm))?));
+    let montajes = certificados::leer_montajes(&salida(mirar_servidor(r, estado, &certificados::cmd_montajes(&docker, &npm), TIEMPO_PASO)?));
     let Some(origen) = certificados::origen_de(&montajes, DIR_LETSENCRYPT) else {
         estado.aviso_npm = format!(
             "No se encontró la carpeta de certificados de Nginx Proxy Manager (el volumen montado en {DIR_LETSENCRYPT} del contenedor «{npm}»)."
@@ -89,7 +96,7 @@ fn completar_servidor(r: &dyn Remoto, estado: &mut Estado) -> Result<(), ErrorRe
     };
     let mut carpeta = origen.clone();
     if let Some(contenedor) = estado.contenedor.clone() {
-        let propios = certificados::leer_montajes(&salida(mirar_servidor(r, estado, &certificados::cmd_montajes(&docker, &contenedor.id))?));
+        let propios = certificados::leer_montajes(&salida(mirar_servidor(r, estado, &certificados::cmd_montajes(&docker, &contenedor.id), TIEMPO_PASO)?));
         match certificados::ruta_dentro(&propios, &origen) {
             Some(dentro) => carpeta = dentro,
             None => {
@@ -101,7 +108,10 @@ fn completar_servidor(r: &dyn Remoto, estado: &mut Estado) -> Result<(), ErrorRe
             }
         }
     }
-    let listado = r.correr(&certificados::cmd_listar_certificados(&carpeta), true, None, TIEMPO_PASO)?;
+    let Some(listado) = tolerar(r.correr(&certificados::cmd_listar_certificados(&carpeta), true, None, TIEMPO_PASO))? else {
+        estado.aviso_npm = "No se pudieron leer los certificados de Nginx Proxy Manager.".to_owned();
+        return Ok(());
+    };
     estado.certs_npm = certificados::leer_certificados(&listado.stdout);
     if estado.certs_npm.is_empty() {
         estado.aviso_npm = "Nginx Proxy Manager todavía no tiene certificados de Let's Encrypt.".to_owned();
@@ -223,8 +233,8 @@ impl Trabajo {
             // Sin conexión no hay cómo restaurar nada.
             Err(error @ ErrorOperacion::Remoto(ErrorRemoto::ConexionPerdida | ErrorRemoto::SinSesion)) => return Err(error),
             Err(error) => {
-                self.restaurar(r, informar, &copias, &sello);
-                return Err(error);
+                let fallos = self.restaurar(r, informar, &copias, &sello);
+                return Err(con_fallos(error, &fallos));
             }
         }
 
@@ -308,31 +318,51 @@ impl Trabajo {
         }
     }
 
+    /// El tipo de la tabla: el que ya tenía, o el del servidor.
+    fn tipo_de(&self, ruta: &str) -> &str {
+        self.plan.tipos.iter().find(|(tabla, _)| tabla == ruta).map_or(self.tipo_tabla.as_str(), |(_, tipo)| tipo.as_str())
+    }
+
     fn cmd_postmap(&self, ruta: &str) -> String {
-        format!("postmap {}", citar(&format!("{}:{ruta}", self.tipo_tabla)))
+        format!("postmap {}", citar(&format!("{}:{ruta}", self.tipo_de(ruta))))
     }
 
     /// Deja los archivos como estaban. Se hace lo que se pueda: un paso
-    /// que falle no impide los demás.
-    fn restaurar(&self, r: &dyn Remoto, informar: &mut dyn FnMut(&str), copias: &[(&str, String)], sello: &str) {
+    /// que falle no impide los demás. Devuelve lo que no se pudo.
+    fn restaurar(&self, r: &dyn Remoto, informar: &mut dyn FnMut(&str), copias: &[(&str, String)], sello: &str) -> Vec<String> {
         informar("Restaurando las copias de seguridad…");
-        let correr = |comando: String| {
-            let _ = r.correr(&comando, true, None, TIEMPO_PASO);
+        let mut fallos = Vec::new();
+        let mut correr = |de: &str, comando: String| match r.correr(&comando, true, None, TIEMPO_PASO) {
+            Ok(resultado) if resultado.ok() => {}
+            Ok(resultado) => fallos.push(format!("{de}: {}", resultado.mensaje())),
+            Err(error) => fallos.push(format!("{de}: {error}")),
         };
         for (ruta, copia) in copias {
-            correr(format!("cp -a {} {}", citar(copia), citar(ruta)));
+            correr(ruta, format!("cp -a {} {}", citar(copia), citar(ruta)));
         }
         for archivo in self.plan.archivos.iter().filter(|a| a.nuevo()) {
-            // Si había uno, vuelve; si de verdad era nuevo, se borra.
-            let (ruta, copia) = (citar(&archivo.ruta), citar(&format!("{}.bak-panel-{sello}", archivo.ruta)));
-            correr(format!("if [ -e {copia} ]; then cp -a {copia} {ruta}; else rm -f {ruta}; fi"));
+            // Si había uno, vuelve; si de verdad era nuevo, se borra, con
+            // la tabla que se haya generado a partir de él.
+            let ruta = archivo.ruta.as_str();
+            let (citada, copia) = (citar(ruta), citar(&format!("{ruta}.bak-panel-{sello}")));
+            let comando = if self.plan.postmap.contains(ruta) {
+                let generada = citar(&format!("{ruta}{}", extension_tabla(self.tipo_de(ruta))));
+                format!("if [ -e {copia} ]; then cp -a {copia} {citada} && {}; else rm -f {citada} {generada}; fi", self.cmd_postmap(ruta))
+            } else {
+                format!("if [ -e {copia} ]; then cp -a {copia} {citada}; else rm -f {citada}; fi")
+            };
+            correr(ruta, comando);
         }
         for ruta in &self.plan.postmap {
             if copias.iter().any(|(copiada, _)| copiada == ruta) {
-                correr(self.cmd_postmap(ruta));
+                correr(ruta, self.cmd_postmap(ruta));
             }
         }
-        informar("Se dejó la configuración como estaba.");
+        for comando in &self.plan.deshacer {
+            correr(comando, comando.clone());
+        }
+        informar(if fallos.is_empty() { "Se dejó la configuración como estaba." } else { "No se pudo dejar todo como estaba." });
+        fallos
     }
 
     fn recargar(&self, r: &dyn Remoto, informar: &mut dyn FnMut(&str), sello: &str, hay_copias: bool) -> Result<String, ErrorOperacion> {
@@ -361,6 +391,28 @@ impl Trabajo {
             texto += &format!("\n\n{}", mensajes.join("\n"));
         }
         Ok(texto)
+    }
+}
+
+/// La extensión del archivo que genera `postmap` según el tipo de tabla.
+fn extension_tabla(tipo: &str) -> &'static str {
+    match tipo {
+        "lmdb" => ".lmdb",
+        "cdb" => ".cdb",
+        _ => ".db",
+    }
+}
+
+/// Agrega al error lo que no se pudo restaurar.
+fn con_fallos(error: ErrorOperacion, fallos: &[String]) -> ErrorOperacion {
+    if fallos.is_empty() {
+        return error;
+    }
+    let lineas: Vec<String> = fallos.iter().map(|fallo| format!("• {fallo}")).collect();
+    let agregado = format!("\n\nAdemás, no se pudo dejar todo como estaba:\n{}", lineas.join("\n"));
+    match error {
+        ErrorOperacion::Fallo { mensaje, salida } => ErrorOperacion::Fallo { mensaje: format!("{mensaje}{agregado}"), salida },
+        otro => ErrorOperacion::fallo(format!("{otro}{agregado}")),
     }
 }
 
@@ -395,7 +447,17 @@ fn instalar_cron_servidor(
         let comando = format!("cat > {ruta} && chmod 644 {ruta}", ruta = citar(&ruta));
         (r.correr_en_servidor(&comando, true, Some(&texto), TIEMPO_PASO)?, ruta)
     } else {
-        let actual = r.correr_en_servidor("crontab -l 2>/dev/null", false, None, TIEMPO_PASO)?.stdout;
+        // Sin crontab todavía, `crontab -l` falla diciendo «no crontab»:
+        // eso es uno vacío. Cualquier otro fallo no: escribir encima
+        // borraría las tareas que el usuario ya tenga.
+        let leido = r.correr_en_servidor("crontab -l", false, None, TIEMPO_PASO)?;
+        if !leido.ok() && !leido.stderr.to_lowercase().contains("no crontab") && !leido.stdout.to_lowercase().contains("no crontab") {
+            return Err(ErrorOperacion::fallo(format!(
+                "No se pudo instalar la tarea periódica en el servidor: no se pudo leer el crontab actual ({})",
+                leido.mensaje()
+            )));
+        }
+        let actual = if leido.ok() { leido.stdout } else { String::new() };
         let marca = format!("{MARCA_CRON}-{nombre}");
         let lineas: Vec<String> = tareas.iter().map(|(tarea, orden)| linea_cron(*tarea, orden, false).replace(MARCA_CRON, &marca)).collect();
         let texto = certificados::crontab_con(&actual, &lineas, &marca);

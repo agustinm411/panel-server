@@ -77,8 +77,13 @@ pub struct Plan {
     pub borrar: Vec<String>,
     /// Tablas que hay que regenerar con postmap.
     pub postmap: BTreeSet<String>,
+    /// El tipo de cada tabla de `postmap` (ruta, tipo): el que ya tenía, o
+    /// el del servidor.
+    pub tipos: Pares,
     /// (descripción, comando como root).
     pub extras: Vec<(String, String)>,
+    /// Comandos que deshacen los `extras`, por si hay que restaurar.
+    pub deshacer: Vec<String>,
     pub avisos: Vec<String>,
     pub reiniciar_postfix: bool,
     /// `None`: no se toca el cron del servidor. Lista: las tareas que tiene
@@ -508,6 +513,8 @@ fn origen_plan(a: &mut Armado, origen: &str) {
             format!("Crear {USUARIOS_DOVECOT} vacío (root:dovecot, 640) para las cuentas de Dovecot"),
             format!("touch {USUARIOS_DOVECOT} && chown root:dovecot {USUARIOS_DOVECOT} && chmod 640 {USUARIOS_DOVECOT}"),
         ));
+        // Solo si sigue vacío: no se borra uno que ya tenga cuentas.
+        a.plan.deshacer.push(format!("[ -s {USUARIOS_DOVECOT} ] || rm -f {USUARIOS_DOVECOT}"));
     }
 }
 
@@ -730,6 +737,8 @@ fn tabla_plan(a: &mut Armado, parametro: &str, ruta: &str, entradas: &Pares, sec
         a.escribir_con(ruta, texto, Some(if secreto { "600" } else { "644" }), secreto, Some(antes));
         if a.plan.archivos.iter().any(|archivo| archivo.ruta == ruta) {
             a.plan.postmap.insert(ruta.to_owned());
+            let tipo = if es_la_tabla { formatos::tipo_tabla(e.param(parametro), ruta) } else { None };
+            a.plan.tipos.push((ruta.to_owned(), tipo.unwrap_or_else(|| e.tipo_tabla.clone())));
         }
     }
     if !entradas.is_empty() {
@@ -885,6 +894,10 @@ pub fn preparar_certificado(e: &Estado, v: &Valores) -> Result<Certbot, String> 
         let mut falta = None;
         for campo in p.campos {
             let escrito = v.texto(&p.clave_campo(campo.dato)).trim();
+            // Va a un archivo de líneas: un salto agregaría otra clave.
+            if escrito.contains(['\n', '\r']) {
+                return Err(format!("«{}» de {} no puede tener saltos de línea.", campo.etiqueta, p.nombre));
+            }
             let dato = if escrito.is_empty() { valor(&guardados, campo.dato).unwrap_or("") } else { escrito };
             if dato.is_empty() && falta.is_none() {
                 falta = Some(format!("Falta «{}» de {}.", campo.etiqueta, p.nombre));

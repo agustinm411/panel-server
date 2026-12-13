@@ -105,10 +105,17 @@ pub fn cmd_estado() -> String {
         "postconf -M".to_owned(),
         s("master_p"),
         "postconf -P".to_owned(),
+        // De cada parámetro se lee la primera tabla de archivo (hash:,
+        // lmdb:, btree:, cdb:), la misma que el panel escribe: una tabla
+        // de otro tipo (regexp:, mysql:) no se toca ni se lee.
+        "set -f".to_owned(),
         format!("for p in {}; do", MAPAS.join(" ")),
-        "  v=$(postconf -h \"$p\"); f=${v%%[ ,]*}; f=${f#*:}".to_owned(),
-        "  case \"$f\" in /*) echo \"@@mapa:$p@@\"; cat \"$f\"; echo;; esac".to_owned(),
+        "  f=; for t in $(postconf -h \"$p\" | tr ',' ' '); do".to_owned(),
+        "    case \"$t\" in hash:/*|lmdb:/*|btree:/*|cdb:/*) f=${t#*:}; break;; esac".to_owned(),
+        "  done".to_owned(),
+        "  [ -n \"$f\" ] && { echo \"@@mapa:$p@@\"; cat \"$f\"; echo; }".to_owned(),
         "done".to_owned(),
+        "set +f".to_owned(),
         s("dovecot"),
         "command -v doveconf".to_owned(),
         s("dovecot_version"),
@@ -283,11 +290,21 @@ fn hay(texto: &str) -> bool {
 
 impl Estado {
     pub fn leer(salida: &str, contenedor: Option<EnContenedor>) -> Estado {
-        let s = formatos::secciones(salida);
-        let pc = formatos::leer_postconf(seccion(&s, "postconf"));
+        let mut s = formatos::secciones(salida);
+        let estado = Self::de_secciones(&s, salida, contenedor);
+        // Las secciones llevan las tablas con contraseñas y las
+        // credenciales del proveedor DNS: no quedan en memoria.
+        for (_, texto) in &mut s {
+            crate::secreto::borrar(texto);
+        }
+        estado
+    }
+
+    fn de_secciones(s: &[(String, String)], salida: &str, contenedor: Option<EnContenedor>) -> Estado {
+        let pc = formatos::leer_postconf(seccion(s, "postconf"));
         let o = |clave: &str, defecto: &str| valor(&pc, clave).filter(|v| !v.is_empty()).unwrap_or(defecto).to_owned();
         let mapas: Pares =
-            MAPAS.iter().filter_map(|p| valor(&s, &format!("mapa:{p}")).map(|texto| (p.to_string(), normal(texto)))).collect();
+            MAPAS.iter().filter_map(|p| valor(s, &format!("mapa:{p}")).map(|texto| (p.to_string(), normal(texto)))).collect();
         let numeros: Vec<u32> = valor(&pc, "mail_version")
             .unwrap_or("")
             .split(|c: char| !c.is_ascii_digit())
@@ -295,14 +312,14 @@ impl Estado {
             .take(2)
             .filter_map(|n| n.parse().ok())
             .collect();
-        let panel = palabras(seccion(&s, "panel"));
+        let panel = palabras(seccion(s, "panel"));
         Estado {
             contenedor,
-            postfix: hay(seccion(&s, "postfix")),
-            dovecot: hay(seccion(&s, "dovecot")),
-            explicitos: formatos::leer_postconf(seccion(&s, "postconf_n")),
-            servicios: formatos::leer_servicios(seccion(&s, "master_m")),
-            params_servicio: formatos::leer_parametros_servicio(seccion(&s, "master_p")),
+            postfix: hay(seccion(s, "postfix")),
+            dovecot: hay(seccion(s, "dovecot")),
+            explicitos: formatos::leer_postconf(seccion(s, "postconf_n")),
+            servicios: formatos::leer_servicios(seccion(s, "master_m")),
+            params_servicio: formatos::leer_parametros_servicio(seccion(s, "master_p")),
             tipo_tabla: o("default_database_type", "hash"),
             dir_postfix: o("config_directory", "/etc/postfix"),
             cola: o("queue_directory", "/var/spool/postfix"),
@@ -310,33 +327,33 @@ impl Estado {
             sasl: formatos::leer_mapa(valor(&mapas, MAPA_SASL).unwrap_or("")),
             mapas,
             pc,
-            version: formatos::version_dovecot(seccion(&s, "dovecot_version")).unwrap_or("2.3"),
-            dc: formatos::leer_doveconf(seccion(&s, "doveconf")),
-            dc_n: seccion(&s, "doveconf_n").to_owned(),
+            version: formatos::version_dovecot(seccion(s, "dovecot_version")).unwrap_or("2.3"),
+            dc: formatos::leer_doveconf(seccion(s, "doveconf")),
+            dc_n: seccion(s, "doveconf_n").to_owned(),
             archivos: s.iter().filter_map(|(nombre, texto)| nombre.strip_prefix("dv:").map(|ruta| (ruta.to_owned(), normal(texto)))).collect(),
-            ext_auth: palabras(seccion(&s, "ext")),
-            hay_usuarios_dovecot: hay(seccion(&s, "usuarios_dovecot")),
-            hostname: seccion(&s, "hostname").trim().lines().next().unwrap_or("").to_owned(),
-            redes: redes(seccion(&s, "redes")),
-            usuarios: palabras(seccion(&s, "usuarios")),
-            grupos: palabras(seccion(&s, "grupos")),
-            lda: seccion(&s, "lda").split_whitespace().next().unwrap_or("").to_owned(),
-            certificados: palabras(seccion(&s, "certificados")),
-            claves: palabras(seccion(&s, "claves")),
+            ext_auth: palabras(seccion(s, "ext")),
+            hay_usuarios_dovecot: hay(seccion(s, "usuarios_dovecot")),
+            hostname: seccion(s, "hostname").trim().lines().next().unwrap_or("").to_owned(),
+            redes: redes(seccion(s, "redes")),
+            usuarios: palabras(seccion(s, "usuarios")),
+            grupos: palabras(seccion(s, "grupos")),
+            lda: seccion(s, "lda").split_whitespace().next().unwrap_or("").to_owned(),
+            certificados: palabras(seccion(s, "certificados")),
+            claves: palabras(seccion(s, "claves")),
             certs_le: certificados::leer_certificados(salida),
             renovaciones: s
                 .iter()
                 .filter_map(|(nombre, texto)| nombre.strip_prefix("renov:").map(|n| (n.to_owned(), formatos::leer_postconf(texto))))
                 .collect(),
-            certbot: hay(seccion(&s, "certbot")),
-            complementos: palabras(seccion(&s, "complementos")),
-            renovacion_auto: hay(seccion(&s, "renovacion_auto")),
-            hay_cron_d: hay(seccion(&s, "cron_d")),
-            cron_panel: normal(seccion(&s, "panel_cron")),
+            certbot: hay(seccion(s, "certbot")),
+            complementos: palabras(seccion(s, "complementos")),
+            renovacion_auto: hay(seccion(s, "renovacion_auto")),
+            hay_cron_d: hay(seccion(s, "cron_d")),
+            cron_panel: normal(seccion(s, "panel_cron")),
             hook: panel.iter().any(|p| p == "hook"),
             vigia: panel.iter().any(|p| p == "vigia"),
-            systemd: hay(seccion(&s, "systemd")),
-            credenciales: PROVEEDORES.iter().map(|p| (p.clave.to_owned(), seccion(&s, &format!("cred:{}", p.clave)).to_owned())).collect(),
+            systemd: hay(seccion(s, "systemd")),
+            credenciales: PROVEEDORES.iter().map(|p| (p.clave.to_owned(), seccion(s, &format!("cred:{}", p.clave)).to_owned())).collect(),
             puerto80: Puerto80::default(),
             certs_npm: Vec::new(),
             aviso_npm: String::new(),

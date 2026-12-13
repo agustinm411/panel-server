@@ -13,7 +13,8 @@ fn textos(lista: &[&str]) -> Vec<String> {
 fn el_comando_lee_todo_de_una_vez() {
     let cmd = cmd_estado();
     assert!(cmd.starts_with("exec 2>/dev/null\necho '@@postfix@@'\ncommand -v postconf\necho '@@postconf@@'\npostconf myhostname mydomain "));
-    assert!(cmd.contains("  case \"$f\" in /*) echo \"@@mapa:$p@@\"; cat \"$f\"; echo;; esac\n"));
+    assert!(cmd.contains("    case \"$t\" in hash:/*|lmdb:/*|btree:/*|cdb:/*) f=${t#*:}; break;; esac\n"));
+    assert!(cmd.contains("  [ -n \"$f\" ] && { echo \"@@mapa:$p@@\"; cat \"$f\"; echo; }\n"));
     assert!(cmd.contains("case \"$(dovecot --version)\" in 1.*|2.[0-3].*) doveconf protocols listen auth_mechanisms auth_username_format disable_plaintext_auth ssl ssl_min_protocol ssl_cert ssl_key mail_location;; *) doveconf protocols listen auth_mechanisms auth_username_format auth_allow_cleartext ssl ssl_min_protocol ssl_server mail_driver mail_path mail_inbox_path;; esac"));
     assert!(cmd.contains("ls /etc/dovecot/conf.d/ | grep '^auth-.*\\.conf\\.ext$'"));
     assert!(cmd.contains("for d in /etc/letsencrypt/live/*/; do"));
@@ -343,4 +344,31 @@ fn notas_con_listas() {
     let mut v = leer_valores(&e);
     v.poner("dominios_cert", Valor::Lista(textos(&["a.com", "b.com"])));
     assert!(notas(&e).texto("instrucciones_proxy", &v).contains("http://a.com, b.com/.well-known"));
+}
+
+/// El trozo de la detección que lee las tablas, corrido de verdad con un
+/// `postconf` de mentira.
+#[cfg(unix)]
+#[test]
+fn de_cada_parametro_se_lee_la_primera_tabla_de_archivo() {
+    let carpeta = std::env::temp_dir().join(format!("panel-mapas-{}", std::process::id()));
+    std::fs::create_dir_all(&carpeta).unwrap();
+    let ruta = |nombre: &str| carpeta.join(nombre).display().to_string();
+    std::fs::write(ruta("regexp"), "/x/ secreto-ajeno\n").unwrap();
+    std::fs::write(ruta("mysql.cf"), "password = secreto-ajeno\n").unwrap();
+    std::fs::write(ruta("transporte"), "gmail.com smtp:[a]:25\n").unwrap();
+    let cmd = cmd_estado();
+    let desde = cmd.find("set -f\n").unwrap();
+    let hasta = cmd.find("set +f\n").unwrap();
+    let guion = format!(
+        "postconf() {{ case \"$2\" in transport_maps) echo 'regexp:{}, hash:{}';; smtp_sasl_password_maps) echo 'mysql:{}';; esac; }}\n{}",
+        ruta("regexp"),
+        ruta("transporte"),
+        ruta("mysql.cf"),
+        &cmd[desde..hasta]
+    );
+    let salida = std::process::Command::new("sh").args(["-c", &guion]).output().unwrap();
+    let texto = String::from_utf8_lossy(&salida.stdout).into_owned();
+    std::fs::remove_dir_all(&carpeta).unwrap();
+    assert_eq!(texto, "@@mapa:transport_maps@@\ngmail.com smtp:[a]:25\n\n", "{}", String::from_utf8_lossy(&salida.stderr));
 }

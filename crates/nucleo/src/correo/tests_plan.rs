@@ -544,3 +544,10 @@ fn las_credenciales_de_aws_ajenas_no_se_reemplazan() {
     let certbot = certbot_de(&vacio, &datos).unwrap();
     assert_eq!(certbot.archivos[0].texto, "[default]\naws_access_key_id = AKIANUEVA\naws_secret_access_key = s3cr3ta\n");
 }
+
+#[test]
+fn una_credencial_dns_con_salto_de_linea_no_se_escribe() {
+    let e = estado();
+    let error = certbot_de(&e, &[("metodo_cert", t("dns")), ("dns_cloudflare_api_token", t("uno\ndns_otro = dos"))]).unwrap_err();
+    assert_eq!(error, "«Token de la API (permiso Zone › DNS › Edit)» de Cloudflare no puede tener saltos de línea.");
+}

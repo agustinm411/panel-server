@@ -5,7 +5,7 @@ use super::estado::Estado;
 use super::formatos::secciones;
 
 /// También la usan las pruebas de `remoto`.
-pub const BASE: &str = include_str!("ejemplo.txt");
+pub const BASE: &str = super::EJEMPLO;
 
 /// La salida de ejemplo con unas secciones reemplazadas (o agregadas).
 pub fn salida(cambios: &[(&str, &str)]) -> String {

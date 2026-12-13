@@ -11,7 +11,7 @@ use crate::operaciones::ErrorOperacion;
 use crate::operaciones::doble::{Doble, Pedido, bien, mal};
 
 /// La misma salida de ejemplo que usan las pruebas de `nucleo`.
-const BASE: &str = include_str!("../../../../nucleo/src/correo/ejemplo.txt");
+use nucleo::correo::EJEMPLO as BASE;
 const SELLO: &str = "20261213-101500";
 
 fn salida(cambios: &[(&str, &str)]) -> String {
@@ -451,7 +451,7 @@ fn sin_sudo_la_tarea_va_en_el_crontab_del_usuario() {
     let (resultado, informado, pedidos) = ejecutar(&r, &trabajo);
     assert!(resultado.is_ok());
     let [.., leer, escribir] = pedidos.as_slice() else { panic!() };
-    assert_eq!((leer.comando.as_str(), leer.en_servidor, leer.como_root), ("crontab -l 2>/dev/null", true, false));
+    assert_eq!((leer.comando.as_str(), leer.en_servidor, leer.como_root), ("crontab -l", true, false));
     assert_eq!((escribir.comando.as_str(), escribir.en_servidor, escribir.como_root), ("crontab -", true, false));
     assert_eq!(
         escribir.entrada.as_deref(),
@@ -531,4 +531,96 @@ fn certbot_que_falla_o_se_cancela() {
     cancelacion.cancelar();
     let resultado = certbot(&r, &[]).ejecutar(&r, Some(&cancelacion), &mut |_| {});
     assert_eq!(resultado.unwrap_err(), ErrorOperacion::Remoto(ErrorRemoto::Cancelada));
+}
+
+// --- Lo que quedó de la revisión del hito 10 ---------------------------------
+
+#[test]
+fn si_la_restauracion_falla_se_dice() {
+    let r = servidor(BASE)
+        .con("postconf -e", &[mal("postconf: fatal: no se puede escribir", 1)])
+        .con("cp -a /etc/postfix/main.cf.bak-panel", &[mal("cp: disco lleno", 1)]);
+    let trabajo = trabajo(&r, &[("dominio", t("otro.com"))]);
+    let (resultado, informado, _) = ejecutar(&r, &trabajo);
+    let mensaje = fallo(resultado);
+    assert!(mensaje.starts_with("Falló: Cambiando main.cf con postconf\n\npostconf: fatal: no se puede escribir"), "{mensaje}");
+    assert!(mensaje.ends_with("\n\nAdemás, no se pudo dejar todo como estaba:\n• /etc/postfix/main.cf: cp: disco lleno"), "{mensaje}");
+    assert_eq!(informado.last().unwrap(), "No se pudo dejar todo como estaba.");
+}
+
+#[test]
+fn al_restaurar_no_queda_lo_que_se_creo() {
+    let r = servidor(BASE).con("postfix check", &[mal("postfix: fatal: mal", 1)]);
+    let cambios = [
+        ("relay_modo", t("uno")),
+        ("relays", relay_con_clave()),
+        ("submission", Valor::Logico(true)),
+        ("origen_usuarios", t("archivo")),
+    ];
+    let trabajo = trabajo(&r, &cambios);
+    let (resultado, _, pedidos) = ejecutar(&r, &trabajo);
+    assert!(resultado.is_err());
+    let comandos = comandos(&pedidos);
+    let desde = comandos.iter().position(|c| *c == "doveconf -n >/dev/null").unwrap() + 1;
+    let tabla = |ruta: &str| {
+        format!("if [ -e {ruta}.bak-panel-{SELLO} ]; then cp -a {ruta}.bak-panel-{SELLO} {ruta} && postmap hash:{ruta}; else rm -f {ruta} {ruta}.db; fi")
+    };
+    assert!(comandos[desde..].contains(&tabla("/etc/postfix/sasl_passwd").as_str()), "{:?}", &comandos[desde..]);
+    assert!(comandos[desde..].contains(&tabla("/etc/postfix/tls_policy").as_str()));
+    if comandos[..desde].iter().any(|c| c.starts_with("touch /etc/dovecot/users")) {
+        assert!(comandos[desde..].contains(&"[ -s /etc/dovecot/users ] || rm -f /etc/dovecot/users"), "{:?}", &comandos[desde..]);
+    } else {
+        panic!("el caso no crea /etc/dovecot/users: {comandos:?}");
+    }
+}
+
+#[test]
+fn postmap_usa_el_tipo_que_ya_tenia_la_tabla() {
+    let estado = salida_con(
+        &[("relayhost", "[smtp.x.com]:587"), ("smtp_tls_policy_maps", "lmdb:/etc/postfix/tls_policy")],
+        &[("postconf_n", "relayhost = [smtp.x.com]:587"), ("mapa:smtp_tls_policy_maps", "[smtp.x.com]:587 encrypt")],
+    );
+    let r = servidor(&estado);
+    let mut relay = leer(&r).unwrap().valores.relays()[0].clone();
+    relay.puerto = "2525".to_owned();
+    let trabajo = trabajo(&r, &[("relays", Valor::Relays(vec![relay]))]);
+    let (resultado, _, pedidos) = ejecutar(&r, &trabajo);
+    assert!(resultado.is_ok());
+    assert!(comandos(&pedidos).contains(&"postmap lmdb:/etc/postfix/tls_policy"), "{:?}", comandos(&pedidos));
+}
+
+#[test]
+fn un_crontab_que_no_se_puede_leer_no_se_pisa() {
+    let servidor_con = |respuesta| servidor(&salida(SIN_RENOVACION)).en_contenedor_de(contenedor(false)).con("crontab -l", &[respuesta]);
+    let r = servidor_con(mal("crontab: no se puede abrir el spool", 1));
+    let trabajo = trabajo(&r, &[]);
+    let (resultado, _, pedidos) = ejecutar(&r, &trabajo);
+    let texto = resultado.unwrap();
+    assert!(texto.ends_with("\n\nNo se pudo instalar la tarea periódica en el servidor: no se pudo leer el crontab actual (crontab: no se puede abrir el spool)"), "{texto}");
+    assert!(!comandos(&pedidos).contains(&"crontab -"), "no se escribe un crontab que no se pudo leer");
+
+    // Que el usuario todavía no tenga crontab no es un fallo.
+    let r = servidor_con(mal("no crontab for prueba", 1));
+    let trabajo = super::tests::trabajo(&r, &[]);
+    let (resultado, _, pedidos) = ejecutar(&r, &trabajo);
+    assert!(resultado.is_ok());
+    assert_eq!(pedidos.last().unwrap().entrada.as_deref(), Some("17 3,15 * * * /usr/bin/docker exec 'mi correo' certbot renew -q # panel-correo-mi_correo\n"));
+}
+
+#[test]
+fn el_puerto_80_se_mira_con_su_propio_plazo() {
+    let r = servidor(BASE);
+    leer(&r).unwrap();
+    assert_eq!(r.pedido(&cmd_puerto80("docker", None)).tiempo, 60);
+}
+
+#[test]
+fn que_falle_listar_los_certificados_de_npm_no_impide_leer() {
+    let r = servidor(BASE)
+        .con(&cmd_puerto80("docker", None), &[bien(DOCKER_CON_NPM)])
+        .con(&cmd_montajes("docker", "npm"), &[bien("/etc/letsencrypt\t/srv/npm/le\n")])
+        .con_error("exec 2>/dev/null\nfor d in", "se agotó el tiempo");
+    let leido = leer(&r).unwrap();
+    assert_eq!(leido.estado.aviso_npm, "No se pudieron leer los certificados de Nginx Proxy Manager.");
+    assert_eq!(leido.valores.texto("dominio"), "ejemplo.com");
 }

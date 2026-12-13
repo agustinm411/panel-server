@@ -6,7 +6,7 @@ use nucleo::correo::valores::{Relay, Valor, Valores};
 use super::*;
 
 fn estado() -> Estado {
-    Estado::leer(include_str!("../../../nucleo/src/correo/ejemplo.txt"), None)
+    Estado::leer(nucleo::correo::EJEMPLO, None)
 }
 
 fn campo(clave: &str) -> &'static Campo {

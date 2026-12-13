@@ -211,6 +211,14 @@ pub fn tabla_hash(valor: &str) -> Option<String> {
     })
 }
 
+/// El tipo (`hash`, `lmdb`…) con que un parámetro nombra la tabla `ruta`.
+pub fn tipo_tabla(valor: &str, ruta: &str) -> Option<String> {
+    lista_postfix(valor).into_iter().find_map(|parte| {
+        let (tipo, archivo) = parte.split_once(':')?;
+        (archivo == ruta).then(|| tipo.to_owned())
+    })
+}
+
 /// Clave y valor de cada entrada de una tabla de búsqueda de Postfix.
 pub fn leer_mapa(texto: &str) -> Pares {
     let mut entradas = Pares::new();

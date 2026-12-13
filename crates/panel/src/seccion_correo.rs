@@ -121,6 +121,10 @@ struct Correo {
     /// Cambia con la sesión: lo leído de otro servidor (o de otro
     /// contenedor) no sirve.
     epoca: Cell<u64>,
+    /// Se pidió leer mientras ya se estaba leyendo: al terminar se lee
+    /// otra vez (conservando lo escrito, o no), porque lo que llegue puede
+    /// ser de antes de que terminara una tarea.
+    relectura: Cell<Option<bool>>,
 }
 
 impl Correo {
@@ -173,6 +177,7 @@ impl Correo {
     /// bien anuncia `anuncio`, o el resumen.
     fn cargar(self: &Rc<Self>, conservar: bool, anuncio: Option<&'static str>) {
         if self.leyendo.get() {
+            self.relectura.set(Some(conservar));
             return;
         }
         let previos = (conservar && self.cargado.get()).then(|| self.formulario.leer());
@@ -184,6 +189,12 @@ impl Correo {
             |conexion| operaciones::leer(conexion),
             move |resultado| {
                 yo.leyendo.set(false);
+                let relectura = yo.relectura.take();
+                if epoca == yo.epoca.get()
+                    && let Some(conservar) = relectura
+                {
+                    return yo.cargar(conservar, anuncio);
+                }
                 if epoca != yo.epoca.get() {
                     // Se pidió a otro servidor o a otro contenedor.
                     yo.decir("");
@@ -316,7 +327,8 @@ impl Correo {
 
     fn lanzar_aplicar(&self, trabajo: Box<Trabajo>) {
         let Some(conexion) = self.contexto.sesion.conexion() else {
-            return;
+            // Se aceptó, pero ya no hay conexión: que no parezca hecho.
+            return self.contexto.sesion.mostrar_error(T_APLICAR, &ErrorRemoto::SinSesion);
         };
         let lanzada = self.contexto.tareas.lanzar(operaciones::GRUPO, operaciones::TITULO_APLICAR, false, move |tarea| {
             let mensaje = trabajo.ejecutar(&*conexion, &mut |linea| tarea.agregar(linea))?;
@@ -327,7 +339,8 @@ impl Correo {
 
     fn lanzar_certificado(&self, trabajo: TrabajoCertbot) {
         let Some(conexion) = self.contexto.sesion.conexion() else {
-            return;
+            // Se aceptó, pero ya no hay conexión: que no parezca hecho.
+            return self.contexto.sesion.mostrar_error(T_CERTIFICADO, &ErrorRemoto::SinSesion);
         };
         let lanzada = self.contexto.tareas.lanzar(operaciones::GRUPO, operaciones::TITULO_CERTIFICADO, true, move |tarea| {
             let cancelacion = tarea.cancelacion();
@@ -496,6 +509,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         siguiendo: RefCell::new(None),
         vistas: RefCell::new(HashSet::new()),
         epoca: Cell::new(0),
+        relectura: Cell::new(None),
     });
 
     let s = seccion.clone();
@@ -574,7 +588,7 @@ fn pruebas(seccion: &Rc<Correo>) -> Vec<Prueba> {
         }
         // Con lo de un servidor de ejemplo, el formulario se ve y se
         // puede aplicar; al olvidarlo, vuelve a quedar vacío.
-        let estado = nucleo::correo::estado::Estado::leer(include_str!("../../nucleo/src/correo/ejemplo.txt"), None);
+        let estado = nucleo::correo::estado::Estado::leer(nucleo::correo::EJEMPLO, None);
         let valores = lectura::leer_valores(&estado);
         let hostname = valores.texto("hostname").to_owned();
         s.mostrar(Leido { estado, valores }, None, None);

@@ -5,7 +5,7 @@ use nucleo::correo::lectura;
 
 #[test]
 fn el_resumen_dice_las_versiones_y_que_nada_se_guarda_solo() {
-    let estado = EstadoCorreo::leer(include_str!("../../../nucleo/src/correo/ejemplo.txt"), None);
+    let estado = EstadoCorreo::leer(nucleo::correo::EJEMPLO, None);
     let texto = lectura::resumen(&estado);
     assert!(texto.starts_with("Postfix "), "{texto}");
     assert!(texto.contains(", Dovecot "), "{texto}");

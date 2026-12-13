@@ -1,5 +1,5 @@
 # Licencias de dependencias ya revisadas, compatibles con distribuir el
-# programa bajo GPL-3.0 (GPL-2.0-or-later). No se agrega otra sin revisarla.
+# programa bajo GPL-2.0-or-later (los binarios, por Apache-2.0, bajo la versión 3). No se agrega otra sin revisarla.
 [licenses]
 allow = [
     "MIT",

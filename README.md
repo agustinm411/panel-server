@@ -4,10 +4,12 @@ Aplicación de escritorio para administrar servidores Linux por SSH, para
 Windows, macOS y Linux. Está hecha para usarse con lector de pantalla y solo
 con teclado, además de con la vista.
 
-Software libre bajo la GNU General Public License, versión 2 o (a elección
-de quien lo use) cualquier versión posterior. El texto está en `LICENSE`.
-Como varias dependencias usan Apache-2.0, los binarios se distribuyen bajo
-los términos de la GPL versión 3.
+Licencia: GPL 2 o posterior (GNU General Public License, versión 2 o, a
+elección de quien lo use, cualquier versión posterior; `GPL-2.0-or-later`).
+El texto está en `LICENSE`. Los binarios incluyen dependencias con licencia
+Apache-2.0, que no es compatible con la versión 2 sola: quien los
+redistribuya lo hace acogiéndose a la versión 3, una de las posteriores que
+la licencia permite.
 
 ## Estado
 
