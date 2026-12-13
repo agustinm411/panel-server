@@ -629,10 +629,15 @@ fn una_transferencia_por_comandos_que_no_da_senales_se_corta() {
 }
 
 /// Si queda algún proceso con esa línea de comando.
+#[cfg(target_os = "linux")]
 fn sigue_vivo(marca: &str) -> bool {
     std::process::Command::new("pgrep").args(["-f", marca]).output().is_ok_and(|s| s.status.success())
 }
 
+// El servidor de prueba ejecuta los comandos en este equipo, y detener lo
+// que quedó corriendo se apoya en /proc: los servidores que el programa
+// administra son Linux, así que solo ahí tiene sentido la prueba.
+#[cfg(target_os = "linux")]
 #[test]
 fn cancelar_detiene_lo_que_el_comando_dejo_corriendo() {
     use remoto::operaciones::Remoto;
