@@ -11,6 +11,7 @@ use crate::conexion::{Conexion, Opciones};
 use crate::error::ErrorRemoto;
 
 pub mod archivos;
+pub mod compresion;
 pub mod discos;
 #[cfg(test)]
 pub(crate) mod doble;
@@ -36,6 +37,19 @@ pub trait Remoto {
         comando: &str,
         como_root: bool,
         tiempo: u64,
+        al_llegar: &mut dyn FnMut(&str),
+    ) -> Result<ResultadoComando, ErrorRemoto>;
+
+    /// Como `correr_en_vivo`, para algo que puede tardar horas: el comando
+    /// recibe `entrada` y se puede cancelar. `tiempo` es cuánto puede estar
+    /// sin dar nada, no la duración total.
+    fn correr_seguido(
+        &self,
+        comando: &str,
+        como_root: bool,
+        entrada: Option<&str>,
+        tiempo: u64,
+        cancelacion: Option<&Cancelacion>,
         al_llegar: &mut dyn FnMut(&str),
     ) -> Result<ResultadoComando, ErrorRemoto>;
 
@@ -80,6 +94,18 @@ impl Remoto for Conexion {
         al_llegar: &mut dyn FnMut(&str),
     ) -> Result<ResultadoComando, ErrorRemoto> {
         Conexion::correr_en_vivo(self, comando, Opciones { como_root, entrada: None, tiempo: Some(tiempo) }, None, al_llegar)
+    }
+
+    fn correr_seguido(
+        &self,
+        comando: &str,
+        como_root: bool,
+        entrada: Option<&str>,
+        tiempo: u64,
+        cancelacion: Option<&Cancelacion>,
+        al_llegar: &mut dyn FnMut(&str),
+    ) -> Result<ResultadoComando, ErrorRemoto> {
+        Conexion::correr_en_vivo(self, comando, Opciones { como_root, entrada, tiempo: Some(tiempo) }, cancelacion, al_llegar)
     }
 
     fn correr_binario(

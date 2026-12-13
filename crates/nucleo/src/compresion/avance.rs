@@ -269,8 +269,8 @@ impl Seguidor {
             (Tipo::Bytes, Some(valor)) => self.hechas = self.hechas.max(valor),
             (_, None) => {}
         }
-        if self.total > 0 {
-            self.porcentaje = Some((self.hechas.saturating_mul(100) / self.total).min(100) as u8);
+        if let Some(porcentaje) = self.hechas.saturating_mul(100).checked_div(self.total) {
+            self.porcentaje = Some(porcentaje.min(100) as u8);
         }
         encontrado.is_some()
     }

@@ -181,6 +181,18 @@ fn si_la_comprobacion_no_responde_se_sigue() {
             }
             self.0.correr(comando, como_root, entrada, tiempo)
         }
+        fn correr_seguido(
+            &self,
+            comando: &str,
+            como_root: bool,
+            _entrada: Option<&str>,
+            tiempo: u64,
+            _cancelacion: Option<&Cancelacion>,
+            al_llegar: &mut dyn FnMut(&str),
+        ) -> Result<ResultadoComando, ErrorRemoto> {
+            self.correr_en_vivo(comando, como_root, tiempo, al_llegar)
+        }
+
         fn correr_en_vivo(&self, c: &str, r: bool, t: u64, a: &mut dyn FnMut(&str)) -> Result<nucleo::ResultadoComando, ErrorRemoto> {
             self.0.correr_en_vivo(c, r, t, a)
         }

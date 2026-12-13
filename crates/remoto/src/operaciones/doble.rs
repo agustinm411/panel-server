@@ -148,6 +148,26 @@ impl Remoto for Doble {
         Ok(resultado)
     }
 
+    fn correr_seguido(
+        &self,
+        comando: &str,
+        como_root: bool,
+        entrada: Option<&str>,
+        tiempo: u64,
+        cancelacion: Option<&Cancelacion>,
+        al_llegar: &mut dyn FnMut(&str),
+    ) -> Result<ResultadoComando, ErrorRemoto> {
+        if cancelacion.is_some_and(Cancelacion::cancelada) {
+            return Err(ErrorRemoto::Cancelada);
+        }
+        // En vivo la salida y los errores llegan mezclados, y el resultado
+        // trae las últimas líneas de las dos cosas.
+        let resultado = self.correr(comando, como_root, entrada, tiempo)?;
+        let todo = format!("{}{}", resultado.stdout, resultado.stderr);
+        todo.lines().for_each(al_llegar);
+        Ok(ResultadoComando { stdout: todo, stderr: String::new(), estado: resultado.estado })
+    }
+
     fn exigir_root(&self) -> Result<(), ErrorRemoto> {
         if self.root.get() { Ok(()) } else { Err(ErrorRemoto::NecesitaRoot) }
     }
