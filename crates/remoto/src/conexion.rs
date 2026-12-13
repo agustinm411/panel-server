@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use nucleo::ResultadoComando;
 use nucleo::comando::{Contenedor, TIEMPO_COMANDO, destino, envolver_sudo, mensaje_contenedor_perdido};
+use nucleo::contenedores::{Fila, Motor, contenedor_para_entrar, mensaje_dentro, mensaje_fuera};
 use nucleo::conexion::{
     Autenticacion, DatosConexion, FalloConexion, LLAVE_FRASE_INCORRECTA, LLAVE_NO_RECONOCIDA, LLAVE_PROTEGIDA,
     nombre_perfil,
@@ -561,6 +562,29 @@ impl Conexion {
         let mut estado = self.estado();
         estado.soltar_contenedor();
         estado.contenedor = Some(contenedor);
+    }
+
+    /// Entra al contenedor de `fila`, con el que `usuario` es quien corre
+    /// dentro. Si la sesión está elevada, Docker va con sudo y con la
+    /// contraseña de la sesión, que no sale de aquí. Devuelve lo que se
+    /// anuncia.
+    pub fn entrar_en(&self, fila: &Fila, motor: &Motor, usuario: &str) -> String {
+        let mut estado = self.estado();
+        let clave = estado.clave_sudo.as_ref().map(|clave| clave.as_str());
+        let contenedor = contenedor_para_entrar(fila, motor, estado.es_root, clave, usuario);
+        let mensaje = mensaje_dentro(&contenedor);
+        estado.soltar_contenedor();
+        estado.contenedor = Some(contenedor);
+        mensaje
+    }
+
+    /// Sale del contenedor y devuelve lo que se anuncia; nada si no se
+    /// estaba dentro de ninguno.
+    pub fn salir_de(&self) -> Option<String> {
+        let mut estado = self.estado();
+        let mensaje = estado.contenedor.as_ref().map(mensaje_fuera);
+        estado.soltar_contenedor();
+        mensaje
     }
 
     /// Vuelve a trabajar en el servidor.

@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use nucleo::comando::CONEXION_PERDIDA;
 use nucleo::conexion::ELEVACION_FALLIDA;
+use nucleo::contenedores::{Fila, Motor};
 use remoto::conexion::Conexion;
 use remoto::error::ErrorRemoto;
 use remoto::operaciones::ErrorOperacion;
@@ -486,6 +487,22 @@ impl Sesion {
             }
             otro => dialogos::error(&self.0.marco, titulo, &otro.to_string()),
         }
+    }
+
+    /// Pasa a trabajar dentro del contenedor de `fila` y avisa a las
+    /// secciones. Devuelve lo que se anuncia.
+    pub fn entrar_contenedor(&self, fila: &Fila, motor: &Motor, usuario: &str) -> Option<String> {
+        let mensaje = self.conexion()?.entrar_en(fila, motor, usuario);
+        self.avisar();
+        Some(mensaje)
+    }
+
+    /// Vuelve a trabajar en el servidor y avisa a las secciones. Devuelve
+    /// lo que se anuncia; nada si no se estaba dentro de un contenedor.
+    pub fn salir_contenedor(&self) -> Option<String> {
+        let mensaje = self.conexion()?.salir_de()?;
+        self.avisar();
+        Some(mensaje)
     }
 
     /// Registra algo que se llama al conectar, elevar, perder la conexión

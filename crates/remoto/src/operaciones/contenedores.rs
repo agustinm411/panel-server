@@ -196,3 +196,5 @@ pub fn eliminar_imagen(r: &dyn Remoto, motor: &Motor, id: &str) -> Result<String
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_reales;

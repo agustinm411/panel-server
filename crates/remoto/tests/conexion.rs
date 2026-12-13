@@ -568,6 +568,27 @@ fn dentro_de_un_contenedor_todo_va_por_docker_exec() {
 }
 
 #[test]
+fn entrar_desde_la_lista_y_salir_dicen_lo_que_paso() {
+    use nucleo::contenedores::{Fila, Motor};
+    let (_srv, c, d) = conectada();
+    let docker = guion(d.path(), "docker", "#!/bin/sh\necho \"$@\"\n");
+    let motor = Motor { clave: "docker".into(), etiqueta: "Docker".into(), binario: docker.clone(), version: String::new() };
+    let fila = Fila { nombre: "web".into(), imagen: "nginx:1.27".into(), estado: "Up 1 hour".into(), puertos: String::new(), id: "abc123".into() };
+    assert_eq!(c.salir_de(), None);
+    assert_eq!(
+        c.entrar_en(&fila, &motor, "root\n"),
+        "Dentro del contenedor «web» (nginx:1.27) como root. Las acciones se ejecutan dentro del contenedor."
+    );
+    // La sesión no está elevada: Docker va sin sudo y sin contraseña.
+    assert_eq!(c.contenedor(), Some(contenedor(docker)));
+    assert_eq!(
+        c.salir_de().as_deref(),
+        Some("Se salió del contenedor «web» (nginx:1.27). Las acciones vuelven a ejecutarse en el servidor.")
+    );
+    assert_eq!(c.contenedor(), None);
+}
+
+#[test]
 fn si_el_contenedor_se_detuvo_no_se_mandan_mas_comandos() {
     let (_srv, c, d) = conectada();
     let cuenta = d.path().join("llamadas");
