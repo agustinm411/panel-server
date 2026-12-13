@@ -1,22 +1,27 @@
 # Prueba del hito 7: compresión
 
-Desde este hito, al conectar hay una sección más, «Compresión», y en
-«Archivos» el menú «Acciones» tiene «Comprimir…» y «Descomprimir…». Hace
-falta un servidor Linux con SSH y alguna herramienta de compresión (tar con
-gzip, xz o zstd, 7-Zip, zip y unzip, rar o unrar).
+Se comprime y se descomprime desde «Archivos»: con lo elegido en la tabla,
+«Comprimir…» o «Descomprimir…» del menú «Acciones» (o del menú contextual,
+con la tecla Aplicaciones) abre un diálogo con el formulario. Hace falta un
+servidor Linux con SSH y alguna herramienta de compresión (tar con gzip, xz
+o zstd, 7-Zip, zip y unzip, rar o unrar).
 
 Esta prueba se hace al final del desarrollo, junto con las de los demás
 hitos. El programa se descarga igual que en el hito 1
 (`docs/pruebas/hito-1-accesibilidad.md`, «Cómo obtener el programa»).
 
-## Qué hay en la sección
+## Qué hay en el diálogo
 
-- «Operación» (Alt+P): Comprimir o Descomprimir. Al cambiarla se empieza
-  de cero y se anuncia el modo.
-- «Formato» (Alt+F): solo los formatos que el servidor puede usar.
-- «Elementos a comprimir» o «Archivo a descomprimir» (Alt+E), con
-  «Agregar…» o «Elegir el archivo…» (Alt+G), «Quitar» (Alt+Q; en la lista,
-  Supr) y «Limpiar» (Alt+M).
+Se abre después de averiguar qué herramientas tiene el servidor (se
+anuncia «Buscando las herramientas de compresión del servidor…»). Su
+título es «Comprimir» o «Descomprimir».
+
+- «Formato» (Alt+F): solo los formatos que el servidor puede usar. Al
+  descomprimir, se reconoce solo.
+- «Elementos a comprimir» (Alt+E): lo que estaba elegido en Archivos, con
+  «Agregar…» (Alt+G) para sumar elementos de cualquier carpeta, «Quitar»
+  (Alt+Q; en la lista, Supr) y «Limpiar» (Alt+M). Al descomprimir es
+  «Archivo a descomprimir», con «Elegir el archivo…» (Alt+G) para cambiarlo.
 - «Destino» (Alt+D) y «Examinar…» (Alt+R). El destino se propone solo
   mientras no se escriba otro.
 - «Parámetros del formato»: cambian con el formato (nivel, hilos,
@@ -28,37 +33,44 @@ hitos. El programa se descarga igual que en el hito 1
 - «Vista previa del comando» (Alt+V): el comando que se va a ejecutar. La
   contraseña no aparece nunca: la herramienta la recibe por su entrada.
   Debajo, la memoria que va a necesitar la compresión.
-- «Ejecutar» (Alt+J) y el panel de la operación, con «Cancelar» (Alt+N).
+- «Ejecutar» (Alt+J) y «Cancelar» (Escape).
 
-Si el formulario no cabe en la ventana, se desplaza solo hasta el control
+Si el formulario no cabe en el diálogo, se desplaza solo hasta el control
 que tiene el foco.
+
+Al ejecutar, el diálogo se cierra y la operación corre en el panel de
+operaciones de Archivos, el mismo de las subidas y descargas, con su
+avance y «Cancelar» (Alt+N). Mientras corre no se puede empezar otra
+operación de Archivos. Al terminar se actualiza la carpeta.
 
 ## Pasos
 
-1. Entrar a la sección: se anuncia cuántos formatos hay. En un servidor
-   sin herramientas, un cuadro explica qué instalar.
-2. «Agregar…»: elegir dos o tres archivos y carpetas. Se anuncia cuántos
-   elementos hay y aparece el destino propuesto.
+1. En Archivos, elegir dos o tres archivos y carpetas y «Comprimir…». Se
+   abre el diálogo con esos elementos y el destino propuesto. En un
+   servidor sin herramientas, un cuadro explica qué instalar.
+2. «Agregar…»: sumar un elemento de otra carpeta. «Quitar» saca el
+   elegido. Se anuncia cuántos elementos hay.
 3. Cambiar el formato y el nivel: la vista previa cambia.
-4. «Ejecutar». El avance se anuncia cada tanto; al terminar, un cuadro
-   dice «La operación terminó correctamente» y dónde quedó el archivo.
-5. «Ejecutar» otra vez: se pregunta si se reemplaza lo que ya hay.
+4. «Ejecutar». El diálogo se cierra, el avance se anuncia cada tanto y, al
+   terminar, un cuadro dice «La operación terminó correctamente» y dónde
+   quedó el archivo. El archivo nuevo aparece en la tabla.
+5. Comprimir lo mismo otra vez: se pregunta si se reemplaza lo que ya hay.
 6. Elegir 7-Zip, marcar «Proteger con contraseña» y escribir dos
-   contraseñas distintas: se avisa y no se ejecuta. Con las dos iguales,
-   comprimir. Los campos de contraseña quedan vacíos al terminar.
-7. Pasar a «Descomprimir», elegir ese archivo: el formato se reconoce
-   solo. Marcar «El archivo tiene contraseña», escribirla y ejecutar. Con
-   una contraseña equivocada, el cuadro muestra lo que dijo la herramienta.
-8. Comprimir algo grande y «Cancelar»: se anuncia la cancelación, no se
-   ofrece reintentar y en el servidor no queda ningún proceso trabajando.
-   El archivo a medio hacer queda en el destino: hay que borrarlo.
+   contraseñas distintas: se avisa y el diálogo sigue abierto. Con las dos
+   iguales, comprimir.
+7. Elegir ese archivo y «Descomprimir…»: el formato se reconoce solo.
+   Marcar «El archivo tiene contraseña», escribirla y ejecutar. Con una
+   contraseña equivocada, el cuadro muestra lo que dijo la herramienta.
+8. Comprimir algo grande y «Cancelar» en el panel de operaciones: se
+   anuncia la cancelación, no se ofrece reintentar y en el servidor no
+   queda ningún proceso trabajando. El archivo a medio hacer queda en el
+   destino: hay que borrarlo.
 9. Comprimir algo que el usuario no puede leer (por ejemplo `/etc/shadow`):
    antes de empezar se pregunta si se ejecuta como root.
-10. En «Archivos», elegir una carpeta y «Acciones», «Comprimir…»: se pasa
-    a «Compresión» con el elemento y el destino puestos. Con un archivo
-    comprimido, «Descomprimir…» deja listo el modo de extracción.
-11. Empezar una compresión larga y cambiar de sección: sigue; al volver
-    se retoma el avance.
+10. «Descomprimir…» con una carpeta elegida, o con dos archivos: se dice
+    que hay que elegir un solo archivo.
+11. Empezar una compresión larga y cambiar de sección: sigue; al volver a
+    Archivos se retoma el avance.
 
 ## Qué observar con el lector de pantalla
 
@@ -84,7 +96,8 @@ inicial:
   cancelada en unos segundos y no queda ningún proceso en el servidor.
 - `/etc/shadow`: se avisa la falta de permiso antes de empezar; sin root
   termina «sin permiso» y como root se comprime.
-- Desde «Archivos», «Comprimir…» sobre una carpeta y «Ejecutar».
+- Desde «Archivos», «Comprimir…» sobre una carpeta y «Ejecutar»; después,
+  «Descomprimir…» sobre el archivo creado.
 
 No se pudo probar aquí: zstd, lz4, pigz, rar y unrar (no están
 instalados), ni versiones viejas de p7zip. Queda para la prueba final

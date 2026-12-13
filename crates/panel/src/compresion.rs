@@ -1,11 +1,12 @@
-//! Sección «Compresión»: comprimir archivos y carpetas del servidor, y
-//! extraer archivos comprimidos.
+//! Comprimir y descomprimir, desde Archivos.
 //!
-//! Los formatos y sus parámetros salen de lo que el servidor tiene
-//! instalado; los controles de los parámetros se arman de esa descripción.
-//! La operación es una tarea cancelable: corre aunque se cambie de sección.
-//! Lo que se ejecuta lo decide `remoto::operaciones::compresion`. La
-//! contraseña del archivo nunca entra en un comando ni en la vista previa.
+//! El formulario va en un diálogo: los formatos y sus parámetros salen de
+//! lo que el servidor tiene instalado, y sus controles se arman de esa
+//! descripción. Al aceptarlo, Archivos corre la operación como una tarea
+//! cancelable, en su panel de tareas; aquí está también lo que se hace al
+//! terminar. Lo que se ejecuta lo decide `remoto::operaciones::compresion`.
+//! La contraseña del archivo nunca entra en un comando ni en la vista
+//! previa.
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -14,36 +15,36 @@ use std::sync::Arc;
 
 use nucleo::compresion::entorno::Entorno;
 use nucleo::compresion::formatos::{self, Formato};
-use nucleo::compresion::operacion::{self as logica, Datos, Desenlace, SIN_MOTORES};
+pub use nucleo::compresion::operacion::SIN_MOTORES;
+use nucleo::compresion::operacion::{self as logica, Datos, Desenlace};
 use nucleo::compresion::parametros::{self, Crudo, Parametro, Tipo, Valor};
 use nucleo::rutas;
+use remoto::conexion::Conexion;
 use remoto::error::ErrorRemoto;
-use remoto::operaciones::Remoto;
 use remoto::operaciones::compresion::{self as operaciones, Previa};
-use remoto::tareas::{Estado, Progreso, Tarea};
-use serde_json::json;
-use wxdragon::keycode::WXK_DELETE;
+use remoto::tareas::{ErrorTarea, Estado, Progreso, Tarea};
+use serde_json::{Value, json};
 use wxdragon::event::WxEvtHandler;
+use wxdragon::keycode::WXK_DELETE;
 use wxdragon::prelude::*;
 use wxdragon::widgets::scrolled_window::ScrollBarConfig;
 use zeroize::Zeroizing;
 
-use crate::panel_tarea::{self, PanelTarea};
 use crate::selector::{self, Elegido, Modo};
-use crate::sesion::Resumen;
-use crate::ventana::{Accion, Contexto, Encargo, Prueba, SeccionCreada};
+use crate::ventana::{Contexto, Prueba};
 use crate::{dialogos, estilo, teclas};
 
 #[cfg(test)]
 mod tests;
 
-pub const NOMBRE: &str = "Compresión";
+pub const TITULO_COMPRIMIR: &str = "Comprimir";
+pub const TITULO_DESCOMPRIMIR: &str = "Descomprimir";
 
-const GRUPO: &str = "compresion";
 /// Puntos que se desplaza el formulario por paso.
 const PASO: i32 = 16;
+/// El tamaño con que se abre el diálogo.
+const TAMANO: (i32, i32) = (760, 640);
 
-const R_OPERACION: &str = "O&peración:";
 const R_FORMATO: &str = "&Formato:";
 const R_ELEMENTOS: &str = "&Elementos a comprimir:";
 const R_ARCHIVO: &str = "Archivo a d&escomprimir:";
@@ -59,11 +60,11 @@ const R_CLAVE: &str = "Contraseña del arc&hivo:";
 const R_REPETIR: &str = "Repet&ir la contraseña:";
 const R_VISTA: &str = "&Vista previa del comando:";
 const R_EJECUTAR: &str = "E&jecutar";
+const R_CANCELAR: &str = "Cancelar";
 
-/// Los rótulos con tecla de acceso de la sección, al comprimir. Al
+/// Los rótulos con tecla de acceso del diálogo, al comprimir. Al
 /// descomprimir cambian tres, que conservan su tecla.
 pub const ROTULOS: &[&str] = &[
-    R_OPERACION,
     R_FORMATO,
     R_ELEMENTOS,
     R_AGREGAR,
@@ -76,19 +77,22 @@ pub const ROTULOS: &[&str] = &[
     R_REPETIR,
     R_VISTA,
     R_EJECUTAR,
-    panel_tarea::R_SALIDA,
-    panel_tarea::R_CANCELAR,
 ];
 
-pub const OCUPADO: &str = "Hay una operación de compresión en curso.";
 pub const SIN_ENTORNO: &str = "Todavía no se sabe qué herramientas de compresión tiene el servidor.";
 pub const SIN_ELEMENTOS: &str = "Elija primero sobre qué hay que trabajar";
 pub const SIN_DESTINO: &str = "Indique el destino";
 pub const SIN_FORMATO: &str = "Ese formato no está disponible en el servidor.";
 pub const ELIJA_QUITAR: &str = "Elija en la lista el elemento que quiere quitar";
+pub const BUSCANDO: &str = "Buscando las herramientas de compresión del servidor…";
+pub const COMPROBANDO: &str = "Comprobando los permisos y el destino…";
 const QUITADOS: &str = "Se quitaron todos los elementos.";
-const CANCELADA: &str = "Operación cancelada";
-const INCOMPLETO: &str = "Había demasiados archivos para revisar todos los permisos antes de empezar.";
+pub const CANCELADA: &str = "Operación cancelada";
+pub const INCOMPLETO: &str = "Había demasiados archivos para revisar todos los permisos antes de empezar.";
+
+pub fn titulo(comprimiendo: bool) -> &'static str {
+    if comprimiendo { TITULO_COMPRIMIR } else { TITULO_DESCOMPRIMIR }
+}
 
 pub fn rotulo_elementos(comprimiendo: bool) -> &'static str {
     if comprimiendo { R_ELEMENTOS } else { R_ARCHIVO }
@@ -113,10 +117,6 @@ pub fn rotulos(comprimiendo: bool) -> Vec<&'static str> {
             otro => otro,
         })
         .collect()
-}
-
-pub fn anuncio_modo(comprimiendo: bool) -> &'static str {
-    if comprimiendo { "Modo comprimir." } else { "Modo descomprimir." }
 }
 
 pub fn texto_elementos(cantidad: usize) -> String {
@@ -158,16 +158,6 @@ pub fn cuerpo_final(desenlace: Desenlace, exito: &str, problemas: &str) -> Strin
     }
 }
 
-/// Lo que se anuncia al saber qué herramientas hay; `cambiaron` si ya se
-/// conocían otras.
-pub fn texto_detectadas(cambiaron: bool, formatos: usize) -> String {
-    if cambiaron {
-        format!("Cambiaron las herramientas de compresión del servidor: ahora hay {formatos} formatos disponibles.")
-    } else {
-        format!("Herramientas de compresión detectadas: {formatos} formatos disponibles.")
-    }
-}
-
 /// El avance en palabras, sin el porcentaje con que empieza: el panel de
 /// la operación ya lo muestra.
 pub fn detalle_avance(porcentaje: Option<u8>, detalle: &str) -> String {
@@ -189,10 +179,6 @@ pub fn etiqueta_parametro(etiqueta: &str) -> String {
     format!("{texto}:")
 }
 
-/// En qué máquina se está trabajando: si hay conexión y en qué contenedor.
-fn maquina(resumen: &Resumen) -> (bool, Option<String>) {
-    (resumen.activa, resumen.contenedor.clone())
-}
 
 /// El control de un parámetro.
 #[derive(Clone, Copy)]
@@ -223,24 +209,97 @@ impl Campo {
     }
 }
 
-/// Lo que se está ejecutando, por si hay que repetirlo como root.
-struct EnCurso {
-    datos: Datos,
-    clave: Option<Zeroizing<String>>,
-    root: bool,
+
+/// Lo que se pidió en el diálogo.
+pub struct Pedido {
+    pub datos: Datos,
+    pub clave: Option<Zeroizing<String>>,
 }
 
-struct Compresion {
+/// La operación que corre, por si hay que repetirla como root.
+pub struct EnCurso {
+    pub entorno: Arc<Entorno>,
+    pub datos: Datos,
+    pub clave: Option<Zeroizing<String>>,
+    pub root: bool,
+}
+
+impl EnCurso {
+    pub fn titulo(&self) -> String {
+        logica::titulo(&self.datos)
+    }
+
+    /// El trabajo de la tarea. La contraseña va con él y se borra al
+    /// terminar.
+    pub fn trabajo(&self) -> impl FnOnce(&Conexion, &Tarea) -> Result<Value, ErrorTarea> + Send + 'static {
+        let (entorno, datos, clave, root) = (self.entorno.clone(), self.datos.clone(), self.clave.clone(), self.root);
+        move |conexion, tarea| {
+            let cancelacion = tarea.cancelacion();
+            let fin = operaciones::ejecutar(
+                conexion,
+                &entorno,
+                &datos,
+                clave.as_ref().map(|clave| clave.as_str()),
+                root,
+                cancelacion.as_ref(),
+                &mut |porcentaje, detalle| {
+                    let detalle = detalle_avance(porcentaje, detalle);
+                    tarea.fijar_progreso(Progreso { porcentaje: porcentaje.map(f64::from), detalle });
+                },
+            )?;
+            Ok(json!({ "desenlace": fin.desenlace.clave(), "exito": fin.exito, "problemas": fin.problemas }))
+        }
+    }
+}
+
+/// Cuenta cómo terminó la operación. Si el servidor negó el permiso y se
+/// acepta reintentar como root, devuelve lo que hay que relanzar.
+pub fn al_terminar(contexto: &Contexto, tarea: &Tarea, en_curso: EnCurso) -> Option<EnCurso> {
+    let marco = &contexto.marco;
+    let titulo = tarea.titulo();
+    match tarea.estado() {
+        Estado::Terminada => {}
+        // Quien canceló ya sabe qué pasó, y el panel lo anunció.
+        Estado::Cancelada => return None,
+        _ => {
+            if tarea.conexion_perdida() {
+                contexto.sesion.mostrar_error(titulo, &ErrorRemoto::ConexionPerdida);
+            } else {
+                dialogos::error(marco, titulo, &tarea.error().unwrap_or_default());
+            }
+            return None;
+        }
+    }
+    let resultado = tarea.resultado().unwrap_or_default();
+    let texto = |clave: &str| resultado[clave].as_str().unwrap_or_default().to_owned();
+    let desenlace = Desenlace::desde(&texto("desenlace"));
+    let problemas = texto("problemas");
+    if desenlace == Desenlace::SinPermiso
+        && !en_curso.root
+        && dialogos::confirmar(marco, "Permiso denegado", &pregunta_root(problemas.trim()), "Usar root")
+    {
+        return Some(EnCurso { root: true, ..en_curso });
+    }
+    let resumen = texto_final(desenlace);
+    contexto.anunciador.anunciar(resumen);
+    let cuerpo = cuerpo_final(desenlace, &texto("exito"), problemas.trim());
+    match desenlace {
+        Desenlace::Exito => dialogos::mensaje(marco, titulo, &format!("{resumen}\n\n{cuerpo}")),
+        _ => dialogos::texto_largo(marco, titulo, resumen, &cuerpo),
+    }
+    None
+}
+
+/// El formulario de la operación, en su diálogo.
+struct Formulario {
     contexto: Contexto,
-    panel: Panel,
+    dialogo: Dialog,
     formulario: ScrolledWindow,
     /// Lo que se desplaza dentro del formulario.
     contenido: Panel,
-    operacion: Choice,
+    comprimiendo: bool,
     formato: Choice,
-    rotulo_elementos: StaticText,
     elementos: ListBox,
-    agregar: Button,
     destino: TextCtrl,
     /// Donde van los controles de los parámetros, que cambian con el formato.
     marco_parametros: Panel,
@@ -253,8 +312,7 @@ struct Compresion {
     repetir: TextCtrl,
     vista: TextCtrl,
     memoria: StaticText,
-    panel_tarea: PanelTarea,
-    /// Lo que el servidor tiene instalado; `None` hasta detectarlo.
+    /// Lo que el servidor tiene instalado.
     entorno: RefCell<Option<Arc<Entorno>>>,
     /// Los formatos de la lista, en su orden.
     formatos: RefCell<Vec<Formato>>,
@@ -266,24 +324,20 @@ struct Compresion {
     ultima_carpeta: RefCell<String>,
     /// Se están cambiando controles desde el programa.
     armando: Cell<bool>,
-    /// Hay una comprobación previa en curso.
-    ocupado: Cell<bool>,
-    detectando: Cell<bool>,
-    siguiendo: RefCell<Option<Arc<Tarea>>>,
-    en_curso: RefCell<Option<EnCurso>>,
-    /// Lo que pidió otra sección, hasta saber qué tiene el servidor.
-    encargo: RefCell<Option<Encargo>>,
-    /// Cambia con la máquina: lo detectado en otra no sirve.
-    epoca: Cell<u64>,
+    /// El diálogo ya se cerró: las respuestas que lleguen no valen.
+    cerrado: Cell<bool>,
+    /// Se está mostrando: aceptar lo cierra.
+    modal: Cell<bool>,
+    pedido: RefCell<Option<Pedido>>,
 }
 
-impl Compresion {
+impl Formulario {
     fn anunciar(&self, texto: &str) {
         self.contexto.anunciador.anunciar(texto);
     }
 
     fn comprimiendo(&self) -> bool {
-        self.operacion.get_selection() != Some(1)
+        self.comprimiendo
     }
 
     fn formato_elegido(&self) -> Option<Formato> {
@@ -580,29 +634,13 @@ impl Compresion {
         }
     }
 
-    /// Cambió la operación: se empieza de cero.
-    fn al_cambiar_modo(self: &Rc<Self>) {
-        let comprimiendo = self.comprimiendo();
-        self.rutas.borrow_mut().clear();
-        self.mostrar_rutas(None);
-        self.destino_propio.set(false);
-        self.poner_destino("");
-        self.borrar_claves();
-        self.cifrar.set_value(false);
-        self.rotulo_elementos.set_label(rotulo_elementos(comprimiendo));
-        self.agregar.set_label(rotulo_agregar(comprimiendo));
-        self.cifrar.set_label(rotulo_cifrar(comprimiendo));
-        self.llenar_formatos();
-        self.anunciar(anuncio_modo(comprimiendo));
-    }
-
     /// Recuerda dónde se estuvo eligiendo, para abrir ahí la próxima vez.
     fn recordar_carpeta(&self, ruta: &str) {
         self.ultima_carpeta.replace(rutas::carpeta_de(ruta).to_owned());
     }
 
     fn agregar(self: &Rc<Self>) {
-        let marco = &self.contexto.marco;
+        let marco = &self.dialogo;
         let carpeta = self.ultima_carpeta.borrow().clone();
         if self.comprimiendo() {
             let Some(Elegido::Rutas(nuevas)) =
@@ -657,11 +695,11 @@ impl Compresion {
             move |conexion| operaciones::reconocer(conexion, &entorno, &para_reconocer),
             move |resultado| {
                 // Si entre tanto se eligió otra cosa, la respuesta no vale.
-                if yo.comprimiendo() || yo.rutas.borrow().first() != Some(&archivo) {
+                if yo.cerrado.get() || yo.rutas.borrow().first() != Some(&archivo) {
                     return;
                 }
                 match resultado {
-                    Err(error) => yo.contexto.sesion.mostrar_fallo("Descomprimir", &error),
+                    Err(error) => yo.contexto.sesion.mostrar_fallo(TITULO_DESCOMPRIMIR, &error),
                     Ok(reconocido) => match reconocido.formato {
                         Some(indice) => {
                             // Los parámetros se rehacen: si el foco estaba
@@ -681,7 +719,7 @@ impl Compresion {
                             };
                             yo.anunciar(&texto);
                         }
-                        None => dialogos::mensaje(&yo.contexto.marco, "Descomprimir", &reconocido.mensaje),
+                        None => dialogos::mensaje(&yo.dialogo, TITULO_DESCOMPRIMIR, &reconocido.mensaje),
                     },
                 }
             },
@@ -713,7 +751,7 @@ impl Compresion {
         let (Some(entorno), Some(formato)) = (self.entorno.borrow().clone(), self.formato_elegido()) else {
             return self.anunciar(SIN_ENTORNO);
         };
-        let marco = &self.contexto.marco;
+        let marco = &self.dialogo;
         let actual = self.destino.get_value().trim().to_owned();
         let ultima = self.ultima_carpeta.borrow().clone();
         let elegido = if self.comprimiendo() {
@@ -730,315 +768,58 @@ impl Compresion {
         }
     }
 
-    /// Si se puede empezar una operación. Si no, lo dice.
-    fn libre(&self) -> bool {
-        if self.ocupado.get() {
-            self.anunciar(OCUPADO);
-            return false;
-        }
-        match self.contexto.tareas.exigir_libre(GRUPO) {
-            Ok(()) => true,
-            Err(ocupada) => {
-                dialogos::error(&self.contexto.marco, NOMBRE, &ocupada.to_string());
-                false
-            }
-        }
-    }
-
-    fn ejecutar(self: &Rc<Self>) {
-        if !self.libre() {
-            return;
-        }
-        let marco = &self.contexto.marco;
+    /// Revisa lo pedido y, si está completo, cierra el diálogo con ello.
+    fn aceptar(&self) {
+        let marco = &self.dialogo;
+        let titulo = titulo(self.comprimiendo);
         let Some(entorno) = self.entorno.borrow().clone() else {
-            self.detectar();
-            return dialogos::mensaje(marco, NOMBRE, SIN_ENTORNO);
+            return dialogos::mensaje(marco, titulo, SIN_ENTORNO);
         };
-        if !formatos::hay_motores(&entorno) {
-            return dialogos::mensaje(marco, NOMBRE, SIN_MOTORES);
-        }
         let Some(datos) = self.datos() else {
-            return dialogos::mensaje(marco, NOMBRE, SIN_FORMATO);
+            return dialogos::mensaje(marco, titulo, SIN_FORMATO);
         };
         if datos.elementos.is_empty() {
-            return dialogos::mensaje(marco, NOMBRE, SIN_ELEMENTOS);
+            return dialogos::mensaje(marco, titulo, SIN_ELEMENTOS);
         }
         if datos.destino.is_empty() {
-            return dialogos::mensaje(marco, NOMBRE, SIN_DESTINO);
+            return dialogos::mensaje(marco, titulo, SIN_DESTINO);
         }
         let clave = Zeroizing::new(if datos.cifrar { self.clave.get_value() } else { String::new() });
         let repetida = Zeroizing::new(self.repetir.get_value());
         let repetida = (datos.cifrar && datos.comprimiendo).then(|| repetida.as_str());
         if let Some(error) = logica::validar(&datos, &clave, repetida) {
-            return dialogos::mensaje(marco, NOMBRE, &error);
+            return dialogos::mensaje(marco, titulo, &error);
         }
         if logica::comando(&entorno, &datos).is_empty() {
-            return dialogos::mensaje(marco, NOMBRE, SIN_FORMATO);
+            return dialogos::mensaje(marco, titulo, SIN_FORMATO);
         }
         let clave = datos.cifrar.then_some(clave);
-
-        self.ocupado.set(true);
-        self.anunciar("Comprobando los permisos y el destino…");
-        let (yo, para_preparar) = (self.clone(), datos.clone());
-        self.contexto.sesion.operar(
-            move |conexion| operaciones::preparar(conexion, &entorno, &para_preparar, false),
-            move |resultado| {
-                yo.ocupado.set(false);
-                let previa = match resultado {
-                    Ok(previa) => previa,
-                    Err(error) => return yo.contexto.sesion.mostrar_fallo(NOMBRE, &error),
-                };
-                if previa.permiso_incompleto {
-                    yo.anunciar(INCOMPLETO);
-                }
-                for (titulo, texto, acepta) in preguntas(&previa) {
-                    if !dialogos::confirmar(&yo.contexto.marco, titulo, &texto, acepta) {
-                        return yo.anunciar(CANCELADA);
-                    }
-                }
-                yo.lanzar(datos, clave, previa.permiso.is_some());
-            },
-        );
-    }
-
-    /// Lanza la operación ya confirmada. Como root, antes eleva la sesión.
-    fn lanzar(self: &Rc<Self>, datos: Datos, clave: Option<Zeroizing<String>>, root: bool) {
-        if !root {
-            return self.correr(datos, clave, false);
-        }
-        self.ocupado.set(true);
-        let yo = self.clone();
-        self.contexto.sesion.operar_como_root(
-            |conexion| Ok(Remoto::exigir_root(conexion)?),
-            move |resultado| {
-                yo.ocupado.set(false);
-                match resultado {
-                    None => yo.anunciar(CANCELADA),
-                    Some(Err(error)) => yo.contexto.sesion.mostrar_fallo(NOMBRE, &error),
-                    Some(Ok(())) => yo.correr(datos, clave, true),
-                }
-            },
-        );
-    }
-
-    fn correr(self: &Rc<Self>, datos: Datos, clave: Option<Zeroizing<String>>, root: bool) {
-        let (Some(conexion), Some(entorno)) = (self.contexto.sesion.conexion(), self.entorno.borrow().clone()) else {
-            return;
-        };
-        let titulo = logica::titulo(&datos);
-        let en_curso = EnCurso { datos: datos.clone(), clave: clave.clone(), root };
-        let lanzada = self.contexto.tareas.lanzar(GRUPO, &titulo, true, move |tarea| {
-            let cancelacion = tarea.cancelacion();
-            let fin = operaciones::ejecutar(
-                &*conexion,
-                &entorno,
-                &datos,
-                clave.as_ref().map(|clave| clave.as_str()),
-                root,
-                cancelacion.as_ref(),
-                &mut |porcentaje, detalle| {
-                    let detalle = detalle_avance(porcentaje, detalle);
-                    tarea.fijar_progreso(Progreso { porcentaje: porcentaje.map(f64::from), detalle });
-                },
-            )?;
-            Ok(json!({ "desenlace": fin.desenlace.clave(), "exito": fin.exito, "problemas": fin.problemas }))
-        });
-        match lanzada {
-            Ok(tarea) => {
-                self.en_curso.replace(Some(en_curso));
-                self.seguir(tarea, true);
-            }
-            Err(ocupada) => dialogos::error(&self.contexto.marco, NOMBRE, &ocupada.to_string()),
-        }
-    }
-
-    fn seguir(&self, tarea: Arc<Tarea>, anunciar: bool) {
-        self.panel_tarea.seguir(tarea.clone(), anunciar);
-        self.siguiendo.replace(Some(tarea));
-    }
-
-    /// Se llama con cada novedad de las tareas: nota el final de la que se
-    /// sigue.
-    fn revisar_tarea(self: &Rc<Self>) {
-        let termino = self.siguiendo.borrow().as_ref().is_some_and(|tarea| tarea.estado() != Estado::Corriendo);
-        if !termino {
-            return;
-        }
-        let Some(tarea) = self.siguiendo.take() else {
-            return;
-        };
-        // La contraseña no se guarda más de lo que dura la operación.
-        let en_curso = self.en_curso.take();
-        // El final puede abrir un diálogo: va fuera del reloj de las
-        // tareas, y solo si para entonces no se desconectó.
-        let yo = self.clone();
-        self.contexto.sesion.en_fondo(|_| Ok(()), move |_| yo.al_terminar(&tarea, en_curso));
-    }
-
-    fn al_terminar(self: &Rc<Self>, tarea: &Tarea, en_curso: Option<EnCurso>) {
-        self.panel_tarea.refrescar();
-        let marco = &self.contexto.marco;
-        let titulo = tarea.titulo();
-        match tarea.estado() {
-            Estado::Terminada => {}
-            // Quien canceló ya sabe qué pasó, y el panel lo anunció.
-            Estado::Cancelada => return self.borrar_claves(),
-            _ => {
-                self.borrar_claves();
-                if tarea.conexion_perdida() {
-                    return self.contexto.sesion.mostrar_error(titulo, &ErrorRemoto::ConexionPerdida);
-                }
-                return dialogos::error(marco, titulo, &tarea.error().unwrap_or_default());
-            }
-        }
-        let resultado = tarea.resultado().unwrap_or_default();
-        let texto = |clave: &str| resultado[clave].as_str().unwrap_or_default().to_owned();
-        let desenlace = Desenlace::desde(&texto("desenlace"));
-        let problemas = texto("problemas");
-        // La operación terminó: la contraseña no queda en los controles.
-        // Si se reintenta como root, va con la que ya se tiene en memoria.
-        self.borrar_claves();
-        if desenlace == Desenlace::SinPermiso
-            && let Some(en_curso) = en_curso.filter(|en_curso| !en_curso.root)
-            && dialogos::confirmar(marco, "Permiso denegado", &pregunta_root(problemas.trim()), "Usar root")
-        {
-            return self.lanzar(en_curso.datos, en_curso.clave, true);
-        }
-        let resumen = texto_final(desenlace);
-        self.anunciar(resumen);
-        let cuerpo = cuerpo_final(desenlace, &texto("exito"), problemas.trim());
-        match desenlace {
-            Desenlace::Exito => dialogos::mensaje(marco, titulo, &format!("{resumen}\n\n{cuerpo}")),
-            _ => dialogos::texto_largo(marco, titulo, resumen, &cuerpo),
-        }
-    }
-
-    /// Averigua qué herramientas de compresión tiene el servidor.
-    fn detectar(self: &Rc<Self>) {
-        if self.detectando.replace(true) {
-            return;
-        }
-        let epoca = self.epoca.get();
-        let yo = self.clone();
-        self.contexto.sesion.operar(
-            |conexion| operaciones::detectar(conexion),
-            move |resultado| {
-                yo.detectando.set(false);
-                if yo.epoca.get() != epoca {
-                    // Era de otra máquina.
-                    if yo.panel.is_shown() {
-                        yo.detectar();
-                    }
-                    return;
-                }
-                match resultado {
-                    Err(error) => yo.contexto.sesion.mostrar_fallo(NOMBRE, &error),
-                    Ok(entorno) => {
-                        let antes = yo.entorno.borrow().clone();
-                        if antes.as_deref() == Some(&entorno) {
-                            // Se volvió a mirar y no cambió nada.
-                            return;
-                        }
-                        let hay = formatos::hay_motores(&entorno);
-                        yo.poner_entorno(Some(entorno));
-                        if hay && yo.encargo.borrow().is_some() {
-                            yo.atender_encargo();
-                        } else if hay {
-                            yo.anunciar(&texto_detectadas(antes.is_some(), yo.formatos.borrow().len()));
-                        } else {
-                            dialogos::mensaje(&yo.contexto.marco, NOMBRE, SIN_MOTORES);
-                        }
-                    }
-                }
-            },
-        );
-    }
-
-    /// Pasa a trabajar con las herramientas de `entorno`, o con ninguna.
-    fn poner_entorno(self: &Rc<Self>, entorno: Option<Entorno>) {
-        self.entorno.replace(entorno.map(Arc::new));
-        self.llenar_formatos();
-    }
-
-    /// Hace lo que pidió otra sección: deja listo el formulario.
-    fn atender_encargo(self: &Rc<Self>) {
-        let Some(Encargo::Compresion { comprimiendo, elementos }) = self.encargo.take() else {
-            return;
-        };
-        self.operacion.set_selection(if comprimiendo { 0 } else { 1 });
-        self.al_cambiar_modo();
-        if let Some(primero) = elementos.first() {
-            self.recordar_carpeta(primero);
-        }
-        if comprimiendo {
-            self.agregar_rutas(elementos);
-        } else if let Some(archivo) = elementos.into_iter().next() {
-            self.poner_archivo(archivo);
-        }
-    }
-
-    /// Cambió la máquina: nada de lo que había vale.
-    fn descartar(self: &Rc<Self>) {
-        self.epoca.set(self.epoca.get() + 1);
-        self.encargo.replace(None);
-        self.en_curso.replace(None);
-        self.rutas.borrow_mut().clear();
-        self.mostrar_rutas(None);
-        self.destino_propio.set(false);
-        self.poner_destino("");
-        self.ultima_carpeta.replace(String::new());
-        self.cifrar.set_value(false);
-        self.borrar_claves();
-        self.poner_entorno(None);
-    }
-
-    /// Al volver a la sección: se retoma la tarea que siga corriendo y, si
-    /// no se sabe qué tiene el servidor, se lo averigua.
-    fn al_mostrar(self: &Rc<Self>) {
-        if self.siguiendo.borrow().is_none()
-            && let Some(tarea) = self.contexto.tareas.del_grupo(GRUPO).filter(|t| t.estado() == Estado::Corriendo)
-        {
-            self.seguir(tarea, false);
-        }
-        if let Some(encargo) = self.contexto.tomar_encargo(NOMBRE) {
-            self.encargo.replace(Some(encargo));
-        }
-        let conocido = self.entorno.borrow().is_some();
-        if conocido {
-            self.atender_encargo();
-        }
-        // Las herramientas se vuelven a mirar cada vez que se entra: puede
-        // haberse instalado alguna desde Programas. Con una operación en
-        // marcha no, que el formulario es el de esa operación.
-        let libre = self.siguiendo.borrow().is_none() && self.contexto.sesion.conexion().is_some();
-        if !conocido || libre {
-            self.detectar();
+        self.pedido.replace(Some(Pedido { datos, clave }));
+        if self.modal.get() {
+            self.dialogo.end_modal(ID_OK);
         }
     }
 }
 
-pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
-    let panel = Panel::builder(padre).build();
+/// Arma el diálogo, sin mostrarlo: con lo elegido en Archivos ya puesto.
+fn crear(contexto: &Contexto, entorno: Arc<Entorno>, comprimiendo: bool, elementos: Vec<String>) -> Rc<Formulario> {
+    let dialogo = Dialog::builder(&contexto.marco, titulo(comprimiendo))
+        .with_style(DialogStyle::DefaultDialogStyle | DialogStyle::ResizeBorder)
+        .with_size(TAMANO.0, TAMANO.1)
+        .build();
     let caja = BoxSizer::builder(Orientation::Vertical).build();
     let centrado = SizerFlag::AlignCenterVertical | SizerFlag::Right;
     let abajo = SizerFlag::Expand | SizerFlag::Bottom;
 
     // El formulario puede no caber entero (hay formatos con muchos
-    // parámetros): se desplaza, y la operación en curso queda a la vista.
-    let formulario = ScrolledWindow::builder(&panel).build();
+    // parámetros): se desplaza.
+    let formulario = ScrolledWindow::builder(&dialogo).build();
     formulario.set_scroll_rate(PASO, PASO);
     let contenido = Panel::builder(&formulario).build();
     let forma = BoxSizer::builder(Orientation::Vertical).build();
 
-    // --- Operación y formato -----------------------------------------------------
+    // --- Formato -----------------------------------------------------------------
     let fila = BoxSizer::builder(Orientation::Horizontal).build();
-    let rotulo = StaticText::builder(&contenido).with_label(R_OPERACION).build();
-    let operacion = Choice::builder(&contenido).build();
-    operacion.append("Comprimir");
-    operacion.append("Descomprimir");
-    operacion.set_selection(0);
-    fila.add(&rotulo, 0, centrado, estilo::SEPARACION / 2);
-    fila.add(&operacion, 0, centrado, estilo::SEPARACION);
     let rotulo = StaticText::builder(&contenido).with_label(R_FORMATO).build();
     let formato = Choice::builder(&contenido).build();
     fila.add(&rotulo, 0, centrado, estilo::SEPARACION / 2);
@@ -1046,17 +827,23 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     forma.add_sizer(&fila, 0, abajo, estilo::SEPARACION);
 
     // --- Elementos -----------------------------------------------------------------
-    let rotulo_elementos = StaticText::builder(&contenido).with_label(R_ELEMENTOS).build();
-    let elementos = ListBox::builder(&contenido).build();
-    forma.add(&rotulo_elementos, 0, SizerFlag::Bottom, estilo::SEPARACION / 2);
-    forma.add(&elementos, 2, abajo, estilo::SEPARACION / 2);
+    let rotulo = StaticText::builder(&contenido).with_label(rotulo_elementos(comprimiendo)).build();
+    let lista = ListBox::builder(&contenido).with_size(Size::new(-1, 110)).build();
+    forma.add(&rotulo, 0, SizerFlag::Bottom, estilo::SEPARACION / 2);
+    forma.add(&lista, 0, abajo, estilo::SEPARACION / 2);
     let fila = BoxSizer::builder(Orientation::Horizontal).build();
-    let agregar = Button::builder(&contenido).with_label(R_AGREGAR).build();
+    let agregar = Button::builder(&contenido).with_label(rotulo_agregar(comprimiendo)).build();
     let quitar = Button::builder(&contenido).with_label(R_QUITAR).build();
     let limpiar = Button::builder(&contenido).with_label(R_LIMPIAR).build();
     fila.add(&agregar, 0, SizerFlag::Right, estilo::SEPARACION);
-    fila.add(&quitar, 0, SizerFlag::Right, estilo::SEPARACION);
-    fila.add(&limpiar, 0, SizerFlag::empty(), 0);
+    if comprimiendo {
+        fila.add(&quitar, 0, SizerFlag::Right, estilo::SEPARACION);
+        fila.add(&limpiar, 0, SizerFlag::empty(), 0);
+    } else {
+        // Al descomprimir hay un solo archivo: se cambia con «Elegir».
+        quitar.show(false);
+        limpiar.show(false);
+    }
     forma.add_sizer(&fila, 0, SizerFlag::Bottom, estilo::SEPARACION);
 
     // --- Destino ---------------------------------------------------------------------
@@ -1070,9 +857,9 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     forma.add_sizer(&fila, 0, abajo, estilo::SEPARACION);
 
     // --- Parámetros --------------------------------------------------------------------
-    let titulo = StaticText::builder(&contenido).with_label("Parámetros del formato").build();
+    let titulo_parametros = StaticText::builder(&contenido).with_label("Parámetros del formato").build();
     let marco_parametros = Panel::builder(&contenido).build();
-    forma.add(&titulo, 0, SizerFlag::Bottom, estilo::SEPARACION / 2);
+    forma.add(&titulo_parametros, 0, SizerFlag::Bottom, estilo::SEPARACION / 2);
     forma.add(&marco_parametros, 0, abajo, estilo::SEPARACION / 2);
     // Dos renglones, para que la ayuda no mueva lo que sigue.
     let ayuda = StaticText::builder(&contenido).with_label("").build();
@@ -1081,7 +868,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
 
     // --- Contraseña ----------------------------------------------------------------------
     let fila = BoxSizer::builder(Orientation::Horizontal).build();
-    let cifrar = CheckBox::builder(&contenido).with_label(R_CIFRAR).build();
+    let cifrar = CheckBox::builder(&contenido).with_label(rotulo_cifrar(comprimiendo)).build();
     let rotulo_clave = StaticText::builder(&contenido).with_label(R_CLAVE).build();
     let clave = TextCtrl::builder(&contenido).with_style(TextCtrlStyle::Password).build();
     let rotulo_repetir = StaticText::builder(&contenido).with_label(R_REPETIR).build();
@@ -1095,34 +882,39 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
 
     // --- Vista previa ----------------------------------------------------------------------
     let rotulo = StaticText::builder(&contenido).with_label(R_VISTA).build();
-    let vista = TextCtrl::builder(&contenido).with_style(TextCtrlStyle::MultiLine | TextCtrlStyle::ReadOnly).build();
+    let vista = TextCtrl::builder(&contenido)
+        .with_style(TextCtrlStyle::MultiLine | TextCtrlStyle::ReadOnly)
+        .with_size(Size::new(-1, 70))
+        .build();
     let memoria = StaticText::builder(&contenido).with_label("").build();
     forma.add(&rotulo, 0, SizerFlag::Bottom, estilo::SEPARACION / 2);
-    forma.add(&vista, 1, abajo, estilo::SEPARACION / 2);
-    forma.add(&memoria, 0, abajo, estilo::SEPARACION);
-    let ejecutar = Button::builder(&contenido).with_label(R_EJECUTAR).build();
-    forma.add(&ejecutar, 0, SizerFlag::empty(), 0);
+    forma.add(&vista, 0, abajo, estilo::SEPARACION / 2);
+    forma.add(&memoria, 0, abajo, 0);
     contenido.set_sizer(forma, true);
     let marco = BoxSizer::builder(Orientation::Vertical).build();
-    marco.add(&contenido, 1, SizerFlag::Expand, 0);
+    marco.add(&contenido, 1, SizerFlag::Expand | SizerFlag::All, estilo::MARGEN);
     formulario.set_sizer(marco, true);
-    caja.add(&formulario, 3, abajo, estilo::SEPARACION);
+    caja.add(&formulario, 1, SizerFlag::Expand, 0);
 
-    // --- La operación en curso ---------------------------------------------------------------
-    let panel_tarea = PanelTarea::nuevo(&panel, contexto);
-    caja.add(&panel_tarea.panel(), 1, SizerFlag::Expand, 0);
-    panel.set_sizer(caja, true);
+    // --- Ejecutar y Cancelar ------------------------------------------------------------------
+    let fila = BoxSizer::builder(Orientation::Horizontal).build();
+    let ejecutar = Button::builder(&dialogo).with_id(ID_OK).with_label(R_EJECUTAR).build();
+    let cancelar = Button::builder(&dialogo).with_id(ID_CANCEL).with_label(R_CANCELAR).build();
+    fila.add(&ejecutar, 0, SizerFlag::Right, estilo::SEPARACION);
+    fila.add(&cancelar, 0, SizerFlag::empty(), 0);
+    caja.add_sizer(&fila, 0, SizerFlag::All | SizerFlag::AlignRight, estilo::MARGEN);
+    dialogo.set_escape_id(ID_CANCEL);
+    dialogo.set_sizer(caja, true);
 
-    let seccion = Rc::new(Compresion {
+    let primera = elementos.first().map(|ruta| rutas::carpeta_de(ruta).to_owned()).unwrap_or_default();
+    let yo = Rc::new(Formulario {
         contexto: contexto.clone(),
-        panel,
+        dialogo,
         formulario,
         contenido,
-        operacion,
+        comprimiendo,
         formato,
-        rotulo_elementos,
-        elementos,
-        agregar,
+        elementos: lista,
         destino,
         marco_parametros,
         interior: Cell::new(None),
@@ -1133,115 +925,94 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         repetir,
         vista,
         memoria,
-        panel_tarea,
-        entorno: RefCell::default(),
+        entorno: RefCell::new(Some(entorno)),
         formatos: RefCell::default(),
         parametros: RefCell::default(),
         rutas: RefCell::default(),
         destino_propio: Cell::new(false),
-        ultima_carpeta: RefCell::default(),
+        ultima_carpeta: RefCell::new(primera),
         armando: Cell::new(false),
-        ocupado: Cell::new(false),
-        detectando: Cell::new(false),
-        siguiendo: RefCell::default(),
-        en_curso: RefCell::default(),
-        encargo: RefCell::default(),
-        epoca: Cell::new(0),
+        cerrado: Cell::new(false),
+        modal: Cell::new(false),
+        pedido: RefCell::default(),
     });
-    seccion.ajustar_clave();
+    yo.llenar_formatos();
 
     // El formulario sigue al foco, y la ayuda de un parámetro se borra al
     // dejarlo.
-    seccion.seguir_foco(&operacion, String::new());
-    seccion.seguir_foco(&formato, String::new());
-    seccion.seguir_foco(&elementos, String::new());
-    for boton in [&agregar, &quitar, &limpiar, &examinar, &ejecutar] {
-        seccion.seguir_foco(boton, String::new());
+    yo.seguir_foco(&formato, String::new());
+    yo.seguir_foco(&lista, String::new());
+    for boton in [&agregar, &quitar, &limpiar, &examinar] {
+        yo.seguir_foco(boton, String::new());
     }
     for campo in [&destino, &clave, &repetir, &vista] {
-        seccion.seguir_foco(campo, String::new());
+        yo.seguir_foco(campo, String::new());
     }
-    seccion.seguir_foco(&cifrar, String::new());
+    yo.seguir_foco(&cifrar, String::new());
 
-    let s = seccion.clone();
-    operacion.on_selection_changed(move |_| s.al_cambiar_modo());
-    let s = seccion.clone();
+    let s = yo.clone();
     formato.on_selection_changed(move |_| {
         if !s.armando.get() {
             s.al_cambiar_formato();
         }
     });
-    let s = seccion.clone();
+    let s = yo.clone();
     agregar.on_click(move |_| s.agregar());
-    let s = seccion.clone();
+    let s = yo.clone();
     quitar.on_click(move |_| s.quitar());
-    let s = seccion.clone();
+    let s = yo.clone();
     limpiar.on_click(move |_| s.limpiar());
     // En la lista, Supr quita el elemento elegido.
-    let s = seccion.clone();
-    teclas::al_pulsar(&elementos, move |tecla| {
-        let es_supr = tecla.codigo == WXK_DELETE && !tecla.control && !tecla.alt;
-        if es_supr {
-            s.quitar();
-        }
-        es_supr
-    });
-    let s = seccion.clone();
+    if comprimiendo {
+        let s = yo.clone();
+        teclas::al_pulsar(&lista, move |tecla| {
+            let es_supr = tecla.codigo == WXK_DELETE && !tecla.control && !tecla.alt;
+            if es_supr {
+                s.quitar();
+            }
+            es_supr
+        });
+    }
+    let s = yo.clone();
     destino.on_text_changed(move |_| {
         if !s.armando.get() {
             s.destino_propio.set(!s.destino.get_value().trim().is_empty());
             s.actualizar_vista();
         }
     });
-    let s = seccion.clone();
+    let s = yo.clone();
     examinar.on_click(move |_| s.examinar());
-    let s = seccion.clone();
+    let s = yo.clone();
     cifrar.on_toggled(move |_| {
         s.ajustar_clave();
         s.actualizar_vista();
     });
-    let s = seccion.clone();
-    ejecutar.on_click(move |_| s.ejecutar());
+    let s = yo.clone();
+    ejecutar.on_click(move |_| s.aceptar());
 
-    let s = seccion.clone();
-    contexto.al_cambiar_tareas(move || s.revisar_tarea());
-    // Al desconectar, o al entrar o salir de un contenedor, las
-    // herramientas y los archivos son los de otra máquina.
-    let s = seccion.clone();
-    let visto = RefCell::new(maquina(&contexto.sesion.resumen()));
-    contexto.sesion.al_cambiar(move || {
-        let ahora = maquina(&s.contexto.sesion.resumen());
-        if *visto.borrow() == ahora {
-            return;
-        }
-        let activa = ahora.0;
-        visto.replace(ahora);
-        s.descartar();
-        if activa && s.panel.is_shown() {
-            s.detectar();
-        }
-    });
-
-    let s = seccion.clone();
-    let acciones = vec![Accion {
-        etiqueta: "Ejecutar la compresión",
-        atajo: None,
-        tecla_local: None,
-        ejecutar: Rc::new(move || s.ejecutar()),
-    }];
-    let s = seccion.clone();
-    let al_mostrar: Rc<dyn Fn()> = Rc::new(move || s.al_mostrar());
-
-    SeccionCreada {
-        panel,
-        acciones,
-        foco: Rc::new(operacion),
-        rotulos: ROTULOS.to_vec(),
-        al_mostrar: Some(al_mostrar),
-        puede_salir: None,
-        enfocar: None,
-        pruebas: pruebas(&seccion),
+    if comprimiendo {
+        yo.agregar_rutas(elementos);
+    } else if let Some(archivo) = elementos.into_iter().next() {
+        yo.poner_archivo(archivo);
     }
+    yo
+}
+
+/// Muestra el diálogo con lo elegido en Archivos. Devuelve lo pedido, o
+/// nada si se canceló.
+pub fn pedir(contexto: &Contexto, entorno: Arc<Entorno>, comprimiendo: bool, elementos: Vec<String>) -> Option<Pedido> {
+    let yo = crear(contexto, entorno, comprimiendo, elementos);
+    yo.dialogo.centre();
+    yo.formato.set_focus();
+    // Sin pausa: el reconocimiento del archivo a descomprimir llega con el
+    // diálogo abierto.
+    yo.modal.set(true);
+    let aceptado = yo.dialogo.show_modal() == ID_OK;
+    yo.cerrado.set(true);
+    yo.borrar_claves();
+    let pedido = yo.pedido.take().filter(|_| aceptado);
+    yo.dialogo.destroy();
+    pedido
 }
 
 /// Un servidor de ejemplo, para la autoprueba.
@@ -1253,115 +1024,111 @@ fn entorno_de_ejemplo() -> Entorno {
     )
 }
 
-/// Los pasos de la autoprueba, que corre sin conexión.
-fn pruebas(seccion: &Rc<Compresion>) -> Vec<Prueba> {
-    let s = seccion.clone();
-    let paso: Prueba = Box::new(move || {
+/// El paso de la autoprueba: arma el diálogo sin mostrarlo y lo recorre.
+pub fn prueba(contexto: &Contexto) -> Prueba {
+    let contexto = contexto.clone();
+    Box::new(move || {
         dialogos::anotados();
-        if s.formato.get_count() != 0 || !s.campos.borrow().is_empty() {
-            return Err("sin entorno, la sección de compresión ofrece formatos".into());
-        }
-        // Sin motores no se ejecuta nada: se dice qué falta.
-        s.poner_entorno(Some(Entorno::default()));
-        s.ejecutar();
-        if dialogos::anotados() != vec![(NOMBRE.to_owned(), SIN_MOTORES.to_owned())] {
-            return Err("sin motores de compresión no se avisó".into());
-        }
+        let entorno = Arc::new(entorno_de_ejemplo());
+        let s = crear(&contexto, entorno.clone(), true, Vec::new());
+        let resultado = recorrer(&s);
+        s.cerrado.set(true);
+        s.dialogo.destroy();
+        resultado?;
 
-        s.poner_entorno(Some(entorno_de_ejemplo()));
-        if s.formato.get_count() == 0 || s.formato.get_selection().is_none() || s.campos.borrow().is_empty() {
-            return Err("con entorno no se ofrecen formatos con sus parámetros".into());
-        }
-        s.ejecutar();
-        if dialogos::anotados() != vec![(NOMBRE.to_owned(), SIN_ELEMENTOS.to_owned())] {
-            return Err("sin elementos se pudo pedir una compresión".into());
-        }
-        s.quitar();
-        if s.contexto.anunciador.ultimo() != ELIJA_QUITAR {
-            return Err("quitar sin elegir un elemento no lo dijo".into());
-        }
-
-        // El destino se propone, y la vista previa sigue a los parámetros.
-        s.agregar_rutas(vec!["/datos/a b.txt".to_owned(), "/datos/c".to_owned()]);
-        if s.elementos.get_count() != 2 || s.contexto.anunciador.ultimo() != "2 elementos para comprimir." {
-            return Err("los elementos agregados no quedaron en la lista".into());
-        }
-        let destino = s.destino.get_value();
-        let vista = s.vista.get_value();
-        if !destino.starts_with("/datos/") || !vista.contains("'a b.txt'") {
-            return Err(format!("destino «{destino}» o vista previa «{vista}» inesperados"));
-        }
-        let nivel = s.campos.borrow().iter().find_map(|(clave, campo)| match campo {
-            Campo::Eleccion(control) if *clave == "nivel" => Some(*control),
-            _ => None,
-        });
-        let Some(nivel) = nivel else {
-            return Err("el formato preferido no tiene nivel de compresión".into());
-        };
-        nivel.set_selection(0);
-        s.actualizar_vista();
-        if s.vista.get_value() == vista {
-            return Err("la vista previa no cambió con el nivel".into());
-        }
-        // Un destino escrito por el usuario no se pisa.
-        s.destino.set_value("/tmp/mio.tar.gz");
-        s.destino_propio.set(true);
-        s.agregar_rutas(vec!["/datos/d".to_owned()]);
-        if s.destino.get_value() != "/tmp/mio.tar.gz" {
-            return Err("se pisó el destino que escribió el usuario".into());
-        }
-
-        // La contraseña no aparece nunca en la vista previa.
-        let con_clave = s.formatos.borrow().iter().position(|f| *f == Formato::SieteZ);
-        let Some(con_clave) = con_clave else {
-            return Err("el entorno de ejemplo no ofrece 7z".into());
-        };
-        s.formato.set_selection(con_clave as u32);
-        s.al_cambiar_formato();
-        if !s.cifrar.is_enabled() || s.clave.is_enabled() {
-            return Err("con 7z no se ofrece la contraseña, o el campo está activo sin pedirla".into());
-        }
-        s.cifrar.set_value(true);
-        s.ajustar_clave();
-        s.clave.set_value("Secreta $1 'x'");
-        s.repetir.set_value("otra");
-        s.actualizar_vista();
-        if s.vista.get_value().contains("Secreta") || !s.repetir.is_enabled() {
-            return Err("la contraseña se ve en la vista previa".into());
-        }
-        s.ejecutar();
-        let avisos = dialogos::anotados();
-        if avisos.len() != 1 || !avisos[0].1.starts_with("Las dos contraseñas no coinciden") {
-            return Err(format!("con contraseñas distintas se dijo {avisos:?}"));
-        }
-
-        // Cambiar de modo empieza de cero y conserva las teclas de acceso.
-        s.operacion.set_selection(1);
-        s.al_cambiar_modo();
-        if s.elementos.get_count() != 0 || !s.destino.get_value().is_empty() || !s.clave.get_value().is_empty() {
-            return Err("al pasar a descomprimir quedaron datos del modo anterior".into());
-        }
-        if s.rotulo_elementos.get_label() != R_ARCHIVO || s.agregar.get_label() != R_ELEGIR {
-            return Err("al descomprimir no cambiaron los rótulos".into());
-        }
-        if !crate::ventana::teclas_repetidas(&rotulos(false)).is_empty() {
-            return Err("al descomprimir se repiten teclas de acceso".into());
-        }
-        if s.contexto.anunciador.ultimo() != anuncio_modo(false) || s.repetir.is_enabled() {
-            return Err("el modo descomprimir no se anunció".into());
-        }
-        // Lo que llega de Archivos deja listo el formulario.
-        s.encargo.replace(Some(Encargo::Compresion { comprimiendo: true, elementos: vec!["/datos/x".to_owned()] }));
-        s.atender_encargo();
-        if !s.comprimiendo() || s.elementos.get_count() != 1 || !s.destino.get_value().starts_with("/datos/x") {
-            return Err("el encargo de Archivos no dejó listo el formulario".into());
-        }
-        s.descartar();
-        s.epoca.set(0);
-        if s.formato.get_count() != 0 || s.entorno.borrow().is_some() {
-            return Err("al cambiar de máquina quedó el entorno anterior".into());
+        // Al descomprimir cambian los rótulos y no se piden dos contraseñas.
+        let s = crear(&contexto, entorno, false, Vec::new());
+        let ok = s.repetir.is_enabled() || !crate::ventana::teclas_repetidas(&rotulos(false)).is_empty();
+        s.cerrado.set(true);
+        s.dialogo.destroy();
+        if ok {
+            return Err("el diálogo de descomprimir pide repetir la contraseña o repite teclas".into());
         }
         Ok(true)
+    })
+}
+
+fn recorrer(s: &Rc<Formulario>) -> Result<bool, String> {
+    if s.formato.get_count() == 0 || s.formato.get_selection().is_none() || s.campos.borrow().is_empty() {
+        return Err("el diálogo no ofrece formatos con sus parámetros".into());
+    }
+    s.aceptar();
+    if dialogos::anotados() != vec![(TITULO_COMPRIMIR.to_owned(), SIN_ELEMENTOS.to_owned())] {
+        return Err("sin elementos se pudo pedir una compresión".into());
+    }
+    s.quitar();
+    if s.contexto.anunciador.ultimo() != ELIJA_QUITAR {
+        return Err("quitar sin elegir un elemento no lo dijo".into());
+    }
+
+    // El destino se propone, y la vista previa sigue a los parámetros.
+    s.agregar_rutas(vec!["/datos/a b.txt".to_owned(), "/datos/c".to_owned()]);
+    if s.elementos.get_count() != 2 || s.contexto.anunciador.ultimo() != "2 elementos para comprimir." {
+        return Err("los elementos agregados no quedaron en la lista".into());
+    }
+    let destino = s.destino.get_value();
+    let vista = s.vista.get_value();
+    if !destino.starts_with("/datos/") || !vista.contains("'a b.txt'") {
+        return Err(format!("destino «{destino}» o vista previa «{vista}» inesperados"));
+    }
+    let nivel = s.campos.borrow().iter().find_map(|(clave, campo)| match campo {
+        Campo::Eleccion(control) if *clave == "nivel" => Some(*control),
+        _ => None,
     });
-    vec![paso]
+    let Some(nivel) = nivel else {
+        return Err("el formato preferido no tiene nivel de compresión".into());
+    };
+    nivel.set_selection(0);
+    s.actualizar_vista();
+    if s.vista.get_value() == vista {
+        return Err("la vista previa no cambió con el nivel".into());
+    }
+    // Quitar deja el resto.
+    s.elementos.set_selection(0, true);
+    s.quitar();
+    if s.rutas.borrow().as_slice() != ["/datos/c".to_owned()] {
+        return Err("quitar no sacó el elemento elegido".into());
+    }
+    // Un destino escrito por el usuario no se pisa.
+    s.destino.set_value("/tmp/mio.tar.gz");
+    s.destino_propio.set(true);
+    s.agregar_rutas(vec!["/datos/d".to_owned()]);
+    if s.destino.get_value() != "/tmp/mio.tar.gz" {
+        return Err("se pisó el destino que escribió el usuario".into());
+    }
+
+    // La contraseña no aparece nunca en la vista previa.
+    let con_clave = s.formatos.borrow().iter().position(|f| *f == Formato::SieteZ);
+    let Some(con_clave) = con_clave else {
+        return Err("el entorno de ejemplo no ofrece 7z".into());
+    };
+    s.formato.set_selection(con_clave as u32);
+    s.al_cambiar_formato();
+    if !s.cifrar.is_enabled() || s.clave.is_enabled() {
+        return Err("con 7z no se ofrece la contraseña, o el campo está activo sin pedirla".into());
+    }
+    s.cifrar.set_value(true);
+    s.ajustar_clave();
+    s.clave.set_value("Secreta $1 'x'");
+    s.repetir.set_value("otra");
+    s.actualizar_vista();
+    if s.vista.get_value().contains("Secreta") || !s.repetir.is_enabled() {
+        return Err("la contraseña se ve en la vista previa".into());
+    }
+    s.aceptar();
+    let avisos = dialogos::anotados();
+    if avisos.len() != 1 || !avisos[0].1.starts_with("Las dos contraseñas no coinciden") {
+        return Err(format!("con contraseñas distintas se dijo {avisos:?}"));
+    }
+    // Con todo en regla, queda el pedido.
+    s.repetir.set_value("Secreta $1 'x'");
+    s.aceptar();
+    let pedido = s.pedido.take();
+    if pedido.as_ref().map(|p| p.datos.elementos.len()) != Some(2)
+        || pedido.and_then(|p| p.clave).map(|c| c.to_string()) != Some("Secreta $1 'x'".into())
+    {
+        return Err("con todo en regla no quedó el pedido".into());
+
+    }
+    Ok(true)
 }

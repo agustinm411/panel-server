@@ -4,6 +4,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod anuncio;
+mod compresion;
 mod asistente_compose;
 mod dialogos;
 mod dialogos_archivos;
@@ -25,7 +26,6 @@ mod seccion_conexion;
 mod seccion_archivos;
 mod seccion_bd;
 mod seccion_correo;
-mod seccion_compresion;
 mod seccion_contenedores;
 mod seccion_discos;
 mod seccion_info;

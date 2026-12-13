@@ -22,7 +22,10 @@ use nucleo::rutas;
 use remoto::conexion::Conexion;
 use remoto::error::ErrorRemoto;
 use remoto::operaciones::ErrorOperacion;
+use nucleo::compresion::formatos;
 use remoto::operaciones::archivos::{self as operaciones, Listado};
+use remoto::operaciones::compresion as operaciones_compresion;
+use remoto::operaciones::Remoto;
 use remoto::operaciones::editor::{self as operaciones_editor, Abierto};
 use remoto::tareas::{ErrorTarea, Estado, Progreso, Tarea};
 use remoto::transferencia::{self, PlanSubida};
@@ -33,8 +36,9 @@ use wxdragon::prelude::*;
 use crate::editor::Editor;
 use crate::hilo::Vigencia;
 use crate::panel_tarea::{self, PanelTarea};
-use crate::ventana::{Accion, Contexto, Encargo, Prueba, SeccionCreada};
-use crate::{dialogos, dialogos_archivos, estilo, seccion_compresion, teclas};
+use crate::ventana::{Accion, Contexto, Prueba, SeccionCreada};
+use crate::compresion::{self, EnCurso};
+use crate::{dialogos, dialogos_archivos, estilo, teclas};
 
 #[cfg(test)]
 mod tests;
@@ -212,9 +216,9 @@ pub enum Boton {
     Descomprimir,
 }
 
-/// Lo que se le encarga a la sección «Compresión» con lo elegido en
-/// `carpeta`, o por qué no se puede.
-pub fn pedido_compresion(elegidas: &[Entrada], carpeta: &str, comprimiendo: bool) -> Result<Encargo, &'static str> {
+/// Las rutas de lo elegido en `carpeta` para comprimir o descomprimir, o
+/// por qué no se puede.
+pub fn pedido_compresion(elegidas: &[Entrada], carpeta: &str, comprimiendo: bool) -> Result<Vec<String>, &'static str> {
     if elegidas.is_empty() {
         return Err(SIN_SELECCION);
     }
@@ -222,8 +226,7 @@ pub fn pedido_compresion(elegidas: &[Entrada], carpeta: &str, comprimiendo: bool
     if !comprimiendo && (elegidas.len() != 1 || es_carpeta(&elegidas[0])) {
         return Err(UN_ARCHIVO);
     }
-    let elementos = elegidas.iter().map(|e| rutas::unir(carpeta, &e.nombre)).collect();
-    Ok(Encargo::Compresion { comprimiendo, elementos })
+    Ok(elegidas.iter().map(|e| rutas::unir(carpeta, &e.nombre)).collect())
 }
 
 /// Lo que decide qué se puede hacer. La selección no cuenta: si falta, se
@@ -493,8 +496,10 @@ struct Archivos {
     portapapeles: RefCell<Option<Portapapeles>>,
     /// Cuántas operaciones cortas hay en curso.
     ocupacion: Cell<u32>,
-    /// La subida o la descarga que se está siguiendo.
+    /// La subida, la descarga o la compresión que se está siguiendo.
     siguiendo: RefCell<Option<Arc<Tarea>>>,
+    /// La compresión en curso, si la tarea que se sigue es una.
+    compresion: RefCell<Option<EnCurso>>,
     /// El contenedor (o ninguno) del que se pidió lo que se muestra.
     pedido_en: RefCell<Option<String>>,
     /// Lo que pidió la última descarga, por si hay que repetirla como root.
@@ -1003,9 +1008,9 @@ impl Archivos {
         titulo: &str,
         inicio: &str,
         trabajo: impl FnOnce(&Conexion, &Tarea) -> Result<Value, ErrorTarea> + Send + 'static,
-    ) {
+    ) -> bool {
         let Some(conexion) = self.contexto.sesion.conexion() else {
-            return;
+            return false;
         };
         match self.contexto.tareas.lanzar(GRUPO, titulo, true, move |tarea| trabajo(&conexion, tarea)) {
             Ok(tarea) => {
@@ -1015,8 +1020,12 @@ impl Archivos {
                 if self.panel.is_shown() {
                     self.panel_tarea.enfocar_cancelar();
                 }
+                true
             }
-            Err(ocupada) => dialogos::error(&self.contexto.marco, titulo, &ocupada.to_string()),
+            Err(ocupada) => {
+                dialogos::error(&self.contexto.marco, titulo, &ocupada.to_string());
+                false
+            }
         }
     }
 
@@ -1215,6 +1224,13 @@ impl Archivos {
         if self.panel_tarea.foco_en_salida() {
             self.lista.set_focus();
         }
+        if let Some(en_curso) = self.compresion.take() {
+            if let Some(otra_vez) = compresion::al_terminar(&self.contexto, tarea, en_curso) {
+                return self.lanzar_compresion(otra_vez);
+            }
+            // Lo comprimido o lo extraído puede estar en esta carpeta.
+            return self.recargar(None);
+        }
         let estado = tarea.estado();
         if estado != Estado::Terminada {
             if tarea.conexion_perdida() {
@@ -1277,16 +1293,94 @@ impl Archivos {
         }
     }
 
-    /// Lleva lo elegido a la sección «Compresión».
-    fn a_compresion(&self, comprimiendo: bool) {
+    // --- Comprimir y descomprimir ------------------------------------------
+
+    /// Abre el diálogo con lo elegido, después de ver qué herramientas de
+    /// compresión tiene el servidor.
+    fn a_compresion(self: &Rc<Self>, comprimiendo: bool) {
+        let titulo = compresion::titulo(comprimiendo);
         let carpeta = self.datos.borrow().ruta.clone();
-        match pedido_compresion(&self.elegidas(), &carpeta, comprimiendo) {
-            Ok(encargo) => self.contexto.encargar(seccion_compresion::NOMBRE, encargo),
+        let elementos = match pedido_compresion(&self.elegidas(), &carpeta, comprimiendo) {
+            Ok(elementos) => elementos,
             Err(motivo) => {
-                let titulo = if comprimiendo { "Comprimir" } else { "Descomprimir" };
                 dialogos::mensaje(&self.contexto.marco, titulo, motivo);
                 self.lista.set_focus();
+                return;
             }
+        };
+        if !self.libre(titulo) {
+            return;
+        }
+        self.anunciar(compresion::BUSCANDO);
+        let yo = self.clone();
+        self.contexto.sesion.operar(
+            |conexion| operaciones_compresion::detectar(conexion),
+            move |resultado| {
+                let entorno = match resultado {
+                    Ok(entorno) => Arc::new(entorno),
+                    Err(error) => return yo.contexto.sesion.mostrar_fallo(titulo, &error),
+                };
+                if !formatos::hay_motores(&entorno) {
+                    return dialogos::mensaje(&yo.contexto.marco, titulo, compresion::SIN_MOTORES);
+                }
+                let pedido = compresion::pedir(&yo.contexto, entorno.clone(), comprimiendo, elementos);
+                yo.lista.set_focus();
+                if let Some(pedido) = pedido {
+                    yo.preparar_compresion(EnCurso { entorno, datos: pedido.datos, clave: pedido.clave, root: false });
+                }
+            },
+        );
+    }
+
+    /// Revisa permisos, memoria y destino, y pregunta lo que haga falta
+    /// antes de empezar.
+    fn preparar_compresion(self: &Rc<Self>, en_curso: EnCurso) {
+        self.anunciar(compresion::COMPROBANDO);
+        let yo = self.clone();
+        let (entorno, datos) = (en_curso.entorno.clone(), en_curso.datos.clone());
+        let titulo = compresion::titulo(datos.comprimiendo);
+        self.contexto.sesion.operar(
+            move |conexion| operaciones_compresion::preparar(conexion, &entorno, &datos, false),
+            move |resultado| {
+                let previa = match resultado {
+                    Ok(previa) => previa,
+                    Err(error) => return yo.contexto.sesion.mostrar_fallo(titulo, &error),
+                };
+                if previa.permiso_incompleto {
+                    yo.anunciar(compresion::INCOMPLETO);
+                }
+                for (titulo, texto, acepta) in compresion::preguntas(&previa) {
+                    if !dialogos::confirmar(&yo.contexto.marco, titulo, &texto, acepta) {
+                        return yo.anunciar(compresion::CANCELADA);
+                    }
+                }
+                yo.lanzar_compresion(EnCurso { root: previa.permiso.is_some(), ..en_curso });
+            },
+        );
+    }
+
+    /// Lanza la operación ya confirmada. Como root, antes eleva la sesión.
+    fn lanzar_compresion(self: &Rc<Self>, en_curso: EnCurso) {
+        if !en_curso.root {
+            return self.correr_compresion(en_curso);
+        }
+        let yo = self.clone();
+        let titulo = compresion::titulo(en_curso.datos.comprimiendo);
+        self.contexto.sesion.operar_como_root(
+            |conexion| Ok(Remoto::exigir_root(conexion)?),
+            move |resultado| match resultado {
+                None => yo.anunciar(compresion::CANCELADA),
+                Some(Err(error)) => yo.contexto.sesion.mostrar_fallo(titulo, &error),
+                Some(Ok(())) => yo.correr_compresion(en_curso),
+            },
+        );
+    }
+
+    fn correr_compresion(self: &Rc<Self>, en_curso: EnCurso) {
+        let titulo = en_curso.titulo();
+        let trabajo = en_curso.trabajo();
+        if self.lanzar(&titulo, &format!("{titulo}…"), trabajo) {
+            self.compresion.replace(Some(en_curso));
         }
     }
 
@@ -1425,6 +1519,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         portapapeles: RefCell::default(),
         ocupacion: Cell::new(0),
         siguiendo: RefCell::default(),
+        compresion: RefCell::default(),
         pedido_en: RefCell::default(),
         descarga: RefCell::default(),
     });
@@ -1674,5 +1769,5 @@ fn pruebas(archivos: &Rc<Archivos>) -> Vec<Prueba> {
         Ok(true)
     });
 
-    vec![vacia, con_filas, editor]
+    vec![vacia, con_filas, editor, compresion::prueba(&archivos.contexto)]
 }

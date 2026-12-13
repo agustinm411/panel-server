@@ -343,12 +343,11 @@ fn los_demas_errores_de_una_descarga_siguen_siendo_errores() {
 
 #[test]
 fn lo_elegido_se_lleva_a_compresion() {
-    use crate::ventana::Encargo;
     let elegidas = [entrada("a b.txt", "f"), entrada("fotos", "d")];
     assert_eq!(pedido_compresion(&[], "/datos", true), Err(SIN_SELECCION));
     assert_eq!(
         pedido_compresion(&elegidas, "/datos", true),
-        Ok(Encargo::Compresion { comprimiendo: true, elementos: vec!["/datos/a b.txt".to_owned(), "/datos/fotos".to_owned()] })
+        Ok(vec!["/datos/a b.txt".to_owned(), "/datos/fotos".to_owned()])
     );
     // Se descomprime un archivo por vez, y una carpeta no es un archivo.
     assert_eq!(pedido_compresion(&[], "/datos", false), Err(SIN_SELECCION));
@@ -356,7 +355,7 @@ fn lo_elegido_se_lleva_a_compresion() {
     assert_eq!(pedido_compresion(&elegidas[1..], "/datos", false), Err(UN_ARCHIVO));
     assert_eq!(
         pedido_compresion(&[entrada("copia.tar.gz", "f")], "/", false),
-        Ok(Encargo::Compresion { comprimiendo: false, elementos: vec!["/copia.tar.gz".to_owned()] })
+        Ok(vec!["/copia.tar.gz".to_owned()])
     );
 }
 

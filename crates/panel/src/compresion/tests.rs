@@ -2,16 +2,14 @@ use nucleo::compresion::operacion::Desenlace;
 use remoto::operaciones::compresion::Previa;
 
 use super::*;
-use crate::ventana::{ROTULOS_PROGRAMA, teclas_repetidas};
+use crate::ventana::teclas_repetidas;
 
 #[test]
 fn las_teclas_de_acceso_no_se_repiten() {
+    // El diálogo es modal: los menús de la ventana no cuentan.
     for comprimiendo in [true, false] {
-        let mut todos = rotulos(comprimiendo);
-        todos.extend_from_slice(ROTULOS_PROGRAMA);
-        assert_eq!(teclas_repetidas(&todos), Vec::<char>::new());
+        assert_eq!(teclas_repetidas(&rotulos(comprimiendo)), Vec::<char>::new());
     }
-    assert!(crate::panel_tarea::ROTULOS.iter().all(|r| ROTULOS.contains(r)));
     assert_eq!(ROTULOS, rotulos(true).as_slice());
 }
 
@@ -21,8 +19,8 @@ fn los_rotulos_dicen_que_se_esta_haciendo() {
     assert_eq!(rotulo_elementos(false), "Archivo a d&escomprimir:");
     assert_eq!(rotulo_agregar(true), "A&gregar…");
     assert_eq!(rotulo_agregar(false), "Ele&gir el archivo…");
-    assert_eq!(anuncio_modo(true), "Modo comprimir.");
-    assert_eq!(anuncio_modo(false), "Modo descomprimir.");
+    assert_eq!(titulo(true), "Comprimir");
+    assert_eq!(titulo(false), "Descomprimir");
 }
 
 #[test]
@@ -90,13 +88,4 @@ fn el_detalle_no_repite_el_porcentaje_que_ya_muestra_el_panel() {
     assert_eq!(detalle_avance(Some(100), "100 %"), "");
     assert_eq!(detalle_avance(None, "12 líneas de avance"), "12 líneas de avance");
     assert_eq!(detalle_avance(Some(3), "37 % raro"), "37 % raro");
-}
-
-#[test]
-fn al_volver_a_mirar_las_herramientas_se_dice_si_cambiaron() {
-    assert_eq!(texto_detectadas(false, 9), "Herramientas de compresión detectadas: 9 formatos disponibles.");
-    assert_eq!(
-        texto_detectadas(true, 12),
-        "Cambiaron las herramientas de compresión del servidor: ahora hay 12 formatos disponibles."
-    );
 }
