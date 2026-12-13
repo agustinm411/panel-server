@@ -39,7 +39,7 @@ pub const TIEMPO_DESCARGA: u64 = 1800;
 /// Detener (hasta 10 s), crear, arrancar y esperar a ver que siga en marcha.
 pub const TIEMPO_RECREAR: u64 = 300;
 
-const MARCA: &str = "@@contenedor-ssh@@";
+pub(crate) const MARCA: &str = "@@contenedor-ssh@@";
 
 // ---- Lectura de JSON al modo de Python ----
 

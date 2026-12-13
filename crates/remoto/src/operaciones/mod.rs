@@ -13,6 +13,7 @@ use crate::error::ErrorRemoto;
 pub mod archivos;
 pub mod bd;
 pub mod compresion;
+pub mod contenedores;
 pub mod discos;
 #[cfg(test)]
 pub(crate) mod doble;
