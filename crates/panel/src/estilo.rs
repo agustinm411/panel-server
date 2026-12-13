@@ -9,9 +9,6 @@ pub const MARGEN: i32 = 12;
 /// Separación entre controles vecinos.
 pub const SEPARACION: i32 = 8;
 
-/// Ancho inicial de la lista de secciones.
-pub const ANCHO_LISTA_SECCIONES: i32 = 270;
-
 /// Tamaño de la ventana principal al abrirse por primera vez.
 pub const TAMANO_INICIAL: (i32, i32) = (1000, 680);
 

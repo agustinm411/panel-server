@@ -19,8 +19,9 @@ conexión.
   Alt+L), Contraseña (Alt+R) o Archivo de llave (Alt+H), Examinar (Alt+M),
   Frase de paso (Alt+F), Recordar estas credenciales (Alt+D) y Conectar
   (Alt+E, o Ctrl+Enter desde cualquier campo).
-- Al conectar: la lista «Secciones» (por ahora solo «Conexión») y su
-  contenido. F6 pasa de la lista al contenido y vuelve.
+- Al conectar: las pestañas de las secciones y, debajo, el contenido de la
+  elegida. F6 pasa de las pestañas al contenido y vuelve; Ctrl+Tab y
+  Ctrl+Mayús+Tab cambian de sección desde cualquier control.
 - Menú «Conexión»: Solicitar elevación de privilegios (Ctrl+L) y
   Desconectar (Ctrl+Mayús+D).
 - Barra de estado: servidor conectado, contenedor y último anuncio.

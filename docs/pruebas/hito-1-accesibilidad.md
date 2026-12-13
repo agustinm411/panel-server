@@ -32,15 +32,17 @@ servidor y sus datos son de ejemplo.
 
 ## Qué hay en la ventana
 
-- A la izquierda, la lista «Secciones»: Tabla, Formulario y Tarea.
-- A la derecha, la sección elegida.
-- Arriba, la barra de menús: Archivo, Sección, Acciones y Ayuda.
+- Arriba, las pestañas de las secciones: Tabla, Formulario y Tarea.
+- Debajo, el contenido de la sección elegida.
+- Encima de todo, la barra de menús: Archivo, Sección, Acciones y Ayuda.
 - Abajo, la barra de estado, que repite por escrito lo que se anuncia.
 
-Teclas generales: F6 pasa de la lista de secciones al contenido y vuelve;
-Enter en la lista también pasa al contenido;
-Ctrl+1, Ctrl+2 y Ctrl+3 eligen sección; Ctrl+Q sale. En macOS, Cmd en lugar
-de Ctrl.
+Teclas generales: Ctrl+Tab y Ctrl+Mayús+Tab pasan a la sección siguiente
+y a la anterior; sobre las pestañas, también las flechas. F6 pasa de las
+pestañas al contenido y vuelve; Enter o Tab sobre las pestañas también pasan
+al contenido. Ctrl+1, Ctrl+2 y Ctrl+3 eligen sección; Ctrl+Q sale. En
+macOS, Cmd en lugar de Ctrl; ahí Ctrl+Tab no cambia de sección (Cmd+Tab
+es del sistema): usar Cmd+número o las flechas sobre las pestañas.
 
 En macOS, Tab solo se detiene en botones y casillas si está activada la
 «Navegación por teclado» (Ajustes del Sistema → Teclado). Sin ella, F6 en la
@@ -54,12 +56,15 @@ Linux. Para cada punto anotar: **funciona**, **funciona con molestias**
 (describir) o **no funciona**.
 
 1. **Inicio.** Al abrir se anuncia el título «Tabla — Panel de
-   Administración» y el foco está en la lista «Secciones».
-2. **Secciones.** Las flechas recorren las secciones. Se anuncia el nombre de
-   cada una y el título de la ventana cambia.
-3. **F6 y Enter.** F6 pasa al contenido de la sección y vuelve a la lista.
-   Enter en la lista pasa al contenido. Con el foco en el contenido, Ctrl+2
-   cambia de sección y el foco queda en el primer control de la nueva.
+   Administración» y el foco está en la pestaña «Tabla».
+2. **Secciones.** Las flechas sobre las pestañas recorren las secciones. Se
+   anuncia el nombre y la posición de cada una y el título de la ventana
+   cambia. Desde cualquier control, Ctrl+Tab y Ctrl+Mayús+Tab hacen lo
+   mismo y dan la vuelta al llegar al final.
+3. **F6, Enter y Tab.** F6 pasa al contenido de la sección y vuelve a las
+   pestañas. Enter o Tab sobre las pestañas pasan al contenido. Con el foco
+   en el contenido, Ctrl+2 cambia de sección y el foco queda en el primer
+   control de la nueva.
 4. **Menús.** La barra se abre con Alt (en macOS, Ctrl+F2 o VO+M). Cada
    acción se lee con su atajo. El menú «Acciones» cambia según la sección.
 5. **Tabla.**
@@ -84,7 +89,9 @@ Linux. Para cada punto anotar: **funciona**, **funciona con molestias**
      texto, contraseña, lista desplegable, cuadro combinado, casilla, botones
      de opción, número, texto de varias líneas.
    - Las teclas de acceso (Alt+letra subrayada) llevan a su control.
-   - Las pestañas se cambian con Ctrl+Tab o con las flechas sobre la pestaña.
+   - Las pestañas del formulario («General», «Avanzado») se cambian con
+     Ctrl+AvPág y Ctrl+RePág, o con las flechas sobre la pestaña. Ctrl+Tab
+     con el foco dentro de ellas no cambia de sección.
    - «Validar» con el nombre vacío anuncia «Falta el nombre» y deja el foco
      en el campo «Nombre».
    - «Validar» con el nombre escrito muestra un mensaje con los valores.

@@ -1,4 +1,4 @@
-//! La ventana principal: lista de secciones, contenido, menús y estado.
+//! La ventana principal: secciones en pestañas, menús y estado.
 
 use crate::reloj::Reloj;
 use std::cell::{Cell, RefCell};
@@ -10,18 +10,21 @@ use std::time::{Duration, Instant};
 use remoto::conexion::Conexion;
 use remoto::tareas::Tareas;
 use wxdragon::prelude::*;
+use wxdragon::event::{Event, EventType, WxEvtHandler};
 
 use crate::anuncio::Anunciador;
 use crate::sesion::{self, Sesion};
 use crate::{
     dialogos, estilo, hilo, pantalla_conexion, seccion_archivos, seccion_bd, seccion_correo, seccion_conexion, seccion_contenedores, seccion_discos, seccion_info, seccion_programas,
-    seccion_usuarios,
+    seccion_usuarios, teclas,
 };
 
 pub const NOMBRE_PROGRAMA: &str = "Panel de Administración";
 
 const ID_SECCION: Id = ID_HIGHEST + 1;
 const ID_ALTERNAR_FOCO: Id = ID_HIGHEST + 50;
+const ID_SIGUIENTE: Id = ID_HIGHEST + 51;
+const ID_ANTERIOR: Id = ID_HIGHEST + 52;
 const ID_ELEVAR: Id = ID_HIGHEST + 60;
 const ID_DESCONECTAR: Id = ID_HIGHEST + 61;
 const ID_SALIR_CONTENEDOR: Id = ID_HIGHEST + 62;
@@ -123,15 +126,14 @@ struct Estado {
     marco: Frame,
     /// El fondo de la ventana: contiene las dos vistas.
     raiz: Panel,
-    /// La vista principal: lista de secciones y contenido.
-    divisor: SplitterWindow,
+    /// La vista principal: una pestaña por sección.
+    cuaderno: Notebook,
     /// La vista «Conectar a un servidor», si el programa la tiene.
     conexion: Option<SeccionCreada>,
     /// Se está viendo la vista de conexión y no la principal.
     en_conexion: Cell<bool>,
-    lista: ListBox,
-    contenedor: Panel,
-    caja_contenido: BoxSizer,
+    /// La página de cada pestaña, que contiene el panel de su sección.
+    paginas: RefCell<Vec<Panel>>,
     barra_estado: StatusBar,
     /// Lo escrito en los campos de conexión y contenedor de la barra.
     textos_barra: RefCell<(String, String)>,
@@ -163,18 +165,19 @@ impl Estado {
         }
     }
 
-    /// Crea las secciones disponibles, ocultas, y las pone en la lista.
+    /// Crea las secciones disponibles, ocultas, cada una en su pestaña.
     fn crear_secciones(&self) {
         for seccion in &self.disponibles {
-            let creada = (seccion.crear)(&self.contenedor, &self.contexto);
-            self.caja_contenido.add(
-                &creada.panel,
-                1,
-                SizerFlag::Expand | SizerFlag::All,
-                estilo::MARGEN,
-            );
+            let pagina = Panel::builder(&self.cuaderno).build();
+            let creada = (seccion.crear)(&pagina, &self.contexto);
+            let caja = BoxSizer::builder(Orientation::Vertical).build();
+            caja.add(&creada.panel, 1, SizerFlag::Expand | SizerFlag::All, estilo::MARGEN);
+            pagina.set_sizer(caja, true);
+            // El panel de la sección se oculta aparte: las secciones miran si
+            // está a la vista, y el de una pestaña oculta dice que sí.
             creada.panel.show(false);
-            self.lista.append(seccion.nombre);
+            self.cuaderno.add_page(&pagina, seccion.nombre, false, None);
+            self.paginas.borrow_mut().push(pagina);
             self.nombres.borrow_mut().push(seccion.nombre);
             self.creadas.borrow_mut().push(creada);
         }
@@ -184,12 +187,14 @@ impl Estado {
     /// Destruye las secciones y lo que tenían registrado.
     fn destruir_secciones(&self) {
         self.contexto.oyentes_tareas.borrow_mut().clear();
-        let creadas = self.creadas.take();
+        self.creadas.take();
         self.nombres.borrow_mut().clear();
-        self.lista.clear();
+        while self.cuaderno.get_page_count() > 0 {
+            self.cuaderno.remove_page(0);
+        }
         self.actual.set(0);
-        for creada in creadas {
-            creada.panel.destroy();
+        for pagina in self.paginas.take() {
+            pagina.destroy();
         }
         self.poner_menu_seccion();
     }
@@ -203,15 +208,15 @@ impl Estado {
     }
 
     /// Cambia de sección por pedido del usuario, si la actual lo permite.
-    /// Si no, la lista vuelve a marcar la sección en la que se sigue.
+    /// Si no, vuelve a la pestaña de la sección en la que se sigue.
     fn cambiar_seccion(&self, indice: usize) {
         if indice == self.actual.get() {
             return;
         }
         if self.puede_salir() {
             self.mostrar(indice, true);
-        } else if self.lista.get_selection() != Some(self.actual.get() as u32) {
-            self.lista.set_selection(self.actual.get() as u32, true);
+        } else if self.cuaderno.selection() != self.actual.get() as i32 {
+            self.cuaderno.change_selection(self.actual.get());
         }
     }
 
@@ -235,11 +240,13 @@ impl Estado {
         // Si el foco estaba en el contenido, sigue en el contenido: no puede
         // quedarse en un control de la sección que se oculta.
         let seguir_en_contenido =
-            self.marco.is_shown() && indice != self.actual.get() && !self.lista.has_focus();
+            self.marco.is_shown() && indice != self.actual.get() && !self.cuaderno.has_focus();
         self.actual.set(indice);
-        self.contenedor.layout();
-        if self.lista.get_selection() != Some(indice as u32) {
-            self.lista.set_selection(indice as u32, true);
+        if self.cuaderno.selection() != indice as i32 {
+            self.cuaderno.change_selection(indice);
+        }
+        if let Some(pagina) = self.paginas.borrow().get(indice) {
+            pagina.layout();
         }
         self.marco
             .set_title(&format!("{nombre} — {NOMBRE_PROGRAMA}"));
@@ -278,7 +285,7 @@ impl Estado {
             return;
         };
         self.en_conexion.set(true);
-        self.divisor.show(false);
+        self.cuaderno.show(false);
         vista.panel.show(true);
         self.raiz.layout();
         self.marco.set_title(&format!(
@@ -293,11 +300,11 @@ impl Estado {
     }
 
     /// Con la conexión recién abierta: crea las secciones y pasa a la
-    /// vista principal, con el foco en la lista de secciones.
+    /// vista principal, con el foco en las pestañas.
     fn al_conectar(&self, conexion: Arc<Conexion>) {
         self.contexto.sesion.poner(conexion);
         self.mostrar_principal();
-        self.lista.set_focus();
+        self.cuaderno.set_focus();
     }
 
     /// Crea las secciones y pasa de la vista de conexión a la principal.
@@ -307,7 +314,7 @@ impl Estado {
         if let Some(vista) = &self.conexion {
             vista.panel.show(false);
         }
-        self.divisor.show(true);
+        self.cuaderno.show(true);
         self.raiz.layout();
         self.mostrar(0, false);
     }
@@ -419,9 +426,13 @@ impl Estado {
             }
         } else {
             menu.append_separator();
+            // Control+Tab no puede ser atajo de un menú (GTK no lo acepta):
+            // lo atiende la ventana, y aquí solo se dice.
+            menu.append(ID_SIGUIENTE, "Pestaña siguiente (Ctrl+Tab)", "", ItemKind::Normal);
+            menu.append(ID_ANTERIOR, "Pestaña anterior (Ctrl+Mayús+Tab)", "", ItemKind::Normal);
             menu.append(
                 ID_ALTERNAR_FOCO,
-                "Pasar de la lista de secciones al contenido\tF6",
+                "Pasar de las pestañas al contenido\tF6",
                 "",
                 ItemKind::Normal,
             );
@@ -470,11 +481,20 @@ impl Estado {
         if self.en_conexion.get() || self.creadas.borrow().is_empty() {
             return;
         }
-        if self.lista.has_focus() {
+        if self.cuaderno.has_focus() {
             self.enfocar_contenido(self.actual.get());
         } else {
-            self.lista.set_focus();
+            self.cuaderno.set_focus();
         }
+    }
+
+    /// Pasa a la pestaña siguiente o a la anterior, dando la vuelta.
+    fn pasar_pestana(&self, adelante: bool) {
+        let cantidad = self.creadas.borrow().len();
+        if self.en_conexion.get() || cantidad == 0 {
+            return;
+        }
+        self.cambiar_seccion(pestana_vecina(self.actual.get(), cantidad, adelante));
     }
 }
 
@@ -483,10 +503,9 @@ const R_CONEXION: &str = "Cone&xión";
 const R_SECCION: &str = "&Sección";
 const R_ACCIONES: &str = "A&cciones";
 const R_AYUDA: &str = "A&yuda";
-const R_SECCIONES: &str = "Secci&ones";
 
 /// Los rótulos con tecla de acceso que están a la vista en toda sección.
-pub const ROTULOS: &[&str] = &[R_ARCHIVO, R_SECCION, R_ACCIONES, R_AYUDA, R_SECCIONES];
+pub const ROTULOS: &[&str] = &[R_ARCHIVO, R_SECCION, R_ACCIONES, R_AYUDA];
 
 /// Lo mismo en el programa, que además tiene el menú «Conexión».
 pub const ROTULOS_PROGRAMA: &[&str] = &[
@@ -495,7 +514,6 @@ pub const ROTULOS_PROGRAMA: &[&str] = &[
     R_SECCION,
     R_ACCIONES,
     R_AYUDA,
-    R_SECCIONES,
 ];
 
 /// Si se puede salir (cerrar o desconectar). Primero se pregunta por la
@@ -549,6 +567,14 @@ fn secciones_del_programa() -> Vec<Seccion> {
             crear: seccion_contenedores::crear,
         },
     ]
+}
+
+/// La pestaña que sigue a `actual` (o la que la precede), dando la vuelta.
+pub fn pestana_vecina(actual: usize, cantidad: usize, adelante: bool) -> usize {
+    if cantidad == 0 {
+        return 0;
+    }
+    if adelante { (actual + 1) % cantidad } else { (actual + cantidad - 1) % cantidad }
 }
 
 /// La tecla de acceso de un rótulo: la letra que sigue a «&».
@@ -642,38 +668,10 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
         poner_acciones: Rc::default(),
     };
 
-    // --- Lista de secciones a la izquierda, contenido a la derecha -------
+    // --- Una pestaña por sección -------------------------------------------
     let raiz = Panel::builder(&marco).build();
     let caja_raiz = BoxSizer::builder(Orientation::Vertical).build();
-    let divisor = SplitterWindow::builder(&raiz)
-        .with_style(SplitterWindowStyle::LiveUpdate)
-        .build();
-    let lateral = Panel::builder(&divisor).build();
-    let caja_lateral = BoxSizer::builder(Orientation::Vertical).build();
-    let rotulo = StaticText::builder(&lateral)
-        .with_label(R_SECCIONES)
-        .build();
-    let lista = ListBox::builder(&lateral).build();
-    caja_lateral.add(
-        &rotulo,
-        0,
-        SizerFlag::Left | SizerFlag::Top | SizerFlag::Right,
-        estilo::MARGEN,
-    );
-    caja_lateral.add_spacer(estilo::SEPARACION);
-    caja_lateral.add(
-        &lista,
-        1,
-        SizerFlag::Left | SizerFlag::Bottom | SizerFlag::Expand,
-        estilo::MARGEN,
-    );
-    lateral.set_sizer(caja_lateral, true);
-
-    let contenedor = Panel::builder(&divisor).build();
-    let caja_contenido = BoxSizer::builder(Orientation::Vertical).build();
-    contenedor.set_sizer(caja_contenido, true);
-    divisor.split_vertically(&lateral, &contenedor, estilo::ANCHO_LISTA_SECCIONES);
-    divisor.set_minimum_pane_size(140);
+    let cuaderno = Notebook::builder(&raiz).build();
 
     // --- La vista de conexión, en el mismo marco --------------------------
     // Lo que se hace al conectar se conoce recién con el estado armado.
@@ -693,9 +691,9 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
     });
     if let Some(vista) = &vista_conexion {
         caja_raiz.add(&vista.panel, 1, SizerFlag::Expand, 0);
-        divisor.show(false);
+        cuaderno.show(false);
     }
-    caja_raiz.add(&divisor, 1, SizerFlag::Expand, 0);
+    caja_raiz.add(&cuaderno, 1, SizerFlag::Expand, 0);
     raiz.set_sizer(caja_raiz, true);
 
     // --- Menús -----------------------------------------------------------
@@ -746,12 +744,10 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
     let estado = Rc::new(Estado {
         marco,
         raiz,
-        divisor,
+        cuaderno,
         conexion: vista_conexion,
         en_conexion: Cell::new(false),
-        lista,
-        contenedor,
-        caja_contenido,
+        paginas: RefCell::default(),
         barra_estado,
         textos_barra: RefCell::default(),
         anunciador,
@@ -773,7 +769,7 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
         let Some(indice) = estado.nombres.borrow().iter().position(|n| *n == nombre) else {
             return;
         };
-        // Mientras se crean las secciones la lista está tomada: la sección
+        // Mientras se crean las secciones la lista de creadas está tomada: la sección
         // que se está creando ya entrega sus acciones al terminar.
         let Ok(mut creadas) = estado.creadas.try_borrow_mut() else {
             return;
@@ -822,8 +818,10 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
     });
     estado.reflejar_sesion();
 
+    // Cambiar de pestaña (con el ratón, las flechas o Control+Tab) cambia
+    // de sección, si la actual lo permite.
     let e = estado.clone();
-    lista.on_selection_changed(move |evento| {
+    cuaderno.on_page_changed(move |evento| {
         if let Some(indice) = evento.get_selection()
             && indice >= 0
         {
@@ -831,18 +829,39 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
         }
     });
 
-    // Enter en la lista pasa al contenido de la sección elegida.
+    // Control+Tab y Control+Mayúsculas+Tab cambian de pestaña desde donde
+    // esté el foco. Antes que nada: así ningún control se las queda.
     let e = estado.clone();
-    lista.on_key_down(move |evento| {
-        if let WindowEventData::Keyboard(tecla) = &evento
-            && matches!(
-                tecla.get_key_code(),
-                Some(wxdragon::keycode::WXK_RETURN | wxdragon::keycode::WXK_NUMPAD_ENTER)
-            )
-        {
-            e.enfocar_contenido(e.actual.get());
-            evento.skip(false);
+    marco.bind_internal(EventType::CHAR_HOOK, move |evento: Event| {
+        let interna = dentro_de_otras_pestanas(evento.get_event_object(), &e.cuaderno);
+        let datos = WindowEventData::new(evento);
+        let pestana = match &datos {
+            _ if interna => None,
+            WindowEventData::Keyboard(tecla) => {
+                let codigo = tecla.get_key_code();
+                (matches!(codigo, Some(wxdragon::keycode::WXK_TAB)) && tecla.control_down() && !tecla.alt_down())
+                    .then(|| !tecla.shift_down())
+            }
+            _ => None,
+        };
+        match pestana {
+            Some(adelante) if !e.en_conexion.get() && !e.creadas.borrow().is_empty() => {
+                e.pasar_pestana(adelante);
+                datos.skip(false);
+            }
+            _ => datos.skip(true),
         }
+    });
+
+    // Intro en las pestañas pasa al contenido de la sección elegida.
+    let e = estado.clone();
+    teclas::al_pulsar(&cuaderno, move |tecla| {
+        let es_intro = matches!(tecla.codigo, wxdragon::keycode::WXK_RETURN | wxdragon::keycode::WXK_NUMPAD_ENTER);
+        if es_intro && e.cuaderno.has_focus() {
+            e.enfocar_contenido(e.actual.get());
+            return true;
+        }
+        false
     });
 
     let e = estado.clone();
@@ -865,6 +884,8 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
             );
         } else if id == ID_ALTERNAR_FOCO {
             e.alternar_foco();
+        } else if id == ID_SIGUIENTE || id == ID_ANTERIOR {
+            e.pasar_pestana(id == ID_SIGUIENTE);
         } else if id == ID_ELEVAR {
             e.contexto.sesion.solicitar_elevacion();
         } else if id == ID_SALIR_CONTENEDOR {
@@ -975,7 +996,7 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
         estado.mostrar(inicial.min(cantidad.saturating_sub(1)), false);
         marco.show(true);
         marco.centre();
-        estado.lista.set_focus();
+        estado.cuaderno.set_focus();
     }
 }
 
@@ -1244,9 +1265,9 @@ impl Autoprueba {
         if self.estado.marco.get_title() != esperado {
             return Err(format!("el título no es «{esperado}»"));
         }
-        if !vista.panel.is_shown() || self.estado.divisor.is_shown() {
+        if !vista.panel.is_shown() || self.estado.cuaderno.is_shown() {
             return Err(
-                "al abrir no se ve la pantalla de conexión, o se ve también la lista de secciones"
+                "al abrir no se ve la pantalla de conexión, o se ven también las pestañas"
                     .into(),
             );
         }
@@ -1364,9 +1385,34 @@ fn ruta_terceros(ejecutable: &std::path::Path) -> std::path::PathBuf {
     }
 }
 
+/// Si `ventana` es o está dentro de unas pestañas propias de la sección
+/// (Correo, Compose, el prototipo): ahí Ctrl+Tab es de ellas.
+fn dentro_de_otras_pestanas(ventana: Option<Window>, cuaderno: &Notebook) -> bool {
+    let mut actual = ventana;
+    while let Some(v) = actual {
+        if v.handle_ptr() == cuaderno.handle_ptr() {
+            return false;
+        }
+        if v.get_class_name().as_deref() == Some("wxNotebook") {
+            return true;
+        }
+        actual = v.get_parent();
+    }
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn las_pestanas_dan_la_vuelta() {
+        assert_eq!(pestana_vecina(0, 9, true), 1);
+        assert_eq!(pestana_vecina(8, 9, true), 0);
+        assert_eq!(pestana_vecina(0, 9, false), 8);
+        assert_eq!(pestana_vecina(3, 9, false), 2);
+        assert_eq!(pestana_vecina(0, 0, true), 0);
+    }
 
     fn accion(atajo: Option<&'static str>, tecla_local: Option<&'static str>) -> Accion {
         Accion {
@@ -1443,3 +1489,4 @@ mod tests {
         assert_eq!(rotulo_de_menu(&accion(None, None)), "Eliminar");
     }
 }
+
