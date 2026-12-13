@@ -59,8 +59,17 @@ impl std::fmt::Display for ErrorHub {
     }
 }
 
+/// Lo que dura el recuerdo de que un servicio no contestó: comprobar
+/// veinte imágenes con internet caído espera una vez, no veinte.
+const DURACION_CAIDO: Duration = Duration::from_secs(60);
+/// Lo que se dice mientras dura ese recuerdo.
+pub const SIN_RESPUESTA: &str = "el servicio no contestó hace un momento; se volverá a intentar en un minuto";
+
 #[derive(Default)]
 struct Guardado {
+    /// Cuándo dejó de contestar cada servicio (por el comienzo de su
+    /// dirección).
+    caidos: HashMap<String, Instant>,
     oficiales: Option<Vec<String>>,
     etiquetas: HashMap<String, (Instant, Vec<String>)>,
     digests: HashMap<(String, String), (Instant, BTreeSet<String>)>,
@@ -93,6 +102,13 @@ fn para_url(texto: &str, barra: bool) -> String {
     salida
 }
 
+/// El servicio de una dirección: esquema y equipo, sin la ruta.
+fn servicio_de(url: &str) -> String {
+    let desde = url.find("://").map_or(0, |i| i + 3);
+    let hasta = url[desde..].find('/').map_or(url.len(), |i| desde + i);
+    url[..hasta].to_owned()
+}
+
 /// El repositorio de Docker Hub de una imagen, o nada si es de otro registro.
 ///
 /// `nginx` es `library/nginx`; `usuario/app` queda igual; `ghcr.io/org/app`
@@ -121,6 +137,10 @@ impl Hub {
 
     /// Con otras direcciones, para las pruebas.
     pub fn con_bases(url_oficiales: &str, url_hub: &str) -> Hub {
+        Hub::con_tiempo(url_oficiales, url_hub, Duration::from_secs(TIEMPO))
+    }
+
+    fn con_tiempo(url_oficiales: &str, url_hub: &str, tiempo: Duration) -> Hub {
         // El proveedor de rustls es `ring`, el mismo que usa russh: no pide
         // herramientas de C ni añade licencias. Rustls lo marca obsoleto
         // por no tener algoritmos poscuánticos, que estas consultas de
@@ -133,7 +153,7 @@ impl Hub {
             .unversioned_rustls_crypto_provider(Arc::new(proveedor))
             .build();
         let agente = ureq::Agent::config_builder()
-            .timeout_global(Some(Duration::from_secs(TIEMPO)))
+            .timeout_global(Some(tiempo))
             .user_agent(AGENTE)
             .tls_config(tls)
             .build()
@@ -146,11 +166,21 @@ impl Hub {
     }
 
     fn leer_json(&self, url: &str) -> Result<Value, ErrorHub> {
+        let servicio = servicio_de(url);
+        if self.guardado().caidos.get(&servicio).is_some_and(|cuando| cuando.elapsed() < DURACION_CAIDO) {
+            return Err(ErrorHub::Fallo(SIN_RESPUESTA.to_owned()));
+        }
         let mut respuesta = match self.agente.get(url).header("Accept", "application/json").call() {
             Ok(respuesta) => respuesta,
             Err(ureq::Error::StatusCode(404)) => return Err(ErrorHub::NoExiste),
-            Err(error) => return Err(ErrorHub::Fallo(error.to_string())),
+            // Contestó, aunque sea con un error: no está caído.
+            Err(error @ ureq::Error::StatusCode(_)) => return Err(ErrorHub::Fallo(error.to_string())),
+            Err(error) => {
+                self.guardado().caidos.insert(servicio, Instant::now());
+                return Err(ErrorHub::Fallo(error.to_string()));
+            }
         };
+        self.guardado().caidos.remove(&servicio);
         let texto = respuesta.body_mut().read_to_string().map_err(|error| ErrorHub::Fallo(error.to_string()))?;
         serde_json::from_str(&texto).map_err(|error| ErrorHub::Fallo(error.to_string()))
     }

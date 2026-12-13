@@ -135,6 +135,36 @@ fn sin_servidor_falla_sin_colgarse() {
 }
 
 /// Consulta de verdad a internet: `cargo test -p remoto docker_hub -- --ignored`.
+/// Un Docker Hub que acepta la conexión y no contesta.
+#[test]
+fn si_no_contesta_se_recuerda_un_rato_y_no_se_vuelve_a_esperar() {
+    let escucha = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", escucha.local_addr().unwrap());
+    std::thread::spawn(move || {
+        let mut abiertas = Vec::new();
+        for conexion in escucha.incoming().flatten() {
+            abiertas.push(conexion);
+        }
+    });
+    let hub = Hub::con_tiempo(&format!("{base}/oficiales"), &base, Duration::from_secs(1));
+    let inicio = Instant::now();
+    assert!(matches!(hub.etiquetas("nginx"), Err(ErrorHub::Fallo(_))));
+    assert!(inicio.elapsed() >= Duration::from_millis(900), "la primera espera el plazo");
+    let inicio = Instant::now();
+    for imagen in ["redis", "postgres", "nginx"] {
+        assert_eq!(hub.digests(imagen, "latest"), Err(ErrorHub::Fallo(SIN_RESPUESTA.to_owned())));
+    }
+    assert!(inicio.elapsed() < Duration::from_millis(500), "las siguientes no vuelven a esperar");
+}
+
+#[test]
+fn una_respuesta_de_error_no_cuenta_como_caido() {
+    let falso = servidor(&[("/v2/repositories/library/nginx/tags?page_size=100", 500, "{}"), ("/v2/repositories/library/redis/tags/latest", 200, r#"{"digest":"sha256:a"}"#)]);
+    let hub = falso.hub();
+    assert!(matches!(hub.etiquetas("nginx"), Err(ErrorHub::Fallo(_))));
+    assert!(hub.digests("redis", "latest").is_ok(), "el servicio contesta: se le sigue preguntando");
+}
+
 #[test]
 #[ignore]
 fn consulta_las_direcciones_reales() {

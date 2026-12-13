@@ -558,6 +558,48 @@ fn si_compose_no_acepta_el_cambio_se_restaura_el_archivo() {
 }
 
 #[test]
+fn si_algo_se_corta_con_el_archivo_ya_cambiado_se_restaura() {
+    let (doble, o) = con_compose();
+    let doble = doble
+        .con(&cmd_compose_config(&motor(), &o), &[bien(&config("nginx:1.27")), bien(&config("nginx:1.28"))])
+        .con_error(&cmd_compose_pull(&motor(), &o), "se agotó el tiempo");
+    let trabajo = preparar(&doble, &sin_hub(), &motor(), otra_version()).unwrap();
+    let mut lineas = Vec::new();
+    let error = trabajo.correr(&doble, &mut |linea| lineas.push(linea.to_owned())).unwrap_err();
+    assert!(error.to_string().contains("se agotó el tiempo"), "{error}");
+    assert!(lineas.contains(&"Restaurando /srv/tienda/compose.yaml desde /srv/tienda/compose.yaml.bak...".to_owned()));
+    assert!(doble.pedidos.borrow().iter().any(|p| p.comando == cmd_restaurar(ARCHIVO)));
+}
+
+#[test]
+fn si_tampoco_se_puede_restaurar_se_dice_donde_quedo_la_copia() {
+    let (doble, o) = con_compose();
+    let doble = doble
+        .con(&cmd_compose_config(&motor(), &o), &[bien(&config("nginx:1.27")), bien(&config("nginx:1.28"))])
+        .con_error(&cmd_compose_pull(&motor(), &o), "se agotó el tiempo")
+        .con_error(&cmd_restaurar(ARCHIVO), "tampoco");
+    let trabajo = preparar(&doble, &sin_hub(), &motor(), otra_version()).unwrap();
+    let mut lineas = Vec::new();
+    trabajo.correr(&doble, &mut |linea| lineas.push(linea.to_owned())).unwrap_err();
+    assert_eq!(
+        lineas.last().unwrap(),
+        "/srv/tienda/compose.yaml quedó con nginx:1.28; el contenido anterior está en /srv/tienda/compose.yaml.bak."
+    );
+}
+
+#[test]
+fn que_no_se_pueda_mirar_la_imagen_anterior_no_estropea_una_actualizacion_hecha() {
+    let (doble, o) = con_compose();
+    let doble = doble
+        .con(&cmd_compose_config(&motor(), &o), &[bien(&config("nginx:1.27")), bien(&config("nginx:1.28"))])
+        .con_error(&imagenes(&["sha256:vieja"]), "no contesta");
+    let (actualizado, _) = correr(&doble, otra_version());
+    assert!(actualizado.ok && actualizado.actualizado);
+    assert_eq!(actualizado.imagen_anterior, None);
+    assert!(doble.pedidos.borrow().iter().all(|p| p.comando != cmd_restaurar(ARCHIVO)));
+}
+
+#[test]
 fn si_el_servicio_no_arranca_con_la_version_nueva_se_vuelve_a_la_anterior() {
     let (doble, o) = con_compose();
     let doble = doble

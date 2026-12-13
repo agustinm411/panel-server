@@ -14,6 +14,7 @@ use serde_json::Value;
 use super::{docker, error_motor, exigir, fila_de, leer_lista, niega_permiso};
 use crate::actualizacion::{self as act, Analisis, Estado, Fuente, Origen, Remotos, cierto};
 use crate::docker_hub::Hub;
+use crate::error::ErrorRemoto;
 use crate::operaciones::{ErrorOperacion, Remoto};
 
 fn inspeccionar(r: &dyn Remoto, motor: &Motor, ids: &[String]) -> Result<Vec<Value>, ErrorOperacion> {
@@ -456,8 +457,12 @@ impl Trabajo {
         let anterior = self.anterior();
         if !nueva.is_empty() && !anterior.is_empty() && nueva != anterior {
             // Sus etiquetas ahora: la que se actualizó ya no es suya.
-            let leida = self.breve(r, &act::cmd_inspeccionar_imagenes(&self.motor, &[anterior.to_owned()]), None)?;
-            let imagenes = if leida.ok() { act::leer_json(&leida.stdout) } else { Vec::new() };
+            // Si no se puede mirar, la actualización ya está hecha igual:
+            // solo no se ofrece borrar la imagen anterior.
+            let imagenes = match self.breve(r, &act::cmd_inspeccionar_imagenes(&self.motor, &[anterior.to_owned()]), None) {
+                Ok(leida) if leida.ok() => act::leer_json(&leida.stdout),
+                _ => Vec::new(),
+            };
             if let Some(imagen) = imagenes.first() {
                 imagen_anterior = Some(ImagenAnterior { id: anterior.to_owned(), texto: act::describir_imagen(Some(imagen)) });
             }
@@ -537,7 +542,7 @@ impl Trabajo {
     }
 
     fn de_compose(&self, r: &dyn Remoto, al_llegar: &mut dyn FnMut(&str)) -> Result<Actualizado, ErrorOperacion> {
-        let (motor, nombre, imagen, origen) = (&self.motor, &self.nombre, &self.imagen, &self.plan.origen);
+        let (motor, imagen, origen) = (&self.motor, &self.imagen, &self.plan.origen);
         let archivo = self.plan.editable.as_deref().unwrap_or_default();
 
         if self.cambia {
@@ -570,6 +575,31 @@ impl Trabajo {
             }
         }
 
+        let hecho = self.con_el_archivo_listo(r, archivo, al_llegar);
+        if hecho.is_err() && self.cambia {
+            // Se cortó a medias con el archivo ya cambiado: no se deja así
+            // sin decirlo.
+            let sin_conexion = matches!(
+                hecho,
+                Err(ErrorOperacion::Remoto(
+                    ErrorRemoto::SinSesion | ErrorRemoto::ConexionPerdida | ErrorRemoto::ContenedorPerdido(_)
+                ))
+            );
+            if sin_conexion || self.restaurar(r, archivo, al_llegar).is_err() {
+                al_llegar(&format!("{archivo} quedó con {imagen}; el contenido anterior está en {archivo}.bak."));
+            }
+        }
+        hecho
+    }
+
+    /// Lo que sigue una vez que el archivo Compose dice la imagen que toca.
+    fn con_el_archivo_listo(
+        &self,
+        r: &dyn Remoto,
+        archivo: &str,
+        al_llegar: &mut dyn FnMut(&str),
+    ) -> Result<Actualizado, ErrorOperacion> {
+        let (motor, nombre, imagen, origen) = (&self.motor, &self.nombre, &self.imagen, &self.plan.origen);
         let resultado = if self.plan.construir {
             al_llegar(&format!("Reconstruyendo la imagen de «{}»...", origen.servicio));
             self.en_vivo(r, &act::cmd_compose_build(motor, origen), act::TIEMPO_DESCARGA, al_llegar)?
