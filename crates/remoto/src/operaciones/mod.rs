@@ -11,6 +11,7 @@ use crate::conexion::{Conexion, Opciones};
 use crate::error::ErrorRemoto;
 
 pub mod archivos;
+pub mod bd;
 pub mod compresion;
 pub mod discos;
 #[cfg(test)]

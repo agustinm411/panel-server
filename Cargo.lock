@@ -2290,6 +2290,7 @@ name = "remoto"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "flate2",
  "keyring",
  "nucleo",
  "rand",
