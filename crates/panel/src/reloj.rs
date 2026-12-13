@@ -49,6 +49,12 @@ impl<W: WxEvtHandler + WindowEvents + 'static> Reloj<W> {
     pub fn stop(&self) {
         self.timer.stop();
     }
+
+    /// Pasa a falso cuando la ventana se destruye. Para lo que llega
+    /// tarde y tocaría controles que ya no existen.
+    pub fn vivo(&self) -> Rc<Cell<bool>> {
+        self.vivo.clone()
+    }
 }
 
 /// Cada cuánto se entregan los resultados de los trabajos en fondo, en
@@ -60,11 +66,21 @@ pub const PERIODO_ATENCION: i32 = 50;
 /// resultados: si el diálogo se abrió al entregar otro resultado, el
 /// reloj de la ventana principal está a medio sonar y no vuelve a hacerlo
 /// hasta que el diálogo se cierre.
-pub fn atender_en(dialogo: &wxdragon::prelude::Dialog) -> Reloj<wxdragon::prelude::Dialog> {
+pub fn atender_en(dialogo: &wxdragon::prelude::Dialog) -> Atencion {
     let reloj = Reloj::nuevo(dialogo);
     reloj.on_tick(|_| {
         crate::hilo::atender();
     });
     reloj.start(PERIODO_ATENCION, false);
-    reloj
+    Atencion(reloj)
+}
+
+/// El reloj de [`atender_en`]: se para al soltarlo, aunque el diálogo
+/// siga existiendo.
+pub struct Atencion(Reloj<wxdragon::prelude::Dialog>);
+
+impl Drop for Atencion {
+    fn drop(&mut self) {
+        self.0.stop();
+    }
 }

@@ -291,6 +291,29 @@ pub fn reintento(fin: &Final, peticion: Option<operaciones::Peticion>) -> Reinte
 
 /// En qué máquina se está trabajando: si hay conexión y dentro de qué
 /// contenedor. Elevar la sesión no la cambia.
+/// Lo que se anuncia al leer la sección justo después de entrar a un
+/// contenedor: primero la entrada, que si no quedaría pisada.
+pub fn con_entrada(entrada: Option<String>, mensaje: &str) -> String {
+    match entrada {
+        Some(entrada) => format!("{entrada} {mensaje}"),
+        None => mensaje.to_owned(),
+    }
+}
+
+/// Tras fallar la lista, si todavía tiene sentido pedirle algo al servidor.
+pub fn sigue_el_servidor(error: Option<&ErrorOperacion>) -> bool {
+    !matches!(
+        error,
+        None | Some(ErrorOperacion::Remoto(
+            ErrorRemoto::SinSesion | ErrorRemoto::ConexionPerdida | ErrorRemoto::ContenedorPerdido(_)
+        ))
+    )
+}
+
+/// Lo que se dice si una consulta termina con otra sección delante: su
+/// diálogo no se abre encima de lo que se está haciendo.
+const OTRA_SECCION: &str = "La consulta terminó, pero ya no está en Contenedores. Vuelva a pedirlo desde esa sección.";
+
 fn maquina(resumen: &Resumen) -> (bool, Option<String>) {
     (resumen.activa, resumen.contenedor.clone())
 }
@@ -334,6 +357,9 @@ struct Contenedores {
     /// La imagen que dejó de usarse tras actualizar (ID y descripción):
     /// se ofrece borrarla cuando la lista ya muestra el contenedor nuevo.
     imagen_anterior: RefCell<Option<(String, String)>>,
+    /// El anuncio de haber entrado a un contenedor, hasta que la sección
+    /// diga lo suyo.
+    entrada: RefCell<Option<String>>,
     /// Solo vale la respuesta de la última lista pedida.
     vigencia: Vigencia,
 }
@@ -440,6 +466,7 @@ impl Contenedores {
         self.dockerfiles.borrow_mut().clear();
         self.peticion.replace(None);
         self.imagen_anterior.replace(None);
+        self.entrada.replace(None);
         self.ocupado.set(false);
         self.dibujar_motores();
         self.dibujar();
@@ -474,9 +501,12 @@ impl Contenedores {
                     // sección, que queda sin nada que hacer.
                     Err(ErrorOperacion::Validacion(mensaje) | ErrorOperacion::EnContenedor(mensaje)) => {
                         yo.poner_resumen(&mensaje);
-                        yo.anunciar(&mensaje);
+                        yo.anunciar(&con_entrada(yo.entrada.take(), &mensaje));
                     }
-                    Err(error) => yo.contexto.sesion.mostrar_fallo(NOMBRE, &error),
+                    Err(error) => {
+                        yo.entrada.take();
+                        yo.contexto.sesion.mostrar_fallo(NOMBRE, &error)
+                    }
                 }
             },
         );
@@ -516,7 +546,12 @@ impl Contenedores {
                     otro => {
                         yo.filas.borrow_mut().clear();
                         yo.dibujar();
-                        return match otro {
+                        // Lo que se hizo antes de recargar se dice igual.
+                        if !aviso.is_empty() {
+                            yo.anunciar(&aviso);
+                        }
+                        let sigue = sigue_el_servidor(otro.as_ref().and_then(|leido| leido.as_ref().err()));
+                        match otro {
                             Some(Err(ErrorOperacion::EnContenedor(mensaje))) => {
                                 yo.poner_resumen(&mensaje);
                                 yo.anunciar(&mensaje);
@@ -526,7 +561,13 @@ impl Contenedores {
                                 yo.poner_resumen(SIN_ROOT);
                                 yo.anunciar(SIN_ROOT);
                             }
-                        };
+                        }
+                        // La imagen anterior quedó sin uso aunque la lista
+                        // no se haya podido leer.
+                        if let Some((id, texto)) = anterior.filter(|_| sigue) {
+                            yo.ofrecer_borrar_imagen(id, &texto);
+                        }
+                        return;
                     }
                 };
                 let resumen = logica::resumen(filas.len());
@@ -617,7 +658,7 @@ impl Contenedores {
         }
         // Tampoco se cambia de destino con una operación en curso: seguiría
         // corriendo en el lugar anterior.
-        if self.contexto.tareas.hay_en_curso() {
+        if self.contexto.tareas.hay_en_curso() || self.contexto.sesion.hay_en_vuelo() {
             return dialogos::error(marco, T_ENTRAR, OCUPADO);
         }
         self.anunciar(&format!("Comprobando el contenedor «{}»…", fila.nombre));
@@ -631,10 +672,20 @@ impl Contenedores {
                 match resultado {
                     None => {}
                     Some(Ok((fila, usuario))) => {
+                        // Mientras se comprobaba pudo empezar otra cosa,
+                        // que seguiría corriendo en el lugar anterior.
+                        if yo.contexto.tareas.hay_en_curso() || yo.contexto.sesion.hay_en_vuelo() {
+                            return dialogos::error(marco, T_ENTRAR, OCUPADO);
+                        }
                         // La sesión avisa a todas las secciones, y a esta:
                         // lo que sabían del servidor ya no vale.
                         if let Some(mensaje) = yo.contexto.sesion.entrar_contenedor(&fila, &motor, &usuario) {
                             yo.anunciar(&mensaje);
+                            // Esta sección vuelve a leerse y dirá lo suyo:
+                            // la entrada va delante.
+                            if yo.panel.is_shown() {
+                                yo.entrada.replace(Some(mensaje));
+                            }
                         }
                     }
                     Some(Err(ErrorOperacion::Validacion(mensaje))) if mensaje == logica::mensaje_sin_shell(&nombre) => {
@@ -672,6 +723,9 @@ impl Contenedores {
                     Some(Err(error)) => return yo.contexto.sesion.mostrar_fallo(T_ANADIR, &error),
                     Some(Ok(datos)) => datos,
                 };
+                if !yo.panel.is_shown() {
+                    return yo.anunciar(OTRA_SECCION);
+                }
                 if !datos.aviso.is_empty() {
                     yo.anunciar(&datos.aviso);
                 }
@@ -928,6 +982,9 @@ impl Contenedores {
                 };
                 yo.actualizaciones.borrow_mut().insert(fila.id.clone(), info.estado);
                 yo.dibujar();
+                if !yo.panel.is_shown() {
+                    return yo.anunciar(OTRA_SECCION);
+                }
                 let recordado = yo.dockerfiles.borrow().get(&info.nombre).cloned().unwrap_or_default();
                 let Some(peticion) = dialogos_contenedores::pedir_actualizacion(&yo.contexto, &info, &fila.id, &recordado) else {
                     return yo.anunciar(&format!("No se actualizó «{}».", fila.nombre));
@@ -1124,6 +1181,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         dockerfiles: RefCell::default(),
         peticion: RefCell::default(),
         imagen_anterior: RefCell::default(),
+        entrada: RefCell::default(),
         vigencia: Vigencia::default(),
     });
     seccion.actualizar_disponibilidad();
@@ -1334,7 +1392,7 @@ pub fn salir_del_contenedor(contexto: &Contexto) {
     if contexto.sesion.resumen().contenedor.is_none() {
         return contexto.anunciador.anunciar("No estaba dentro de ningún contenedor.");
     }
-    if contexto.tareas.hay_en_curso() {
+    if contexto.tareas.hay_en_curso() || contexto.sesion.hay_en_vuelo() {
         return dialogos::error(&contexto.marco, TITULO, OCUPADO);
     }
     if let Some(mensaje) = contexto.sesion.salir_contenedor() {

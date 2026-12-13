@@ -413,6 +413,8 @@ struct Imagen {
     aviso: StaticText,
     /// La imagen de la que se pidieron las versiones por última vez.
     pedida: RefCell<Option<String>>,
+    /// Falso cuando el diálogo ya se cerró.
+    vivo: Rc<std::cell::Cell<bool>>,
     entorno: Rc<Entorno>,
 }
 
@@ -429,9 +431,10 @@ impl CtrlImagen {
         debajo(caja, &version);
         let aviso = StaticText::builder(padre).with_label("").build();
         caja.add(&aviso, 0, LADOS | SizerFlag::Expand | SizerFlag::Top, estilo::SEPARACION / 2);
-        let imagen = Rc::new(Imagen { nombre, version, aviso, pedida: RefCell::new(None), entorno: entorno.clone() });
+        let reloj = Rc::new(Reloj::nuevo(&nombre));
+        let imagen =
+            Rc::new(Imagen { nombre, version, aviso, pedida: RefCell::new(None), vivo: reloj.vivo(), entorno: entorno.clone() });
 
-        let reloj = Rc::new(Reloj::nuevo(&imagen.nombre));
         let i = imagen.clone();
         reloj.on_tick(move |_| i.cargar_versiones());
         // Al escribir se espera a que se pare, así no se pide una lista a
@@ -467,8 +470,9 @@ impl Imagen {
         hilo::en_fondo(
             move || operaciones::versiones(Hub::global(), &imagenes, &oficiales, &nombre),
             move |datos| {
-                // Mientras llegaba la respuesta pudo elegirse otra imagen.
-                if yo.pedida.borrow().as_deref() != Some(pedida.as_str()) {
+                // Mientras llegaba la respuesta pudo cerrarse el diálogo o
+                // elegirse otra imagen.
+                if !yo.vivo.get() || yo.pedida.borrow().as_deref() != Some(pedida.as_str()) {
                     return;
                 }
                 let escrita = yo.version.get_value();

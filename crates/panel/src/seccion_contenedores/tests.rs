@@ -133,3 +133,19 @@ fn como_root_se_repite_lo_que_se_estaba_haciendo() {
     // Si ya no se sabe qué se pidió, no se repite nada.
     assert_eq!(reintento(&fin(false, true), None), Reintento::Nada);
 }
+
+#[test]
+fn al_entrar_se_dice_la_entrada_y_despues_lo_de_la_seccion() {
+    assert_eq!(con_entrada(Some("Entró a «web».".into()), "Aquí no hay Docker."), "Entró a «web». Aquí no hay Docker.");
+    assert_eq!(con_entrada(None, "Aquí no hay Docker."), "Aquí no hay Docker.");
+}
+
+#[test]
+fn si_falla_la_lista_tras_actualizar_igual_se_ofrece_borrar_la_imagen_anterior() {
+    let fallo = ErrorOperacion::Fallo { mensaje: "no".into(), salida: String::new() };
+    assert!(sigue_el_servidor(Some(&fallo)));
+    assert!(!sigue_el_servidor(Some(&ErrorOperacion::Remoto(ErrorRemoto::ConexionPerdida))));
+    assert!(!sigue_el_servidor(Some(&ErrorOperacion::Remoto(ErrorRemoto::SinSesion))));
+    // No se quiso elevar: tampoco se podría borrar.
+    assert!(!sigue_el_servidor(None));
+}
