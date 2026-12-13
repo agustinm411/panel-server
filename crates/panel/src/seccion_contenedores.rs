@@ -26,6 +26,7 @@ use wxdragon::keycode::WXK_DELETE;
 use wxdragon::prelude::*;
 
 use crate::asistente_compose::{self, Salida};
+use crate::dialogos_contenedores::{self, Dockerfile};
 use crate::formulario_compose::nombre_proyecto;
 use crate::hilo::Vigencia;
 use crate::panel_tarea::{self, PanelTarea};
@@ -48,6 +49,7 @@ const R_DETENER: &str = "&Detener contenedor";
 const R_REINICIAR: &str = "&Reiniciar contenedor";
 const R_ARRANCAR: &str = "Arrancar &proyecto…";
 const R_ENTRAR: &str = "&Entrar a este contenedor";
+const R_ACTUALIZAR_IMAGEN: &str = "Actualizar ima&gen…";
 const R_COMPROBAR: &str = "Compro&bar actualizaciones";
 const R_ACTUALIZAR: &str = "Act&ualizar";
 const R_TABLA: &str = "Contenedores del ser&vidor:";
@@ -61,6 +63,7 @@ pub const ROTULOS: &[&str] = &[
     R_REINICIAR,
     R_ARRANCAR,
     R_ENTRAR,
+    R_ACTUALIZAR_IMAGEN,
     R_COMPROBAR,
     R_ACTUALIZAR,
     R_TABLA,
@@ -84,6 +87,7 @@ pub const PREGUNTA_BORRADOR: &str = "Hay un proyecto Compose sin guardar de la v
                                      uno nuevo y el anterior se descarta.";
 const PREGUNTA_ARRANCAR_GUARDADO: &str = "El archivo está guardado y es válido.\n\n¿Arrancar el proyecto ahora?";
 const T_ENTRAR: &str = "Entrar a este contenedor";
+const T_ACTUALIZAR_IMAGEN: &str = "Actualizar imagen";
 const T_COMPROBAR: &str = "Comprobar actualizaciones";
 
 /// Lo que se puede pedir en la sección.
@@ -93,6 +97,7 @@ pub enum Boton {
     Operar(Operacion),
     Arrancar,
     Entrar,
+    ActualizarImagen,
     Comprobar,
     Actualizar,
 }
@@ -103,6 +108,7 @@ pub fn titulo(boton: Boton) -> &'static str {
         Boton::Anadir => T_ANADIR,
         Boton::Arrancar => T_ARRANCAR,
         Boton::Entrar => T_ENTRAR,
+        Boton::ActualizarImagen => T_ACTUALIZAR_IMAGEN,
         Boton::Comprobar => T_COMPROBAR,
         Boton::Actualizar => "Actualizar",
     }
@@ -117,6 +123,7 @@ pub struct Botones {
     pub reiniciar: bool,
     pub arrancar: bool,
     pub entrar: bool,
+    pub actualizar_imagen: bool,
     pub comprobar: bool,
     pub actualizar: bool,
 }
@@ -130,6 +137,7 @@ impl Botones {
             Boton::Anadir => self.anadir,
             Boton::Arrancar => self.arrancar,
             Boton::Entrar => self.entrar,
+            Boton::ActualizarImagen => self.actualizar_imagen,
             Boton::Comprobar => self.comprobar,
             Boton::Actualizar => self.actualizar,
         }
@@ -148,6 +156,7 @@ pub fn disponibilidad(gestionable: bool, ocupado: bool, fila: Option<&Fila>, cua
         reiniciar: en_marcha.is_some(),
         arrancar: libre,
         entrar: en_marcha == Some(true),
+        actualizar_imagen: en_marcha.is_some(),
         comprobar: libre && cuantos > 0,
         actualizar: !ocupado,
     }
@@ -273,6 +282,14 @@ struct Contenedores {
     ultimo_compose: RefCell<Option<String>>,
     /// Lo rellenado en el asistente de Compose que no se llegó a guardar.
     borrador: RefCell<Option<Crudo>>,
+    /// El Dockerfile con el que se reconstruyó cada contenedor, por nombre.
+    dockerfiles: RefCell<BTreeMap<String, Dockerfile>>,
+    /// La actualización que se está aplicando, por si hay que repetirla
+    /// como root.
+    peticion: RefCell<Option<operaciones::Peticion>>,
+    /// La imagen que dejó de usarse tras actualizar (ID y descripción):
+    /// se ofrece borrarla cuando la lista ya muestra el contenedor nuevo.
+    imagen_anterior: RefCell<Option<(String, String)>>,
     /// Solo vale la respuesta de la última lista pedida.
     vigencia: Vigencia,
 }
@@ -376,6 +393,9 @@ impl Contenedores {
         self.actualizaciones.borrow_mut().clear();
         self.ultimo_compose.replace(None);
         self.borrador.replace(None);
+        self.dockerfiles.borrow_mut().clear();
+        self.peticion.replace(None);
+        self.imagen_anterior.replace(None);
         self.ocupado.set(false);
         self.dibujar_motores();
         self.dibujar();
@@ -446,6 +466,7 @@ impl Contenedores {
                 if !ficha.vigente() {
                     return;
                 }
+                let anterior = yo.imagen_anterior.take();
                 let filas = match resultado {
                     Some(Ok(filas)) => filas,
                     otro => {
@@ -469,6 +490,9 @@ impl Contenedores {
                 yo.dibujar();
                 yo.poner_resumen(&resumen);
                 yo.anunciar(if aviso.is_empty() { &resumen } else { &aviso });
+                if let Some((id, texto)) = anterior {
+                    yo.ofrecer_borrar_imagen(id, &texto);
+                }
             },
         );
     }
@@ -737,6 +761,7 @@ impl Contenedores {
                     return;
                 };
                 yo.ultimo_compose.replace(Some(ruta.clone()));
+                yo.peticion.replace(None);
                 let titulo = operaciones::titulo_arranque(&ruta);
                 let lanzada = yo.contexto.tareas.lanzar(GRUPO, &titulo, false, move |tarea| {
                     let fin = operaciones::arrancar(&*conexion, &motor, &ruta, como_root, &mut |linea| tarea.agregar(linea))?;
@@ -782,6 +807,12 @@ impl Contenedores {
         self.ocupar(false);
         let titulo = tarea.titulo();
         let marco = &self.contexto.marco;
+        let peticion = self.peticion.take();
+        let fin = Final::de(tarea.resultado());
+        if let Some(peticion) = peticion.as_ref().filter(|_| fin.actualizado) {
+            // Lo que se sabía de su imagen ya no vale.
+            self.actualizaciones.borrow_mut().remove(&peticion.id);
+        }
         if tarea.estado() != EstadoTarea::Terminada {
             self.anunciar(&format!("{titulo}: falló."));
             if tarea.conexion_perdida() {
@@ -790,21 +821,20 @@ impl Contenedores {
             dialogos::error(marco, titulo, &tarea.error().unwrap_or_default());
             return self.cargar(String::new());
         }
-        let fin = Final::de(tarea.resultado());
         if fin.ok {
-            self.cargar(fin.estado);
-            if let Some((id, texto)) = fin.imagen_anterior {
-                self.ofrecer_borrar_imagen(id, &texto);
-            }
-            return;
+            self.imagen_anterior.replace(fin.imagen_anterior);
+            return self.cargar(fin.estado);
         }
         self.anunciar(&fin.estado);
         if fin.falta_permiso {
             // El usuario no puede leer el archivo o usar Docker: se ofrece sudo.
-            if dialogos::confirmar(marco, "Permiso denegado", &pregunta_permiso(&fin.estado), "Usar root")
-                && let Some(ruta) = fin.ruta
-            {
-                return self.arrancar(ruta, true);
+            if dialogos::confirmar(marco, "Permiso denegado", &pregunta_permiso(&fin.estado), "Usar root") {
+                if let Some(ruta) = fin.ruta {
+                    return self.arrancar(ruta, true);
+                }
+                if let (Some(peticion), Some(motor)) = (peticion, self.motor_actual()) {
+                    return self.lanzar_actualizacion(motor, operaciones::Peticion { root: true, ..peticion });
+                }
             }
         } else {
             dialogos::texto_largo(marco, titulo, &fin.estado, self.panel_tarea.salida().trim());
@@ -828,6 +858,72 @@ impl Contenedores {
                 Some(Ok(mensaje)) => yo.anunciar(&mensaje),
                 Some(Err(error)) => yo.contexto.sesion.mostrar_fallo("Eliminar la imagen anterior", &error),
                 None => {}
+            },
+        );
+    }
+
+    // ---- Actualizar la imagen de un contenedor ----
+
+    fn actualizar_imagen(self: &Rc<Self>) {
+        let Some((motor, fila)) = self.preparar(T_ACTUALIZAR_IMAGEN) else {
+            return;
+        };
+        self.anunciar(&format!("Consultando el contenedor «{}» y su imagen…", fila.nombre));
+        self.ocupar(true);
+        let (yo, para_consultar, id) = (self.clone(), motor.clone(), fila.id.clone());
+        self.contexto.sesion.operar_como_root(
+            move |conexion| operaciones::info_actualizacion(conexion, Hub::global(), &para_consultar, &id),
+            move |resultado| {
+                yo.ocupar(false);
+                let info = match resultado {
+                    None => return,
+                    Some(Err(error)) => return yo.contexto.sesion.mostrar_fallo(T_ACTUALIZAR_IMAGEN, &error),
+                    Some(Ok(info)) => info,
+                };
+                yo.actualizaciones.borrow_mut().insert(fila.id.clone(), info.estado);
+                yo.dibujar();
+                let recordado = yo.dockerfiles.borrow().get(&info.nombre).cloned().unwrap_or_default();
+                let Some(peticion) = dialogos_contenedores::pedir_actualizacion(&yo.contexto, &info, &fila.id, &recordado) else {
+                    return yo.anunciar(&format!("No se actualizó «{}».", fila.nombre));
+                };
+                if let Some(dockerfile) = Dockerfile::de(&peticion) {
+                    yo.dockerfiles.borrow_mut().insert(info.nombre.clone(), dockerfile);
+                }
+                yo.lanzar_actualizacion(motor, peticion);
+            },
+        );
+    }
+
+    /// Prepara la actualización y la lanza como tarea. Lo que haga falta
+    /// preguntar (la contraseña de sudo) se pregunta antes: desde el hilo
+    /// de la tarea no se puede.
+    fn lanzar_actualizacion(self: &Rc<Self>, motor: Motor, peticion: operaciones::Peticion) {
+        if !self.libre(T_ACTUALIZAR_IMAGEN) {
+            return;
+        }
+        self.ocupar(true);
+        let (yo, para_preparar, pedida) = (self.clone(), motor.clone(), peticion.clone());
+        self.contexto.sesion.operar_como_root(
+            move |conexion| operaciones::preparar(conexion, Hub::global(), &para_preparar, pedida.clone()),
+            move |resultado| {
+                yo.ocupar(false);
+                let trabajo = match resultado {
+                    None => return yo.anunciar("Operación cancelada"),
+                    Some(Err(error)) => return yo.contexto.sesion.mostrar_fallo(T_ACTUALIZAR_IMAGEN, &error),
+                    Some(Ok(trabajo)) => trabajo,
+                };
+                let Some(conexion) = yo.contexto.sesion.conexion() else {
+                    return;
+                };
+                yo.peticion.replace(Some(peticion));
+                let lanzada = yo.contexto.tareas.lanzar(GRUPO, &trabajo.titulo(), false, move |tarea| {
+                    let fin = trabajo.correr(&*conexion, &mut |linea| tarea.agregar(linea))?;
+                    Ok(serde_json::to_value(fin).unwrap_or_default())
+                });
+                match lanzada {
+                    Ok(tarea) => yo.seguir(tarea),
+                    Err(ocupada) => dialogos::error(&yo.contexto.marco, T_ACTUALIZAR_IMAGEN, &ocupada.to_string()),
+                }
             },
         );
     }
@@ -887,6 +983,7 @@ impl Contenedores {
             Boton::Anadir => self.anadir(),
             Boton::Arrancar => self.elegir_y_arrancar(),
             Boton::Entrar => self.entrar(),
+            Boton::ActualizarImagen => self.actualizar_imagen(),
             Boton::Comprobar => self.comprobar(),
             Boton::Actualizar => {
                 if self.libre(titulo(boton)) {
@@ -898,13 +995,14 @@ impl Contenedores {
 }
 
 /// Los botones, en el orden del original.
-const BOTONES: [(Boton, &str); 8] = [
+const BOTONES: [(Boton, &str); 9] = [
     (Boton::Anadir, R_ANADIR),
     (Boton::Operar(Operacion::Eliminar), R_ELIMINAR),
     (Boton::Operar(Operacion::Detener), R_DETENER),
     (Boton::Operar(Operacion::Reiniciar), R_REINICIAR),
     (Boton::Arrancar, R_ARRANCAR),
     (Boton::Entrar, R_ENTRAR),
+    (Boton::ActualizarImagen, R_ACTUALIZAR_IMAGEN),
     (Boton::Comprobar, R_COMPROBAR),
     (Boton::Actualizar, R_ACTUALIZAR),
 ];
@@ -977,6 +1075,9 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         siguiendo: RefCell::default(),
         ultimo_compose: RefCell::default(),
         borrador: RefCell::default(),
+        dockerfiles: RefCell::default(),
+        peticion: RefCell::default(),
+        imagen_anterior: RefCell::default(),
         vigencia: Vigencia::default(),
     });
     seccion.actualizar_disponibilidad();
@@ -1040,6 +1141,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         accion(Boton::Operar(Operacion::Reiniciar), None, None),
         accion(Boton::Arrancar, None, None),
         accion(Boton::Entrar, None, None),
+        accion(Boton::ActualizarImagen, None, None),
         accion(Boton::Comprobar, None, None),
     ];
 

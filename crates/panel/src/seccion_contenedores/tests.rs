@@ -33,8 +33,11 @@ fn sin_fila_solo_se_puede_lo_que_no_la_necesita() {
 fn solo_se_detiene_o_se_entra_a_uno_en_marcha_y_solo_se_elimina_uno_detenido() {
     let en_marcha = disponibilidad(true, false, Some(&fila("Up 2 hours")), 1);
     assert!(en_marcha.detener && en_marcha.entrar && en_marcha.reiniciar && !en_marcha.eliminar);
+    // La imagen se actualiza esté en marcha o no, y hace falta elegirlo.
+    assert!(en_marcha.actualizar_imagen && !disponibilidad(true, false, None, 1).actualizar_imagen);
     let detenido = disponibilidad(true, false, Some(&fila("Exited (0) 3 days ago")), 1);
     assert!(!detenido.detener && !detenido.entrar && detenido.reiniciar && detenido.eliminar);
+    assert!(detenido.actualizar_imagen);
 }
 
 #[test]
