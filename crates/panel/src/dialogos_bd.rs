@@ -4,7 +4,7 @@
 //! `remoto::operaciones::bd`, después de volver a leer el servidor. Lo que
 //! muestran como «SQL que se ejecutará» sale de las mismas funciones.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -123,6 +123,13 @@ pub fn rotulo_campo(campo: &CampoFila) -> String {
 
 pub fn rotulo_modo(campo: &CampoFila) -> String {
     format!("Usar para {}:", campo.nombre).replace('&', "&&")
+}
+
+/// Lo que se manda de un campo de fila. Uno que no se tocó vuelve como se
+/// leyó: el control puede devolver otra cosa (saltos CRLF que pasan a LF)
+/// y eso no es un cambio.
+pub fn entrada(campo: &CampoFila, tocado: bool, modo: Modo, texto: &str) -> (Modo, String) {
+    if tocado { (modo, texto.to_owned()) } else { (campo.modo, campo.valor.clone().unwrap_or_default()) }
 }
 
 pub fn titulo_usuario(motor: &Motor) -> String {
@@ -586,7 +593,7 @@ pub fn fila(padre: &dyn WxWidget, titulo: &str, campos: &[CampoFila]) -> Option<
     let contenido = Panel::builder(&formulario).build();
     let forma = BoxSizer::builder(Orientation::Vertical).build();
 
-    let mut controles: Vec<(TextCtrl, Choice, Vec<Modo>)> = Vec::new();
+    let mut controles: Vec<(TextCtrl, Choice, Rc<Cell<bool>>)> = Vec::new();
     for campo in campos {
         let texto = con_rotulo(&contenido, &forma, &rotulo_campo(campo), || {
             let cuadro = TextCtrl::builder(&contenido).with_value(campo.valor.as_deref().unwrap_or_default());
@@ -598,16 +605,23 @@ pub fn fila(padre: &dyn WxWidget, titulo: &str, campos: &[CampoFila]) -> Option<
         }
         modo.set_selection(campo.modos.iter().position(|m| *m == campo.modo).unwrap_or(0) as u32);
         // Escribir es elegir «el valor escrito», si la columna lo admite.
+        let tocado = Rc::new(Cell::new(false));
         match campo.modos.iter().position(|m| *m == Modo::Valor) {
             Some(valor) => {
-                texto.on_text_changed(move |_| modo.set_selection(valor as u32));
+                let t = tocado.clone();
+                texto.on_text_changed(move |_| {
+                    t.set(true);
+                    modo.set_selection(valor as u32);
+                });
             }
             None => texto.enable(false),
         }
+        let t = tocado.clone();
+        modo.on_selection_changed(move |_| t.set(true));
         // El formulario sigue al foco.
         teclas::al_enfocar(&texto, move || acercar(&formulario, &texto));
         teclas::al_enfocar(&modo, move || acercar(&formulario, &modo));
-        controles.push((texto, modo, campo.modos.clone()));
+        controles.push((texto, modo, tocado));
     }
     forma.add_spacer(estilo::MARGEN);
     contenido.set_sizer(forma, true);
@@ -636,9 +650,10 @@ pub fn fila(padre: &dyn WxWidget, titulo: &str, campos: &[CampoFila]) -> Option<
     let entradas = mostrar(&dialogo, caja).then(|| {
         controles
             .iter()
-            .map(|(texto, modo, modos)| {
-                let elegido = modos.get(modo.get_selection().unwrap_or(0) as usize).copied().unwrap_or(Modo::Valor);
-                (elegido, texto.get_value())
+            .zip(campos)
+            .map(|((texto, modo, tocado), campo)| {
+                let elegido = campo.modos.get(modo.get_selection().unwrap_or(0) as usize).copied().unwrap_or(campo.modo);
+                entrada(campo, tocado.get(), elegido, &texto.get_value())
             })
             .collect()
     });

@@ -308,6 +308,8 @@ struct Bd {
 
     // --- Bases ---
     motor: Choice,
+    /// El motor con el que se está trabajando, para volver a él.
+    motor_actual: Cell<Option<u32>>,
     v_bases: Vista,
     bases: RefCell<Vec<Base>>,
     panel_tarea: PanelTarea,
@@ -466,8 +468,50 @@ impl Bd {
         true
     }
 
+    /// Marca si hay un pedido al servidor sin contestar. Mientras lo hay no
+    /// se cambia de motor ni de nivel: lo que vuelva es para lo que se ve.
+    /// Los controles no se deshabilitan, para no sacarles el foco.
+    fn ocupar(&self, ocupado: bool) {
+        self.ocupado.set(ocupado);
+    }
+
+    /// Cambió la lista de motores. Con un pedido en curso se la deja como
+    /// estaba.
+    fn al_cambiar_motor(self: &Rc<Self>) {
+        if self.ocupado.get() {
+            if let Some(anterior) = self.motor_actual.get() {
+                self.motor.set_selection(anterior);
+            }
+            return self.anunciar(OCUPADO);
+        }
+        self.elegir_motor();
+    }
+
+    /// Deja el nivel sin nada de lo que mostraba: si su carga falla, no
+    /// queda a la vista (ni se puede cambiar) lo de otra base u otra tabla.
+    fn vaciar(&self, nivel: Nivel) {
+        match nivel {
+            Nivel::Bases => self.poner_bases(Vec::new(), None, false),
+            Nivel::Tablas => self.poner_tablas(Vec::new(), None),
+            Nivel::Estructura => self.poner_columnas(Vec::new(), None),
+            Nivel::Filas => {
+                self.lectura.replace(None);
+                self.mostradas.set(0);
+                self.v_filas.lista.clear_all();
+                self.nota_binarias.show(false);
+                self.mas.show(false);
+                self.v_filas.panel.layout();
+            }
+            Nivel::Privilegios => self.poner_usuarios(Vec::new()),
+        }
+        if let Some(vista) = self.vista(nivel) {
+            vista.leyenda.set_label("");
+        }
+    }
+
     /// Pasa a `nivel` y lo carga.
     fn ir(self: &Rc<Self>, nivel: Nivel) {
+        self.vaciar(nivel);
         self.mostrar_nivel(nivel);
         if self.panel.is_shown() {
             self.enfocar();
@@ -486,6 +530,9 @@ impl Bd {
 
     /// Pasa a un nivel superior, si se acepta dejar lo que haya sin aplicar.
     fn ir_a(self: &Rc<Self>, destino: Nivel) {
+        if self.ocupado.get() {
+            return self.anunciar(OCUPADO);
+        }
         if destino != self.nivel.get() && self.puede_salir() {
             self.ir(destino);
         }
@@ -534,7 +581,7 @@ impl Bd {
         let indice = self.motor.get_selection().unwrap_or_default() as usize;
         let con_clave = acceso.clave.is_some();
         let nombre = acceso.motor.nombre.clone();
-        self.ocupado.set(true);
+        self.ocupar(true);
         let (yo, repetir) = (self.clone(), trabajo.clone());
         self.contexto.sesion.operar_como_root(
             // La falta de root sale como error de la operación, que es lo
@@ -544,7 +591,7 @@ impl Bd {
                 otro => Ok(otro),
             },
             move |resultado| {
-                yo.ocupado.set(false);
+                yo.ocupar(false);
                 let titulo = titulo_pedido(pedido);
                 let marco = &yo.contexto.marco;
                 match resultado {
@@ -664,9 +711,10 @@ impl Bd {
         self.accesos.borrow_mut().clear();
         self.detectado.set(false);
         self.motor.clear();
+        self.motor_actual.set(None);
         self.bd.replace(None);
         self.tabla.replace(None);
-        self.poner_bases(Vec::new(), None);
+        self.poner_bases(Vec::new(), None, false);
         self.usuario.set(None);
         self.originales.borrow_mut().clear();
         self.mostrar_nivel(Nivel::Bases);
@@ -828,6 +876,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         bd: RefCell::default(),
         tabla: RefCell::default(),
         motor,
+        motor_actual: Cell::new(None),
         v_bases,
         bases: RefCell::default(),
         panel_tarea,
@@ -861,7 +910,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     let s = seccion.clone();
     seccion.miga_bd.on_click(move |_| s.ir_a(Nivel::Tablas));
     let s = seccion.clone();
-    seccion.motor.on_selection_changed(move |_| s.elegir_motor());
+    seccion.motor.on_selection_changed(move |_| s.al_cambiar_motor());
 
     // En cada lista: Intro, Supr e Insert piden lo que dice su botón, y
     // Retroceso sube un nivel.
@@ -962,12 +1011,18 @@ fn pruebas(seccion: &Rc<Bd>) -> Vec<Prueba> {
             version: "16.1".to_owned(),
             es_mariadb: false,
         };
-        s.poner_motores(vec![motor.clone()]);
-        if s.motor.get_count() != 1 || s.acceso().is_none() {
+        let otro = Motor { clase: Clase::MySql, cliente: "mariadb".to_owned(), nombre: "MariaDB".to_owned(), es_mariadb: true, ..motor.clone() };
+        s.poner_motores(vec![motor.clone(), otro]);
+        if s.motor.get_count() != 2 || s.acceso().is_none_or(|a| a.motor != motor) {
             return falla("no quedó elegido el motor de ejemplo");
         }
         let base = |nombre: &str| Base { nombre: nombre.to_owned(), codificacion: "UTF8".to_owned(), intercalacion: "es_AR.UTF-8".to_owned() };
-        s.poner_bases(vec![base("tienda"), base("wiki")], Some("wiki"));
+        // Antes de que el motor conteste no se dice que no hay bases.
+        s.poner_bases(Vec::new(), None, false);
+        if !s.v_bases.leyenda.get_label().is_empty() {
+            return falla("sin haber leído las bases se dijo que no hay ninguna");
+        }
+        s.poner_bases(vec![base("tienda"), base("wiki")], Some("wiki"), true);
         if s.v_bases.lista.get_item_count() != 2 || elegida(&s.v_bases.lista) != Some(1) {
             return falla("la lista de bases no muestra las dos de ejemplo con la segunda elegida");
         }
@@ -1047,6 +1102,29 @@ fn pruebas(seccion: &Rc<Bd>) -> Vec<Prueba> {
         s.pedir(Pedido::EditarFila);
         if dialogos::anotados() != vec![("Editar fila".to_owned(), SIN_FILA.to_owned())] {
             return falla("sin elegir una fila no se pidió elegir una");
+        }
+
+        // Al entrar a un nivel no queda lo que mostraba antes: si la carga
+        // falla, no se puede editar una fila de otra tabla.
+        s.vaciar(Nivel::Filas);
+        if s.v_filas.lista.get_item_count() != 0 || s.lectura.borrow().is_some() || s.mas.is_shown() {
+            return falla("al entrar al nivel de filas quedó lo de la tabla anterior");
+        }
+        s.pedir(Pedido::EditarFila);
+        dialogos::anotados();
+        s.mostrar_nivel(Nivel::Tablas);
+        s.vaciar(Nivel::Tablas);
+        if s.v_tablas.lista.get_item_count() != 0 || !s.v_tablas.leyenda.get_label().is_empty() {
+            return falla("al entrar al nivel de tablas quedó lo de la base anterior");
+        }
+        // Con un pedido en curso no se cambia de motor ni de nivel.
+        s.ocupar(true);
+        s.ir_a(Nivel::Bases);
+        s.motor.set_selection(1);
+        s.al_cambiar_motor();
+        s.ocupar(false);
+        if s.motor.get_selection() != Some(0) || s.nivel.get() != Nivel::Tablas {
+            return falla("con un pedido en curso se pudo cambiar de motor o de nivel");
         }
 
         // Privilegios.

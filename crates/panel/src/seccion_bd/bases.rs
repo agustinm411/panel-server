@@ -47,13 +47,13 @@ impl Bd {
 
     fn detectar(self: &Rc<Self>) {
         self.detectado.set(true);
-        self.ocupado.set(true);
+        self.ocupar(true);
         self.anunciar("Buscando los motores de base de datos del servidor…");
         let yo = self.clone();
         self.contexto.sesion.operar(
             |conexion| operaciones::detectar(conexion),
             move |resultado| {
-                yo.ocupado.set(false);
+                yo.ocupar(false);
                 match resultado {
                     Ok(motores) => {
                         let ninguno = motores.is_empty();
@@ -82,6 +82,7 @@ impl Bd {
         if !motores.is_empty() {
             self.motor.set_selection(0);
         }
+        self.motor_actual.set((!motores.is_empty()).then_some(0));
         self.v_bases.leyenda.set_label(if motores.is_empty() { "No hay ningún motor de base de datos." } else { "" });
         self.accesos.replace(motores.into_iter().map(|motor| Acceso { motor, clave: None }).collect());
     }
@@ -89,7 +90,8 @@ impl Bd {
     /// Se eligió un motor: si está detenido se ofrece iniciarlo, y se leen
     /// sus bases.
     pub(super) fn elegir_motor(self: &Rc<Self>) {
-        self.poner_bases(Vec::new(), None);
+        self.poner_bases(Vec::new(), None, false);
+        self.motor_actual.set(self.motor.get_selection());
         let Some(acceso) = self.acceso() else {
             return;
         };
@@ -145,20 +147,20 @@ impl Bd {
         let aviso = aviso.to_owned();
         let elegir = elegir.or_else(|| self.base_elegida());
         self.con_motor(Pedido::Actualizar, |conexion, acceso| operaciones::bases(conexion, acceso), move |yo, bases| {
-            yo.poner_bases(bases, elegir.as_deref());
+            yo.poner_bases(bases, elegir.as_deref(), true);
             yo.anunciar(&textos::resumen_bases(&yo.bases.borrow(), &aviso));
         });
     }
 
-    pub(super) fn poner_bases(&self, bases: Vec<Base>, elegir_nombre: Option<&str>) {
+    /// Pone las bases en la lista. `leido` dice si son lo que contestó el
+    /// motor: si no, la leyenda no afirma nada.
+    pub(super) fn poner_bases(&self, bases: Vec<Base>, elegir_nombre: Option<&str>, leido: bool) {
         let lista = &self.v_bases.lista;
         lista.delete_all_items();
         agregar(lista, bases.iter().map(|b| vec![b.nombre.clone(), b.codificacion.clone(), b.intercalacion.clone()]));
         if let Some(indice) = elegir_nombre.and_then(|nombre| bases.iter().position(|b| b.nombre == nombre)) {
             elegir(lista, indice);
         }
-        // Sin motor en marcha no hay nada leído: no se dice que no hay bases.
-        let leido = self.acceso().is_some_and(|acceso| acceso.motor.activo) && !(bases.is_empty() && self.ocupado.get());
         self.v_bases.leyenda.set_label(&if leido { textos::resumen_bases(&bases, "") } else { String::new() });
         self.bases.replace(bases);
     }
@@ -372,7 +374,8 @@ impl Bd {
         self.panel_tarea.refrescar();
         let marco = &self.contexto.marco;
         let titulo = tarea.titulo();
-        let en_bases = self.nivel.get() == super::Nivel::Bases;
+        // Con otro pedido en curso no se lanza una lectura encima.
+        let en_bases = self.nivel.get() == super::Nivel::Bases && !self.ocupado.get();
         match tarea.estado() {
             Estado::Terminada => {
                 let resultado = tarea.resultado().unwrap_or_default();

@@ -58,3 +58,22 @@ fn textos_fijos() {
     assert_eq!(PREDETERMINADOS.map(|(modo, _)| modo), [Pred::Ninguno, Pred::Valor, Pred::Nulo, Pred::Expresion]);
     assert_eq!(SIN_ARCHIVO, "Elija el archivo que hay que importar.");
 }
+
+#[test]
+fn un_campo_que_no_se_toco_vuelve_tal_como_se_leyo() {
+    // El control puede devolver otra cosa que lo leído (CRLF que pasa a LF):
+    // lo que no se tocó no tiene que contar como cambio.
+    let campo = CampoFila {
+        nombre: "nota".to_owned(),
+        tipo: "text".to_owned(),
+        valor: Some("a\r\nb".to_owned()),
+        largo: true,
+        modos: vec![Modo::Valor, Modo::Nulo],
+        modo: Modo::Valor,
+    };
+    assert_eq!(entrada(&campo, false, Modo::Valor, "a\nb"), (Modo::Valor, "a\r\nb".to_owned()));
+    assert_eq!(entrada(&campo, true, Modo::Valor, "a\nb"), (Modo::Valor, "a\nb".to_owned()));
+    assert_eq!(entrada(&campo, true, Modo::Nulo, "a\nb"), (Modo::Nulo, "a\nb".to_owned()));
+    let nulo = CampoFila { valor: None, modo: Modo::Nulo, ..campo };
+    assert_eq!(entrada(&nulo, false, Modo::Valor, ""), (Modo::Nulo, String::new()));
+}
