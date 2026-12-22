@@ -67,7 +67,9 @@ fn el_texto_del_gestor_dice_que_muestra_la_columna_de_origen() {
 
 #[test]
 fn titulos_de_los_botones() {
+    assert_eq!(NOMBRE, "Gestor de paquetes");
     assert_eq!(titulo(Boton::Actualizar), "Actualizar lista");
+    assert_eq!(titulo(Boton::BuscarActualizaciones), "Buscar actualizaciones");
     assert_eq!(titulo(Boton::Operar(Operacion::Instalar)), "Instalar");
     assert_eq!(titulo(Boton::Operar(Operacion::Purgar)), "Purgar configuración");
 }

@@ -20,9 +20,9 @@ discos (reconocer cambios, ampliar, montar, desmontar, formatear) y los
 archivos del servidor (navegar, subir, descargar, copiar, mover, eliminar,
 permisos, propietario) con un editor de texto, y administra los usuarios y
 grupos (alta, modificación y baja, con vista previa del comando) y los
-programas (apt, dnf, yum y pacman: buscar, instalar, desinstalar y purgar,
-con simulación previa y salida en vivo), y comprime y descomprime en el
-servidor (tar con gzip, bzip2, xz, zstd y otros, 7z, zip y rar, con
+programas (apt, dnf, yum y pacman: buscar, instalar, desinstalar, purgar y
+actualizar, kernel incluido, con simulación previa y salida en vivo), y
+comprime y descomprime en el servidor (tar con gzip, bzip2, xz, zstd y otros, 7z, zip y rar, con
 contraseña donde el formato la admite, avance y cancelación), y administra
 las bases de datos MySQL, MariaDB y PostgreSQL del servidor (bases, tablas,
 estructura, filas, usuarios y privilegios, exportar e importar), y

@@ -214,12 +214,27 @@ pub fn confirmar_texto(padre: &dyn WxWidget, titulo: &str, encabezado: &str, tex
     if let Some(respuesta) = automatico(titulo, texto) {
         return respuesta;
     }
-    cuadro_de_texto(padre, titulo, encabezado, texto, Some(etiqueta_si))
+    cuadro_de_texto(padre, titulo, encabezado, texto, Some((etiqueta_si, "Cancelar")))
 }
 
-/// El diálogo de [`texto_largo`] y [`confirmar_texto`]. Con `etiqueta_si`
-/// tiene dos botones y devuelve si se eligió ese.
-fn cuadro_de_texto(padre: &dyn WxWidget, titulo: &str, encabezado: &str, texto: &str, etiqueta_si: Option<&str>) -> bool {
+/// Como [`texto_largo`], pero con un botón más, `etiqueta_si`, para seguir
+/// desde ahí. El botón por omisión es Cerrar.
+pub fn ofrecer_texto(padre: &dyn WxWidget, titulo: &str, encabezado: &str, texto: &str, etiqueta_si: &str) -> bool {
+    if let Some(respuesta) = automatico(titulo, texto) {
+        return respuesta;
+    }
+    cuadro_de_texto(padre, titulo, encabezado, texto, Some((etiqueta_si, "Cerrar")))
+}
+
+/// El diálogo de los tres anteriores. Con `etiquetas` (la que acepta y la
+/// que no) tiene dos botones y devuelve si se aceptó.
+fn cuadro_de_texto(
+    padre: &dyn WxWidget,
+    titulo: &str,
+    encabezado: &str,
+    texto: &str,
+    etiquetas: Option<(&str, &str)>,
+) -> bool {
     let encima = encima();
     let padre = encima.as_ref().map_or(padre, |dialogo| dialogo as &dyn WxWidget);
     let (ancho, alto) = estilo::TAMANO_DIALOGO_ANCHO;
@@ -245,11 +260,11 @@ fn cuadro_de_texto(padre: &dyn WxWidget, titulo: &str, encabezado: &str, texto: 
     );
 
     let botones = BoxSizer::builder(Orientation::Horizontal).build();
-    if let Some(etiqueta_si) = etiqueta_si {
+    if let Some((etiqueta_si, _)) = etiquetas {
         let si = Button::builder(&dialogo).with_id(ID_OK).with_label(etiqueta_si).build();
         botones.add(&si, 0, SizerFlag::Right, estilo::SEPARACION);
     }
-    let rotulo_cerrar = if etiqueta_si.is_some() { "Cancelar" } else { "Cerrar" };
+    let rotulo_cerrar = etiquetas.map_or("Cerrar", |(_, etiqueta_no)| etiqueta_no);
     let cerrar = Button::builder(&dialogo).with_id(ID_CANCEL).with_label(rotulo_cerrar).build();
     cerrar.set_default();
     botones.add(&cerrar, 0, SizerFlag::empty(), 0);
@@ -257,8 +272,8 @@ fn cuadro_de_texto(padre: &dyn WxWidget, titulo: &str, encabezado: &str, texto: 
 
     dialogo.set_sizer(caja, true);
     dialogo.set_escape_id(ID_CANCEL);
-    // En una confirmación Enter no acepta: el botón por omisión es Cancelar.
-    dialogo.set_affirmative_id(if etiqueta_si.is_some() { ID_OK } else { ID_CANCEL });
+    // En una confirmación Enter no acepta: el botón por omisión no es ese.
+    dialogo.set_affirmative_id(if etiquetas.is_some() { ID_OK } else { ID_CANCEL });
     cuadro.set_focus();
     cuadro.set_insertion_point(0);
     let _pausa = hilo::Pausa::nueva();

@@ -501,13 +501,13 @@ fn lo_que_impide_pedir_el_certificado() {
     let error = |e: &Estado, cambios: &[(&str, Valor)]| certbot_de(e, cambios).unwrap_err();
     let e = estado();
     assert_eq!(error(&e, &[("metodo_cert", t("propio"))]), "Este método no obtiene certificados con certbot.");
-    assert_eq!(error(&estado_con(&[], &[("certbot", "")]), &[]), "certbot no está instalado. Instálelo desde el Administrador de programas (paquete certbot).");
+    assert_eq!(error(&estado_con(&[], &[("certbot", "")]), &[]), "certbot no está instalado. Instálelo desde el Gestor de paquetes (paquete certbot).");
     assert_eq!(error(&e, &[("dominios_cert", t("mail"))]), "«mail» no es un nombre de dominio válido.");
     assert_eq!(error(&e, &[("email_cert", t("ana"))]), "La dirección para los avisos no es válida.");
     assert_eq!(error(&e, &[("metodo_cert", t("proxy")), ("puerto_certbot", t("80"))]), "Elija un puerto entre 1024 y 65535 para certbot.");
     let dns = |proveedor: &str| vec![("metodo_cert", t("dns")), ("proveedor_dns", t(proveedor))];
     assert_eq!(error(&e, &dns("otro")), "Elija el proveedor de DNS.");
-    assert_eq!(error(&e, &dns("ovh")), "Falta el complemento dns-ovh de certbot. Instálelo desde el Administrador de programas (paquete python3-certbot-dns-ovh).");
+    assert_eq!(error(&e, &dns("ovh")), "Falta el complemento dns-ovh de certbot. Instálelo desde el Gestor de paquetes (paquete python3-certbot-dns-ovh).");
     let con_ovh = estado_con(&[], &[("complementos", "dns-ovh")]);
     assert_eq!(error(&con_ovh, &dns("ovh")), "Falta «Application key» de OVH.");
 }

@@ -1,6 +1,7 @@
 //! Lógica del panel sin red ni interfaz: arma comandos, lee lo que el
 //! servidor contesta, valida y redacta los textos.
 
+pub mod actualizaciones;
 pub mod archivos;
 pub mod bd;
 pub mod comando;

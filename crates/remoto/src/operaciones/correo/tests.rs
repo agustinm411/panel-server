@@ -123,7 +123,7 @@ fn sin_postfix_se_dice_que_instalar() {
     assert_eq!(
         leer(&r).unwrap_err(),
         ErrorOperacion::Validacion(
-            "En el servidor no está instalado Postfix.\n\nInstálelo desde el Administrador de programas (paquetes postfix) y vuelva a esta pantalla."
+            "En el servidor no está instalado Postfix.\n\nInstálelo desde el Gestor de paquetes (paquetes postfix) y vuelva a esta pantalla."
                 .to_owned()
         )
     );

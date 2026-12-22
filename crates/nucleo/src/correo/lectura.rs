@@ -522,11 +522,11 @@ pub fn notas(e: &Estado) -> Notas {
         .iter()
         .map(|proveedor| {
             let texto = if !e.certbot {
-                format!("Certbot no está instalado. Instálelo desde el Administrador de programas (paquete certbot) junto con {}.", proveedor.paquete)
+                format!("Certbot no está instalado. Instálelo desde el Gestor de paquetes (paquete certbot) junto con {}.", proveedor.paquete)
             } else if e.complementos.iter().any(|c| c == proveedor.complemento) {
                 format!("El complemento {} está instalado.", proveedor.complemento)
             } else {
-                format!("Falta el complemento {}. Instálelo desde el Administrador de programas (paquete {}).", proveedor.complemento, proveedor.paquete)
+                format!("Falta el complemento {}. Instálelo desde el Gestor de paquetes (paquete {}).", proveedor.complemento, proveedor.paquete)
             };
             (proveedor.clave.to_owned(), texto)
         })
@@ -535,7 +535,7 @@ pub fn notas(e: &Estado) -> Notas {
     let certbot = if e.certbot {
         ""
     } else {
-        "certbot no está instalado: instálelo desde el Administrador de programas (paquete certbot) antes de obtener el certificado. "
+        "certbot no está instalado: instálelo desde el Gestor de paquetes (paquete certbot) antes de obtener el certificado. "
     };
     let automatica = if contenedor.is_some() {
         "Como el correo corre en un contenedor, el panel agrega al cron del servidor una tarea que ejecuta «certbot renew» dentro de él dos veces por \

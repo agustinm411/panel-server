@@ -232,3 +232,97 @@ fn operar_corre_como_root_y_pasa_la_salida() {
     );
     assert_eq!(r.como_root(), ["DEBIAN_FRONTEND=noninteractive LC_ALL=C apt-get purge -y -q viejo"]);
 }
+
+const INST: &str = "Inst nginx [1.0] (1.1 Debian [amd64])\nInst linux-image-6.2 (6.2 Debian [amd64])\n";
+
+fn apt_con_actualizaciones() -> Doble {
+    Doble::nuevo()
+        .con("LC_ALL=C apt-get update", &[bien("Hit:1 x\n")])
+        .con("LC_ALL=C apt-get -s dist-upgrade", &[bien(INST)])
+        .con("uname -r", &[bien("6.1\n")])
+        .con("DEBIAN_FRONTEND=noninteractive", &[bien("listo\n")])
+}
+
+#[test]
+fn buscar_actualizaciones_no_instala_nada() {
+    let r = apt_con_actualizaciones();
+    let mut dicho = Vec::new();
+    let a = buscar_actualizaciones(&r, Gestor::Apt, &mut |linea| dicho.push(linea.to_owned())).unwrap();
+    assert_eq!(a.cambios.len(), 2);
+    assert_eq!(a.kernel.as_ref().unwrap().en_uso, "6.1");
+    assert!(a.trae_kernel() && a.avisos.is_empty());
+    assert_eq!(r.como_root(), ["LC_ALL=C apt-get update -q", "LC_ALL=C apt-get -s dist-upgrade"]);
+    assert_eq!(dicho.last().unwrap(), "Actualizaciones encontradas: 2 paquetes. Incluye un kernel nuevo.");
+
+    let r = apt_con_actualizaciones().sin_root();
+    assert_eq!(
+        buscar_actualizaciones(&r, Gestor::Apt, &mut |_| {}).unwrap_err(),
+        ErrorOperacion::Remoto(ErrorRemoto::NecesitaRoot)
+    );
+    assert!(r.pedidos.borrow().is_empty());
+}
+
+#[test]
+fn si_falla_un_repositorio_se_avisa_y_se_sigue() {
+    for (fallo, aviso) in [
+        (mal("E: sin firma\n", 100), "E: sin firma"),
+        (mal("", 100), "No se pudieron actualizar los índices (código 100)."),
+        (bien("W: Failed to fetch x\n"), "W: Failed to fetch x"),
+    ] {
+        let r = Doble::nuevo()
+            .con("LC_ALL=C apt-get update", &[fallo])
+            .con("LC_ALL=C apt-get -s dist-upgrade", &[bien(INST)]);
+        let a = buscar_actualizaciones(&r, Gestor::Apt, &mut |_| {}).unwrap();
+        assert_eq!(a.avisos, [aviso]);
+        assert_eq!(a.cambios.len(), 2);
+    }
+}
+
+#[test]
+fn en_un_contenedor_no_se_pregunta_por_el_kernel() {
+    let r = apt_con_actualizaciones().en_contenedor("web");
+    let a = buscar_actualizaciones(&r, Gestor::Apt, &mut |_| {}).unwrap();
+    assert_eq!(a.kernel, None);
+    assert!(r.pedidos.borrow().iter().all(|p| !p.comando.starts_with("uname")));
+}
+
+#[test]
+fn dnf_busca_y_despues_simula() {
+    let hay = nucleo::ResultadoComando::nuevo("bash.x86_64 5.2-1 baseos\n", "", 100);
+    let tabla = nucleo::ResultadoComando::nuevo("Removing:\n viejo x86_64 1 @x 1 k\nTransaction Summary\n", "", 1);
+    let r = Doble::nuevo()
+        .con("LC_ALL=C dnf -q --refresh check-update", &[hay])
+        .con("LC_ALL=C rpm -qa", &[bien("bash\t5.1-1\tx86_64\n")])
+        .con("LC_ALL=C dnf --assumeno upgrade", &[tabla]);
+    let a = buscar_actualizaciones(&r, Gestor::Dnf, &mut |_| {}).unwrap();
+    assert_eq!((a.cambios[0].actual.as_str(), a.cambios[0].nueva.as_str()), ("5.1-1", "5.2-1"));
+    assert_eq!(a.quitados, ["viejo"]);
+
+    // Sin novedades no hace falta simular.
+    let r = Doble::nuevo()
+        .con("LC_ALL=C dnf -q --refresh check-update", &[bien("")])
+        .con("LC_ALL=C rpm -qa", &[bien("bash\t5.1-1\tx86_64\n")]);
+    assert!(!buscar_actualizaciones(&r, Gestor::Dnf, &mut |_| {}).unwrap().hay());
+    assert!(r.pedidos.borrow().iter().all(|p| !p.comando.contains("--assumeno")));
+
+    let r = Doble::nuevo()
+        .con("LC_ALL=C dnf -q --refresh check-update", &[mal("Error: sin red\n", 1)])
+        .con("LC_ALL=C rpm -qa", &[bien("bash\t5.1-1\tx86_64\n")]);
+    assert_eq!(buscar_actualizaciones(&r, Gestor::Dnf, &mut |_| {}).unwrap_err(), ErrorOperacion::fallo("Error: sin red"));
+}
+
+#[test]
+fn actualizar_corre_como_root_y_avisa_del_reinicio() {
+    let r = apt_con_actualizaciones();
+    let mut a = buscar_actualizaciones(&r, Gestor::Apt, &mut |_| {}).unwrap();
+    r.pedidos.borrow_mut().clear();
+    let fin = actualizar(&r, &a, &mut |_| {}).unwrap();
+    assert!(fin.ok && fin.encabezado.starts_with("Reinicie el servidor"));
+    assert!(fin.estado.starts_with("Actualización de paquetes: terminada correctamente. Reinicie"));
+    assert_eq!(r.como_root(), [Gestor::Apt.cmd_actualizar()]);
+
+    a.impedimento = Some("conflicto".into());
+    r.pedidos.borrow_mut().clear();
+    assert!(matches!(actualizar(&r, &a, &mut |_| {}), Err(ErrorOperacion::Validacion(_))));
+    assert!(r.pedidos.borrow().is_empty());
+}

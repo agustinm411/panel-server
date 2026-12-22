@@ -22,7 +22,7 @@ pub const TIEMPO_ARRANCAR: u64 = 1800;
 pub const YA_EXISTE: i32 = 3;
 
 pub const SIN_MOTORES: &str = "No hay ningún gestor de contenedores disponible en el servidor.\n\nPara usar esta \
-                               característica instale uno (Docker o Podman), por ejemplo desde el Administrador de programas.";
+                               característica instale uno (Docker o Podman), por ejemplo desde el Gestor de paquetes.";
 
 pub const DENTRO_DE_CONTENEDOR: &str =
     "Está dentro de un contenedor. Para volver al servidor pulse «Salir del contenedor» (Ctrl+Mayús+K).";
