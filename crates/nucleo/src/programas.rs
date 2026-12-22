@@ -1,4 +1,4 @@
-//! Administrador de programas: el filtro de la lista y los textos que se
+//! Gestor de paquetes: el filtro de la lista y los textos que se
 //! muestran. Los comandos de cada gestor están en `paquetes`.
 
 use crate::ResultadoComando;
@@ -8,7 +8,7 @@ use crate::paquetes::{Estado, Gestor, Paquete, es_critico};
 mod tests;
 
 pub const SIN_GESTOR: &str = "No se reconoció el gestor de paquetes del servidor. \
-El administrador de programas funciona con apt, dnf, yum y pacman.";
+El panel funciona con apt, dnf, yum y pacman.";
 
 /// Qué paquetes se muestran, en el orden del desplegable.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

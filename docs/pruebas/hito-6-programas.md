@@ -1,7 +1,7 @@
 # Prueba del hito 6: programas
 
-Desde este hito, al conectar hay una sección más, «Administrador de
-programas». Hace falta un servidor Linux con SSH, un usuario con `sudo` y
+Desde este hito, al conectar hay una sección más, «Gestor de
+paquetes». Hace falta un servidor Linux con SSH, un usuario con `sudo` y
 uno de estos gestores: apt, dnf, yum o pacman. Conviene probar con un
 paquete pequeño e inocuo (por ejemplo `hello`).
 
@@ -20,6 +20,8 @@ hitos. El programa se descarga igual que en el hito 1
   habilitados: si la acción no corresponde al paquete elegido, se dice por
   qué. Todo está también en el menú «Acciones». En la tabla, Supr
   desinstala.
+- «Buscar actualizaciones» (Alt+Z): busca versiones nuevas de los paquetes
+  y del kernel, sin instalar nada.
 - Tabla «Paquetes» (Alt+T): nombre, versión, estado y origen (en apt, la
   arquitectura; en los demás, el repositorio). Se muestran de a 200;
   «Mostrar más paquetes» (Alt+E) agrega otros 200 y deja el foco en el
@@ -53,6 +55,16 @@ hitos. El programa se descarga igual que en el hito 1
    resultado se muestra al terminar, y al volver la lista está al día.
 10. Sin red en el servidor (si se puede probar): la lista muestra los
     instalados y avisa «No se pudo leer el repositorio».
+11. «Buscar actualizaciones»: si hace falta se pide la contraseña de sudo.
+    Si hay actualizaciones, un diálogo pregunta si se desea actualizar todo
+    y muestra el kernel en uso, el nuevo si lo hay, y cada paquete con su
+    versión actual y la nueva. «No» (o Escape) no cambia nada.
+12. Repetir y contestar «Sí» (en un servidor de prueba): la salida se ve en
+    vivo y al terminar la lista se vuelve a leer. Si vino un kernel, se
+    avisa que hay que reiniciar; el programa no reinicia. Buscar otra vez:
+    «No hay actualizaciones disponibles», con el botón «Aceptar».
+13. Con un repositorio que no responda: el resultado lo avisa.
+14. Dentro de un contenedor: el resultado no habla del kernel.
 
 ## Qué observar con el lector de pantalla
 

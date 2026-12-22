@@ -95,6 +95,22 @@ pub fn mensaje(padre: &dyn WxWidget, titulo: &str, texto: &str) {
     aviso(padre, titulo, texto, MessageDialogStyle::IconInformation);
 }
 
+/// Un mensaje informativo cuyo botón dice «Aceptar» sea cual sea el idioma
+/// del sistema.
+pub fn aceptar(padre: &dyn WxWidget, titulo: &str, texto: &str) {
+    if automatico(titulo, texto).is_some() {
+        return;
+    }
+    let encima = encima();
+    let padre = encima.as_ref().map_or(padre, |dialogo| dialogo as &dyn WxWidget);
+    let dialogo = MessageDialog::builder(padre, texto, titulo)
+        .with_style(MessageDialogStyle::OK | MessageDialogStyle::IconInformation)
+        .build();
+    dialogo.set_ok_cancel_labels("Aceptar", "Cancelar");
+    let _pausa = hilo::Pausa::nueva();
+    dialogo.show_modal();
+}
+
 /// Un mensaje de error con un solo botón.
 pub fn error(padre: &dyn WxWidget, titulo: &str, texto: &str) {
     aviso(padre, titulo, texto, MessageDialogStyle::IconError);
@@ -214,12 +230,27 @@ pub fn confirmar_texto(padre: &dyn WxWidget, titulo: &str, encabezado: &str, tex
     if let Some(respuesta) = automatico(titulo, texto) {
         return respuesta;
     }
-    cuadro_de_texto(padre, titulo, encabezado, texto, Some(etiqueta_si))
+    cuadro_de_texto(padre, titulo, encabezado, texto, Some((etiqueta_si, "Cancelar")))
 }
 
-/// El diálogo de [`texto_largo`] y [`confirmar_texto`]. Con `etiqueta_si`
-/// tiene dos botones y devuelve si se eligió ese.
-fn cuadro_de_texto(padre: &dyn WxWidget, titulo: &str, encabezado: &str, texto: &str, etiqueta_si: Option<&str>) -> bool {
+/// Una pregunta de sí o no con un texto largo para leer antes de contestar.
+/// El botón por omisión es No, y cerrar el diálogo es decir que no.
+pub fn si_no_texto(padre: &dyn WxWidget, titulo: &str, pregunta: &str, texto: &str) -> bool {
+    if let Some(respuesta) = automatico(titulo, texto) {
+        return respuesta;
+    }
+    cuadro_de_texto(padre, titulo, pregunta, texto, Some(("Sí", "No")))
+}
+
+/// El diálogo de los tres anteriores. Con `etiquetas` (la que acepta y la
+/// que no) tiene dos botones y devuelve si se aceptó.
+fn cuadro_de_texto(
+    padre: &dyn WxWidget,
+    titulo: &str,
+    encabezado: &str,
+    texto: &str,
+    etiquetas: Option<(&str, &str)>,
+) -> bool {
     let encima = encima();
     let padre = encima.as_ref().map_or(padre, |dialogo| dialogo as &dyn WxWidget);
     let (ancho, alto) = estilo::TAMANO_DIALOGO_ANCHO;
@@ -245,11 +276,11 @@ fn cuadro_de_texto(padre: &dyn WxWidget, titulo: &str, encabezado: &str, texto: 
     );
 
     let botones = BoxSizer::builder(Orientation::Horizontal).build();
-    if let Some(etiqueta_si) = etiqueta_si {
+    if let Some((etiqueta_si, _)) = etiquetas {
         let si = Button::builder(&dialogo).with_id(ID_OK).with_label(etiqueta_si).build();
         botones.add(&si, 0, SizerFlag::Right, estilo::SEPARACION);
     }
-    let rotulo_cerrar = if etiqueta_si.is_some() { "Cancelar" } else { "Cerrar" };
+    let rotulo_cerrar = etiquetas.map_or("Cerrar", |(_, etiqueta_no)| etiqueta_no);
     let cerrar = Button::builder(&dialogo).with_id(ID_CANCEL).with_label(rotulo_cerrar).build();
     cerrar.set_default();
     botones.add(&cerrar, 0, SizerFlag::empty(), 0);
@@ -257,8 +288,8 @@ fn cuadro_de_texto(padre: &dyn WxWidget, titulo: &str, encabezado: &str, texto: 
 
     dialogo.set_sizer(caja, true);
     dialogo.set_escape_id(ID_CANCEL);
-    // En una confirmación Enter no acepta: el botón por omisión es Cancelar.
-    dialogo.set_affirmative_id(if etiqueta_si.is_some() { ID_OK } else { ID_CANCEL });
+    // En una confirmación Enter no acepta: el botón por omisión no es ese.
+    dialogo.set_affirmative_id(if etiquetas.is_some() { ID_OK } else { ID_CANCEL });
     cuadro.set_focus();
     cuadro.set_insertion_point(0);
     let _pausa = hilo::Pausa::nueva();

@@ -1,5 +1,6 @@
-//! Sección «Administrador de programas»: la lista de paquetes con búsqueda
-//! y filtro, los detalles, e instalar, desinstalar y purgar.
+//! Sección «Gestor de paquetes»: la lista de paquetes con búsqueda y
+//! filtro, los detalles, instalar, desinstalar y purgar, y buscar e
+//! instalar actualizaciones.
 //!
 //! La lista completa (decenas de miles de paquetes) queda en memoria; se
 //! muestran las coincidencias de a tramos. Cargar la lista y operar son
@@ -11,13 +12,15 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
+use nucleo::actualizaciones::{self, Actualizaciones};
 use nucleo::paquetes::Estado as EstadoPaquete;
 use nucleo::programas::{self as logica, Accion as Operacion, Modo};
+use remoto::conexion::Conexion;
 use remoto::error::ErrorRemoto;
 use remoto::operaciones::programas::{self as operaciones, Lista, Previa};
 use remoto::operaciones::Remoto;
-use remoto::tareas::{Estado, Tarea};
-use serde_json::json;
+use remoto::tareas::{ErrorTarea, Estado, Tarea};
+use serde_json::{Value, json};
 use wxdragon::keycode::{WXK_DELETE, WXK_NUMPAD_ENTER, WXK_RETURN};
 use wxdragon::prelude::*;
 
@@ -30,7 +33,7 @@ use crate::{dialogos, estilo, teclas};
 #[cfg(test)]
 mod tests;
 
-pub const NOMBRE: &str = "Administrador de programas";
+pub const NOMBRE: &str = "Gestor de paquetes";
 
 const GRUPO: &str = "paquetes";
 /// Cuántas filas se agregan a la tabla por vez.
@@ -46,6 +49,7 @@ const R_INSTALAR: &str = "&Instalar";
 const R_DESINSTALAR: &str = "&Desinstalar";
 const R_PURGAR: &str = "&Purgar configuración";
 const R_ACTUALIZAR: &str = "Act&ualizar lista";
+const R_NOVEDADES: &str = "Buscar actuali&zaciones";
 const R_TABLA: &str = "Paque&tes:";
 const R_MAS: &str = "Mostrar más paqu&etes";
 const R_DETALLE: &str = "Info&rmación del paquete:";
@@ -58,6 +62,7 @@ pub const ROTULOS: &[&str] = &[
     R_DESINSTALAR,
     R_PURGAR,
     R_ACTUALIZAR,
+    R_NOVEDADES,
     R_TABLA,
     R_MAS,
     R_DETALLE,
@@ -78,12 +83,14 @@ const SIN_LISTA: &str = "La lista de paquetes todavía no está cargada.";
 pub enum Boton {
     Operar(Operacion),
     Actualizar,
+    BuscarActualizaciones,
 }
 
 pub fn titulo(boton: Boton) -> &'static str {
     match boton {
         Boton::Operar(operacion) => operacion.titulo(),
         Boton::Actualizar => "Actualizar lista",
+        Boton::BuscarActualizaciones => actualizaciones::TITULO_BUSQUEDA,
     }
 }
 
@@ -140,6 +147,8 @@ struct Programas {
     lista: RefCell<Option<Arc<Lista>>>,
     /// Por dónde entrega la lista la tarea que la carga.
     recibida: Arc<Mutex<Option<Lista>>>,
+    /// Por dónde entrega lo suyo la tarea que busca actualizaciones.
+    encontradas: Arc<Mutex<Option<Actualizaciones>>>,
     /// Posiciones en la lista de lo que pasa el filtro.
     visibles: RefCell<Vec<usize>>,
     /// Cuántas de las visibles están en la tabla.
@@ -158,6 +167,8 @@ struct Programas {
     epoca: Cell<u64>,
     /// La época en que se pidió la lista que se está cargando.
     epoca_carga: Cell<u64>,
+    /// La época en que se pidió buscar actualizaciones.
+    epoca_busqueda: Cell<u64>,
     /// Solo vale la respuesta del último detalle pedido.
     vigencia: Vigencia,
     espera_detalle: Reloj<Panel>,
@@ -401,9 +412,11 @@ impl Programas {
         self.panel_tarea.refrescar();
         let titulo = tarea.titulo();
         let es_carga = titulo == TITULO_CARGA;
+        // Cargar y buscar actualizaciones solo leen.
+        let solo_lee = es_carga || titulo == actualizaciones::TITULO_BUSQUEDA;
         if tarea.estado() != Estado::Terminada {
             self.anunciar(&format!("{titulo}: falló."));
-            if !es_carga {
+            if !solo_lee {
                 // Pudo quedar a medias: lo que se mostraba ya no vale.
                 self.olvidar();
             }
@@ -411,7 +424,7 @@ impl Programas {
                 self.contexto.sesion.mostrar_error(titulo, &ErrorRemoto::ConexionPerdida);
             } else {
                 dialogos::error(&self.contexto.marco, titulo, &tarea.error().unwrap_or_default());
-                if !es_carga {
+                if !solo_lee {
                     self.cargar();
                 }
             }
@@ -428,7 +441,10 @@ impl Programas {
             self.anunciar(&format!("{} {}", texto_gestor(self.lista.borrow().as_deref()), self.texto_leyenda()));
             return;
         }
-        // Una instalación o desinstalación: se cuenta cómo fue, con la
+        if titulo == actualizaciones::TITULO_BUSQUEDA {
+            return self.mostrar_actualizaciones();
+        }
+        // Una instalación, desinstalación o actualización: se cuenta cómo fue, con la
         // salida completa, y la lista se vuelve a leer porque cambió
         // (aunque haya fallado: puede haber quedado a medias).
         let resultado = tarea.resultado().unwrap_or_default();
@@ -439,19 +455,20 @@ impl Programas {
         self.cargar();
     }
 
-    /// Lanza la instalación, desinstalación o purga ya confirmada. Antes
-    /// eleva la sesión si hace falta.
-    fn lanzar(self: &Rc<Self>, operacion: Operacion, nombre: String) {
-        let Some(lista) = self.lista.borrow().clone() else {
-            return dialogos::mensaje(&self.contexto.marco, operacion.titulo(), SIN_LISTA);
-        };
+    /// Lanza una tarea del grupo como root. Antes eleva la sesión si hace
+    /// falta.
+    fn lanzar_como_root(
+        self: &Rc<Self>,
+        titulo: &'static str,
+        titulo_tarea: String,
+        trabajo: impl FnOnce(&Conexion, &Tarea) -> Result<Value, ErrorTarea> + Send + 'static,
+    ) {
         self.ocupado.set(true);
         let yo = self.clone();
         self.contexto.sesion.operar_como_root(
             |conexion| Ok(Remoto::exigir_root(conexion)?),
             move |resultado| {
                 yo.ocupado.set(false);
-                let titulo = operacion.titulo();
                 match resultado {
                     None => return yo.anunciar("Operación cancelada"),
                     Some(Err(error)) => return yo.contexto.sesion.mostrar_fallo(titulo, &error),
@@ -460,18 +477,74 @@ impl Programas {
                 let Some(conexion) = yo.contexto.sesion.conexion() else {
                     return;
                 };
-                let titulo_tarea = logica::titulo_operacion(operacion, &nombre);
-                let lanzada = yo.contexto.tareas.lanzar(GRUPO, &titulo_tarea, false, move |tarea| {
-                    let fin =
-                        operaciones::operar(&*conexion, &lista, operacion, &nombre, &mut |linea| tarea.agregar(linea))?;
-                    Ok(json!({ "ok": fin.ok, "estado": fin.estado, "encabezado": fin.encabezado }))
-                });
+                let lanzada =
+                    yo.contexto.tareas.lanzar(GRUPO, &titulo_tarea, false, move |tarea| trabajo(&conexion, tarea));
                 match lanzada {
                     Ok(tarea) => yo.seguir(tarea),
                     Err(ocupada) => dialogos::error(&yo.contexto.marco, titulo, &ocupada.to_string()),
                 }
             },
         );
+    }
+
+    /// Lanza la instalación, desinstalación o purga ya confirmada.
+    fn lanzar(self: &Rc<Self>, operacion: Operacion, nombre: String) {
+        let Some(lista) = self.lista.borrow().clone() else {
+            return dialogos::mensaje(&self.contexto.marco, operacion.titulo(), SIN_LISTA);
+        };
+        let titulo_tarea = logica::titulo_operacion(operacion, &nombre);
+        self.lanzar_como_root(operacion.titulo(), titulo_tarea, move |conexion, tarea| {
+            let fin = operaciones::operar(conexion, &lista, operacion, &nombre, &mut |linea| tarea.agregar(linea))?;
+            Ok(json!({ "ok": fin.ok, "estado": fin.estado, "encabezado": fin.encabezado }))
+        });
+    }
+
+    /// Busca actualizaciones de los paquetes y del kernel, sin instalarlas.
+    fn buscar_actualizaciones(self: &Rc<Self>) {
+        let titulo = actualizaciones::TITULO_BUSQUEDA;
+        if !self.libre(titulo) {
+            return;
+        }
+        let Some(gestor) = self.lista.borrow().as_ref().map(|lista| lista.gestor) else {
+            return dialogos::mensaje(&self.contexto.marco, titulo, SIN_LISTA);
+        };
+        self.epoca_busqueda.set(self.epoca.get());
+        let encontradas = self.encontradas.clone();
+        self.lanzar_como_root(titulo, titulo.to_owned(), move |conexion, tarea| {
+            let halladas = operaciones::buscar_actualizaciones(conexion, gestor, &mut |linea| tarea.agregar(linea))?;
+            let resumen = halladas.resumen();
+            *encontradas.lock().unwrap_or_else(|e| e.into_inner()) = Some(halladas);
+            Ok(json!({ "resumen": resumen }))
+        });
+    }
+
+    /// Si hay actualizaciones pregunta si se instalan; si no, lo dice.
+    fn mostrar_actualizaciones(self: &Rc<Self>) {
+        let halladas = self.encontradas.lock().unwrap_or_else(|e| e.into_inner()).take();
+        // Lo de otro servidor o de otro contenedor no sirve en este.
+        let Some(halladas) = halladas.filter(|_| self.epoca_busqueda.get() == self.epoca.get()) else {
+            return;
+        };
+        let (marco, titulo) = (&self.contexto.marco, actualizaciones::TITULO_BUSQUEDA);
+        let resumen = halladas.resumen();
+        self.anunciar(&resumen);
+        if halladas.impedimento.is_some() {
+            return dialogos::texto_largo(marco, titulo, &resumen, &halladas.texto());
+        }
+        if !halladas.hay() {
+            return dialogos::aceptar(marco, titulo, &halladas.sin_novedades());
+        }
+        if !dialogos::si_no_texto(marco, titulo, &halladas.pregunta(), &halladas.detalle()) {
+            return self.anunciar("Operación cancelada");
+        }
+        // Mientras se decidía pudo empezar otra operación.
+        if !self.libre(titulo) {
+            return;
+        }
+        self.lanzar_como_root(titulo, actualizaciones::TITULO_TAREA.to_owned(), move |conexion, tarea| {
+            let fin = operaciones::actualizar(conexion, &halladas, &mut |linea| tarea.agregar(linea))?;
+            Ok(json!({ "ok": fin.ok, "estado": fin.estado, "encabezado": fin.encabezado }))
+        });
     }
 
     fn operar(self: &Rc<Self>, operacion: Operacion) {
@@ -537,6 +610,7 @@ impl Programas {
         match boton {
             Boton::Operar(operacion) => self.operar(operacion),
             Boton::Actualizar => self.cargar(),
+            Boton::BuscarActualizaciones => self.buscar_actualizaciones(),
         }
     }
 
@@ -554,11 +628,12 @@ impl Programas {
     }
 }
 
-const BOTONES: [(Boton, &str); 4] = [
+const BOTONES: [(Boton, &str); 5] = [
     (Boton::Operar(Operacion::Instalar), R_INSTALAR),
     (Boton::Operar(Operacion::Desinstalar), R_DESINSTALAR),
     (Boton::Operar(Operacion::Purgar), R_PURGAR),
     (Boton::Actualizar, R_ACTUALIZAR),
+    (Boton::BuscarActualizaciones, R_NOVEDADES),
 ];
 
 pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
@@ -635,6 +710,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         panel_tarea,
         lista: RefCell::default(),
         recibida: Arc::default(),
+        encontradas: Arc::default(),
         visibles: RefCell::default(),
         mostrados: Cell::new(0),
         recordado: RefCell::default(),
@@ -643,6 +719,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         siguiendo: RefCell::default(),
         epoca: Cell::new(0),
         epoca_carga: Cell::new(0),
+        epoca_busqueda: Cell::new(0),
         vigencia: Vigencia::default(),
         // Del panel y no de la ventana: se van con la sección.
         espera_detalle: Reloj::nuevo(&panel),
@@ -724,6 +801,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     };
     let acciones = vec![
         accion(Boton::Actualizar, Some("F5")),
+        accion(Boton::BuscarActualizaciones, None),
         accion(Boton::Operar(Operacion::Instalar), None),
         accion(Boton::Operar(Operacion::Desinstalar), None),
         accion(Boton::Operar(Operacion::Purgar), None),
@@ -770,6 +848,35 @@ fn pruebas(seccion: &Rc<Programas>) -> Vec<Prueba> {
         s.pedir(Boton::Operar(Operacion::Instalar));
         if dialogos::anotados() != vec![("Instalar".to_owned(), SIN_LISTA.to_owned())] {
             return Err("sin lista se pudo pedir una instalación".into());
+        }
+        s.pedir(Boton::BuscarActualizaciones);
+        if dialogos::anotados() != vec![("Buscar actualizaciones".to_owned(), SIN_LISTA.to_owned())] {
+            return Err("sin lista se pudieron buscar actualizaciones".into());
+        }
+
+        // Sin novedades solo se informa; con novedades se pregunta.
+        dialogos::automatizar(false);
+        for (cambios, dicho) in [
+            (Vec::new(), "No hay actualizaciones disponibles."),
+            (
+                vec![actualizaciones::Cambio { nombre: "hello".into(), actual: "1".into(), nueva: "2".into() }],
+                "Paquetes (1):\n  hello: de 1 a 2",
+            ),
+        ] {
+            let halladas = Actualizaciones {
+                gestor: nucleo::paquetes::Gestor::Apt,
+                cambios,
+                quitados: Vec::new(),
+                kernel: None,
+                avisos: Vec::new(),
+                impedimento: None,
+            };
+            s.epoca_busqueda.set(s.epoca.get());
+            *s.encontradas.lock().unwrap_or_else(|e| e.into_inner()) = Some(halladas);
+            s.mostrar_actualizaciones();
+            if dialogos::anotados() != vec![("Buscar actualizaciones".to_owned(), dicho.to_owned())] {
+                return Err("el resultado de buscar actualizaciones no es el esperado".into());
+            }
         }
 
         s.lista.replace(Some(Arc::new(lista_de_ejemplo())));

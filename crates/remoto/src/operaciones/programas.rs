@@ -1,8 +1,9 @@
-//! Administrador de programas: lo que se le pide al servidor.
+//! Gestor de paquetes: lo que se le pide al servidor.
 //!
 //! Los comandos de cada gestor y la lectura de sus salidas son de
 //! `nucleo::paquetes`; los textos, de `nucleo::programas`.
 
+use nucleo::actualizaciones::{self, Actualizaciones, Lectura};
 use nucleo::paquetes::{self, Gestor, Paquete};
 use nucleo::programas::{self as logica, Accion, Simulacion};
 
@@ -16,6 +17,7 @@ pub const TIEMPO_DETECCION: u64 = 30;
 pub const TIEMPO_LISTA: u64 = 300;
 pub const TIEMPO_DETALLE: u64 = 60;
 pub const TIEMPO_OPERACION: u64 = 1800;
+pub const TIEMPO_BUSQUEDA: u64 = 600;
 
 /// Todos los paquetes del servidor, instalados y del repositorio.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -173,4 +175,81 @@ pub fn operar(
         estado: logica::estado_operacion(&logica::titulo_operacion(accion, nombre), resultado.ok()),
         encabezado: logica::encabezado_operacion(&resultado),
     })
+}
+
+/// Busca actualizaciones de los paquetes y del kernel. No instala nada.
+pub fn buscar_actualizaciones(
+    r: &dyn Remoto,
+    gestor: Gestor,
+    al_llegar: &mut dyn FnMut(&str),
+) -> Result<Actualizaciones, ErrorOperacion> {
+    r.exigir_root()?;
+    let mut avisos = Vec::new();
+    if let Some(comando) = gestor.cmd_refrescar() {
+        al_llegar("Consultando los repositorios...");
+        // En vivo solo quedan las últimas líneas: los fallos se juntan al pasar.
+        let mut dicho: Vec<String> = Vec::new();
+        let resultado = r.correr_en_vivo(comando, true, TIEMPO_BUSQUEDA, &mut |linea| {
+            dicho.push(linea.to_owned());
+            al_llegar(linea);
+        })?;
+        avisos = actualizaciones::fallos_repositorio(dicho.iter().map(String::as_str).chain(resultado.stderr.lines()));
+        // Se sigue con los índices que haya, pero diciéndolo.
+        if !resultado.ok() && avisos.is_empty() {
+            avisos.push(format!("No se pudieron actualizar los índices (código {}).", resultado.estado));
+        }
+    }
+    al_llegar("Calculando qué se puede actualizar...");
+    let resultado = r.correr(gestor.cmd_buscar_actualizaciones(), true, None, TIEMPO_BUSQUEDA)?;
+    let lectura = match gestor {
+        Gestor::Apt => actualizaciones::leer_apt(&resultado),
+        Gestor::Pacman => actualizaciones::leer_pacman(&resultado).map_err(ErrorOperacion::fallo)?,
+        Gestor::Dnf | Gestor::Yum => {
+            let instalados = primera_salida(r, &gestor.cmds_instalados())?;
+            let cambios =
+                actualizaciones::leer_check_update(&resultado, &instalados).map_err(ErrorOperacion::fallo)?;
+            avisos = actualizaciones::fallos_repositorio(resultado.stderr.lines());
+            match gestor.cmd_simular_actualizacion() {
+                Some(comando) if !cambios.is_empty() => {
+                    actualizaciones::leer_transaccion(&r.correr(comando, true, None, TIEMPO_BUSQUEDA)?, cambios)
+                }
+                _ => Lectura { cambios, ..Lectura::default() },
+            }
+        }
+    };
+    let kernel = match r.nombre_contenedor() {
+        Some(_) => None,
+        None => {
+            let resultado = r.correr(actualizaciones::CMD_KERNEL, false, None, TIEMPO_DETECCION)?;
+            Some(actualizaciones::leer_kernel(&resultado.stdout))
+        }
+    };
+    let Lectura { cambios, quitados, impedimento } = lectura;
+    let encontradas = Actualizaciones { gestor, cambios, quitados, kernel, avisos, impedimento };
+    al_llegar(&encontradas.resumen());
+    Ok(encontradas)
+}
+
+/// Instala todas las actualizaciones, entregando la salida mientras llega.
+pub fn actualizar(
+    r: &dyn Remoto,
+    encontradas: &Actualizaciones,
+    al_llegar: &mut dyn FnMut(&str),
+) -> Result<Fin, ErrorOperacion> {
+    if !encontradas.se_puede() {
+        return Err(ErrorOperacion::Validacion(encontradas.resumen()));
+    }
+    r.exigir_root()?;
+    al_llegar("Actualizando los paquetes. Esto puede tardar varios minutos...");
+    let resultado = r.correr_en_vivo(encontradas.gestor.cmd_actualizar(), true, TIEMPO_OPERACION, al_llegar)?;
+    let mut fin = Fin {
+        ok: resultado.ok(),
+        estado: logica::estado_operacion(actualizaciones::TITULO_TAREA, resultado.ok()),
+        encabezado: logica::encabezado_operacion(&resultado),
+    };
+    if fin.ok && encontradas.trae_kernel() {
+        fin.estado = format!("{}. {}", fin.estado, actualizaciones::AVISO_REINICIO);
+        fin.encabezado = format!("{} {}", actualizaciones::AVISO_REINICIO, fin.encabezado);
+    }
+    Ok(fin)
 }

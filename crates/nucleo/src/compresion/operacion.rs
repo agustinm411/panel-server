@@ -12,7 +12,7 @@ mod tests;
 
 pub const SIN_MOTORES: &str = "No hay ningún motor de compresión disponible en el servidor.\n\nPara usar esta \
                                característica instale alguno (tar con gzip, xz, zstd, 7-Zip o zip), por ejemplo \
-                               desde el Administrador de programas.";
+                               desde el Gestor de paquetes.";
 
 /// Lo que se va a hacer. La contraseña no forma parte: viaja aparte y
 /// nunca entra en un comando.

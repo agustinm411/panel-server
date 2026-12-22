@@ -6,7 +6,7 @@ use super::motor::{Base, Motor, validar_nombre};
 pub const TIEMPO_DETECCION: u64 = 30;
 
 pub const SIN_MOTORES: &str = "No hay ningún motor de base de datos disponible en el servidor.\n\nPara usar esta característica \
-    instale uno (MySQL, MariaDB o PostgreSQL), por ejemplo desde el Administrador de programas.";
+    instale uno (MySQL, MariaDB o PostgreSQL), por ejemplo desde el Gestor de paquetes.";
 
 pub fn con_aviso(aviso: &str, texto: &str) -> String {
     if aviso.is_empty() { texto.to_owned() } else { format!("{aviso} {texto}") }

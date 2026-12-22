@@ -49,10 +49,10 @@ fn lo_que_falta_instalar() {
     assert_eq!(e.faltan(), ["Postfix", "Dovecot"]);
     assert_eq!(
         e.sin_servicios().unwrap(),
-        "En el servidor no está instalado Postfix ni Dovecot.\n\nInstálelo desde el Administrador de programas (paquetes postfix, dovecot-imapd y dovecot-lmtpd, o dovecot) y vuelva a esta pantalla."
+        "En el servidor no está instalado Postfix ni Dovecot.\n\nInstálelo desde el Gestor de paquetes (paquetes postfix, dovecot-imapd y dovecot-lmtpd, o dovecot) y vuelva a esta pantalla."
     );
     let e = Estado::leer(&salida(&[("dovecot", "")]), None);
-    assert!(e.sin_servicios().unwrap().contains("instalado Dovecot.\n\nInstálelo desde el Administrador de programas (paquetes dovecot-imapd y dovecot-lmtpd, o dovecot)"));
+    assert!(e.sin_servicios().unwrap().contains("instalado Dovecot.\n\nInstálelo desde el Gestor de paquetes (paquetes dovecot-imapd y dovecot-lmtpd, o dovecot)"));
     let vacio = Estado::leer("", None);
     assert_eq!((vacio.tipo_tabla.as_str(), vacio.version, vacio.version_postfix), ("hash", "2.3", (0, 0)));
 }
@@ -295,7 +295,7 @@ fn notas_con_lo_detectado() {
     );
     assert_eq!(n.texto("estado_complemento", &v), "El complemento dns-cloudflare está instalado.");
     v.poner_texto("proveedor_dns", "ovh");
-    assert_eq!(n.texto("estado_complemento", &v), "Falta el complemento dns-ovh. Instálelo desde el Administrador de programas (paquete python3-certbot-dns-ovh).");
+    assert_eq!(n.texto("estado_complemento", &v), "Falta el complemento dns-ovh. Instálelo desde el Gestor de paquetes (paquete python3-certbot-dns-ovh).");
     assert_eq!(
         n.texto("certificado_en_uso", &v),
         "Postfix y Dovecot usan el certificado /etc/letsencrypt/live/mail.ejemplo.com/fullchain.pem. Se elige en la pestaña Certificados."
@@ -321,9 +321,9 @@ fn notas_sin_certbot_y_en_contenedor() {
     let v = leer_valores(&e);
     assert_eq!(
         n.texto("renovacion", &v),
-        "certbot no está instalado: instálelo desde el Administrador de programas (paquete certbot) antes de obtener el certificado. El panel agrega una tarea de cron que ejecuta «certbot renew» dos veces por día, y un script que recarga Postfix y Dovecot después de cada renovación."
+        "certbot no está instalado: instálelo desde el Gestor de paquetes (paquete certbot) antes de obtener el certificado. El panel agrega una tarea de cron que ejecuta «certbot renew» dos veces por día, y un script que recarga Postfix y Dovecot después de cada renovación."
     );
-    assert_eq!(n.texto("estado_complemento", &v), "Certbot no está instalado. Instálelo desde el Administrador de programas (paquete certbot) junto con python3-certbot-dns-cloudflare.");
+    assert_eq!(n.texto("estado_complemento", &v), "Certbot no está instalado. Instálelo desde el Gestor de paquetes (paquete certbot) junto con python3-certbot-dns-cloudflare.");
     assert_eq!(n.texto("certificado_en_uso", &v), "Todavía no hay un certificado configurado: elíjalo en la pestaña Certificados.");
 
     let mut e = Estado::leer(BASE, Some(EnContenedor { id: "abc".into(), nombre: "correo".into(), docker: "docker".into(), sudo: true }));

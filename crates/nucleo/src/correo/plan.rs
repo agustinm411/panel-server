@@ -865,7 +865,7 @@ pub fn preparar_certificado(e: &Estado, v: &Valores) -> Result<Certbot, String> 
         return Err("Este método no obtiene certificados con certbot.".to_owned());
     }
     if !e.certbot {
-        return Err("certbot no está instalado. Instálelo desde el Administrador de programas (paquete certbot).".to_owned());
+        return Err("certbot no está instalado. Instálelo desde el Gestor de paquetes (paquete certbot).".to_owned());
     }
     if let Some(problema) = certificados::validar_dominios(v.texto("dominios_cert"), metodo == "dns") {
         return Err(problema);
@@ -884,7 +884,7 @@ pub fn preparar_certificado(e: &Estado, v: &Valores) -> Result<Certbot, String> 
         let p = certificados::proveedor(v.texto("proveedor_dns")).ok_or("Elija el proveedor de DNS.")?;
         if !e.complementos.iter().any(|c| c == p.complemento) {
             return Err(format!(
-                "Falta el complemento {} de certbot. Instálelo desde el Administrador de programas (paquete {}).",
+                "Falta el complemento {} de certbot. Instálelo desde el Gestor de paquetes (paquete {}).",
                 p.complemento, p.paquete
             ));
         }
