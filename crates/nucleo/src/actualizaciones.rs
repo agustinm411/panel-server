@@ -13,7 +13,6 @@ use crate::paquetes::{Gestor, es_critico, nombre_valido};
 mod tests;
 
 pub const TITULO_BUSQUEDA: &str = "Buscar actualizaciones";
-pub const TITULO_ACTUALIZAR: &str = "Actualizar todo";
 pub const TITULO_TAREA: &str = "Actualización de paquetes";
 
 /// Un paquete que cambiaría. Sin versión actual, es uno que se agrega.
@@ -392,7 +391,7 @@ impl Actualizaciones {
         }
         if !self.hay() {
             return if self.avisos.is_empty() {
-                "No hay actualizaciones: el sistema está al día.".to_owned()
+                "No hay actualizaciones disponibles.".to_owned()
             } else {
                 "No se encontraron actualizaciones, pero la búsqueda no fue completa.".to_owned()
             };
@@ -436,19 +435,44 @@ impl Actualizaciones {
         partes.join("\n\n")
     }
 
-    /// La pregunta antes de actualizar.
-    pub fn confirmacion(&self) -> String {
+    /// Lo que se dice cuando no hay nada para instalar: el resumen y, si
+    /// los hay, los problemas de la búsqueda y el reinicio pendiente.
+    pub fn sin_novedades(&self) -> String {
+        let mut mensaje = self.resumen();
+        if !self.avisos.is_empty() {
+            mensaje += &format!("\n\n{}", self.avisos.join("\n"));
+        }
+        if self.kernel.as_ref().is_some_and(|k| k.reinicio) {
+            mensaje += "\n\nEl sistema tiene pendiente un reinicio.";
+        }
+        mensaje
+    }
+
+    /// La pregunta que se hace si se puede actualizar.
+    pub fn pregunta(&self) -> String {
+        format!("{} ¿Desea actualizar todo?", self.resumen())
+    }
+
+    /// Lo que acompaña a la pregunta: primero lo que hay que saber antes de
+    /// contestar y después la lista.
+    pub fn detalle(&self) -> String {
+        let mut partes = self.advertencias();
+        partes.push(self.texto());
+        partes.join("\n\n")
+    }
+
+    fn advertencias(&self) -> Vec<String> {
         let nuevos = self.cambios.iter().filter(|c| c.actual.is_empty()).count();
-        let mut mensaje = format!("¿Confirma la actualización de {}?", cuantos(self.cambios.len()));
+        let mut partes = Vec::new();
         if nuevos > 0 {
-            mensaje += &format!("\n\nDe ellos, {nuevos} {} al sistema.", if nuevos == 1 { "se agrega" } else { "se agregan" });
+            partes.push(format!("De ellos, {nuevos} {} al sistema.", if nuevos == 1 { "se agrega" } else { "se agregan" }));
         }
         if !self.quitados.is_empty() {
             let primeros: Vec<&str> = self.quitados.iter().take(10).map(String::as_str).collect();
             let resto = self.quitados.len() - primeros.len();
             let resto = if resto > 0 { format!(" y {resto} más") } else { String::new() };
             let verbo = if self.quitados.len() == 1 { "Se quita" } else { "Se quitan" };
-            mensaje += &format!("\n\n{verbo} {}: {}{resto}.", cuantos(self.quitados.len()), primeros.join(", "));
+            partes.push(format!("{verbo} {}: {}{resto}.", cuantos(self.quitados.len()), primeros.join(", ")));
         }
         // Una versión vieja que se va porque entra la nueva no es un riesgo.
         let criticos: Vec<&str> = self
@@ -459,20 +483,26 @@ impl Actualizaciones {
             .take(5)
             .collect();
         if !criticos.is_empty() {
-            mensaje += &format!(
-                "\n\nATENCIÓN: entre los que se quitan hay paquetes del sistema ({}). Puede dejar el servidor sin \
+            let atencion = format!(
+                "ATENCIÓN: entre los que se quitan hay paquetes del sistema ({}). Puede dejar el servidor sin \
                  arrancar o sin acceso por SSH.",
                 criticos.join(", ")
             );
+            partes.insert(0, atencion);
         }
         if self.gestor == Gestor::Pacman {
-            mensaje += "\n\nSe instala lo último que haya en el repositorio al empezar. pacman no informa de antemano si \
-                        reemplaza algún paquete por otro.";
+            partes.push(
+                "Se instala lo último que haya en el repositorio al empezar. pacman no informa de antemano si \
+                 reemplaza algún paquete por otro."
+                    .to_owned(),
+            );
         }
         if self.trae_kernel() {
-            mensaje += "\n\nEl kernel nuevo se usará cuando se reinicie el servidor. El programa no lo reinicia.";
+            partes.push(
+                "El kernel nuevo se usará cuando se reinicie el servidor. El programa no lo reinicia.".to_owned(),
+            );
         }
-        mensaje
+        partes
     }
 }
 

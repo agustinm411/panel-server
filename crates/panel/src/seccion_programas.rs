@@ -518,7 +518,7 @@ impl Programas {
         });
     }
 
-    /// Muestra lo encontrado y, si se puede, ofrece instalarlo.
+    /// Si hay actualizaciones pregunta si se instalan; si no, lo dice.
     fn mostrar_actualizaciones(self: &Rc<Self>) {
         let halladas = self.encontradas.lock().unwrap_or_else(|e| e.into_inner()).take();
         // Lo de otro servidor o de otro contenedor no sirve en este.
@@ -528,21 +528,20 @@ impl Programas {
         let (marco, titulo) = (&self.contexto.marco, actualizaciones::TITULO_BUSQUEDA);
         let resumen = halladas.resumen();
         self.anunciar(&resumen);
-        if !halladas.se_puede() {
+        if halladas.impedimento.is_some() {
             return dialogos::texto_largo(marco, titulo, &resumen, &halladas.texto());
         }
-        let si = actualizaciones::TITULO_ACTUALIZAR;
-        if !dialogos::ofrecer_texto(marco, titulo, &resumen, &halladas.texto(), si) {
-            return;
+        if !halladas.hay() {
+            return dialogos::aceptar(marco, titulo, &halladas.sin_novedades());
         }
-        if !dialogos::confirmar(marco, si, &halladas.confirmacion(), si) {
+        if !dialogos::si_no_texto(marco, titulo, &halladas.pregunta(), &halladas.detalle()) {
             return self.anunciar("Operación cancelada");
         }
         // Mientras se decidía pudo empezar otra operación.
-        if !self.libre(si) {
+        if !self.libre(titulo) {
             return;
         }
-        self.lanzar_como_root(si, actualizaciones::TITULO_TAREA.to_owned(), move |conexion, tarea| {
+        self.lanzar_como_root(titulo, actualizaciones::TITULO_TAREA.to_owned(), move |conexion, tarea| {
             let fin = operaciones::actualizar(conexion, &halladas, &mut |linea| tarea.agregar(linea))?;
             Ok(json!({ "ok": fin.ok, "estado": fin.estado, "encabezado": fin.encabezado }))
         });
@@ -853,6 +852,31 @@ fn pruebas(seccion: &Rc<Programas>) -> Vec<Prueba> {
         s.pedir(Boton::BuscarActualizaciones);
         if dialogos::anotados() != vec![("Buscar actualizaciones".to_owned(), SIN_LISTA.to_owned())] {
             return Err("sin lista se pudieron buscar actualizaciones".into());
+        }
+
+        // Sin novedades solo se informa; con novedades se pregunta.
+        dialogos::automatizar(false);
+        for (cambios, dicho) in [
+            (Vec::new(), "No hay actualizaciones disponibles."),
+            (
+                vec![actualizaciones::Cambio { nombre: "hello".into(), actual: "1".into(), nueva: "2".into() }],
+                "Paquetes (1):\n  hello: de 1 a 2",
+            ),
+        ] {
+            let halladas = Actualizaciones {
+                gestor: nucleo::paquetes::Gestor::Apt,
+                cambios,
+                quitados: Vec::new(),
+                kernel: None,
+                avisos: Vec::new(),
+                impedimento: None,
+            };
+            s.epoca_busqueda.set(s.epoca.get());
+            *s.encontradas.lock().unwrap_or_else(|e| e.into_inner()) = Some(halladas);
+            s.mostrar_actualizaciones();
+            if dialogos::anotados() != vec![("Buscar actualizaciones".to_owned(), dicho.to_owned())] {
+                return Err("el resultado de buscar actualizaciones no es el esperado".into());
+            }
         }
 
         s.lista.replace(Some(Arc::new(lista_de_ejemplo())));

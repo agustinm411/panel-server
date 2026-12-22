@@ -56,14 +56,14 @@ hitos. El programa se descarga igual que en el hito 1
 10. Sin red en el servidor (si se puede probar): la lista muestra los
     instalados y avisa «No se pudo leer el repositorio».
 11. «Buscar actualizaciones»: si hace falta se pide la contraseña de sudo.
-    Al terminar se anuncia el resumen y se abre un cuadro con el kernel en
-    uso, el nuevo si lo hay, y cada paquete con su versión actual y la
-    nueva. «Cerrar» no cambia nada.
-12. Repetir y elegir «Actualizar todo» (en un servidor de prueba): se
-    pide confirmación, la salida se ve en vivo y al terminar la lista se
-    vuelve a leer. Si vino un kernel, se avisa que hay que reiniciar; el
-    programa no reinicia. Buscar otra vez: «No hay actualizaciones».
-13. Con un repositorio que no responda: el resultado empieza con «Avisos».
+    Si hay actualizaciones, un diálogo pregunta si se desea actualizar todo
+    y muestra el kernel en uso, el nuevo si lo hay, y cada paquete con su
+    versión actual y la nueva. «No» (o Escape) no cambia nada.
+12. Repetir y contestar «Sí» (en un servidor de prueba): la salida se ve en
+    vivo y al terminar la lista se vuelve a leer. Si vino un kernel, se
+    avisa que hay que reiniciar; el programa no reinicia. Buscar otra vez:
+    «No hay actualizaciones disponibles», con el botón «Aceptar».
+13. Con un repositorio que no responda: el resultado lo avisa.
 14. Dentro de un contenedor: el resultado no habla del kernel.
 
 ## Qué observar con el lector de pantalla

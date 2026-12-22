@@ -8,8 +8,9 @@ actualizar, e instalarlo sin ir a la consola.
 - «Administrador de programas» pasa a llamarse «Gestor de paquetes» en toda
   la interfaz. `referencia/original` y los planes viejos no se tocan.
 - «Buscar actualizaciones» (botón y menú «Acciones»): tarea como root que
-  solo consulta. El resultado se muestra en un cuadro de texto, con el
-  kernel aparte, y ofrece «Actualizar todo», que pide confirmación.
+  solo consulta. Si hay algo, un único diálogo lo muestra, con el kernel
+  aparte, y pregunta si se actualiza todo: «Sí» o «No». Si no hay nada, se
+  informa con un mensaje y un botón «Aceptar».
 - El programa nunca reinicia el servidor: avisa si hace falta.
 
 **Qué no se hace:** actualizar paquetes sueltos (en Arch rompe el sistema),

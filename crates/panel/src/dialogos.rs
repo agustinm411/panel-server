@@ -95,6 +95,22 @@ pub fn mensaje(padre: &dyn WxWidget, titulo: &str, texto: &str) {
     aviso(padre, titulo, texto, MessageDialogStyle::IconInformation);
 }
 
+/// Un mensaje informativo cuyo botón dice «Aceptar» sea cual sea el idioma
+/// del sistema.
+pub fn aceptar(padre: &dyn WxWidget, titulo: &str, texto: &str) {
+    if automatico(titulo, texto).is_some() {
+        return;
+    }
+    let encima = encima();
+    let padre = encima.as_ref().map_or(padre, |dialogo| dialogo as &dyn WxWidget);
+    let dialogo = MessageDialog::builder(padre, texto, titulo)
+        .with_style(MessageDialogStyle::OK | MessageDialogStyle::IconInformation)
+        .build();
+    dialogo.set_ok_cancel_labels("Aceptar", "Cancelar");
+    let _pausa = hilo::Pausa::nueva();
+    dialogo.show_modal();
+}
+
 /// Un mensaje de error con un solo botón.
 pub fn error(padre: &dyn WxWidget, titulo: &str, texto: &str) {
     aviso(padre, titulo, texto, MessageDialogStyle::IconError);
@@ -217,13 +233,13 @@ pub fn confirmar_texto(padre: &dyn WxWidget, titulo: &str, encabezado: &str, tex
     cuadro_de_texto(padre, titulo, encabezado, texto, Some((etiqueta_si, "Cancelar")))
 }
 
-/// Como [`texto_largo`], pero con un botón más, `etiqueta_si`, para seguir
-/// desde ahí. El botón por omisión es Cerrar.
-pub fn ofrecer_texto(padre: &dyn WxWidget, titulo: &str, encabezado: &str, texto: &str, etiqueta_si: &str) -> bool {
+/// Una pregunta de sí o no con un texto largo para leer antes de contestar.
+/// El botón por omisión es No, y cerrar el diálogo es decir que no.
+pub fn si_no_texto(padre: &dyn WxWidget, titulo: &str, pregunta: &str, texto: &str) -> bool {
     if let Some(respuesta) = automatico(titulo, texto) {
         return respuesta;
     }
-    cuadro_de_texto(padre, titulo, encabezado, texto, Some((etiqueta_si, "Cerrar")))
+    cuadro_de_texto(padre, titulo, pregunta, texto, Some(("Sí", "No")))
 }
 
 /// El diálogo de los tres anteriores. Con `etiquetas` (la que acepta y la

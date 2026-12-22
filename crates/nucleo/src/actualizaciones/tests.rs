@@ -197,13 +197,16 @@ fn el_resultado_muestra_el_kernel_aparte() {
 fn sin_novedades_o_con_problemas_se_dice() {
     let mut a = encontradas(Gestor::Apt, Vec::new());
     assert!(!a.se_puede());
-    assert_eq!(a.resumen(), "No hay actualizaciones: el sistema está al día.");
+    assert_eq!(a.resumen(), "No hay actualizaciones disponibles.");
     assert_eq!(a.texto(), "Kernel en uso: 6.8.0-45-generic. No hay un kernel nuevo.");
+    assert_eq!(a.sin_novedades(), "No hay actualizaciones disponibles.");
     a.kernel.as_mut().unwrap().reinicio = true;
+    assert_eq!(a.sin_novedades(), "No hay actualizaciones disponibles.\n\nEl sistema tiene pendiente un reinicio.");
     assert!(a.texto().contains("El sistema ya tiene pendiente un reinicio."));
     a.avisos = vec!["W: Failed to fetch x".into()];
     assert_eq!(a.resumen(), "No se encontraron actualizaciones, pero la búsqueda no fue completa.");
     assert!(a.texto().starts_with("Avisos:\n  W: Failed to fetch x\n\n"));
+    assert!(a.sin_novedades().contains("no fue completa.\n\nW: Failed to fetch x\n\n"));
 
     let mut a = encontradas(Gestor::Dnf, vec![c("bash", "1", "2")]);
     a.impedimento = Some("Error: conflicto".into());
@@ -213,18 +216,22 @@ fn sin_novedades_o_con_problemas_se_dice() {
 }
 
 #[test]
-fn la_confirmacion_avisa_de_lo_que_importa() {
+fn la_pregunta_avisa_de_lo_que_importa() {
     let mut a = encontradas(Gestor::Dnf, vec![c("bash", "1", "2")]);
-    assert_eq!(a.confirmacion(), "¿Confirma la actualización de 1 paquete?");
+    assert_eq!(
+        a.pregunta(),
+        "Actualizaciones encontradas: 1 paquete. No hay un kernel nuevo. ¿Desea actualizar todo?"
+    );
+    assert_eq!(a.detalle(), a.texto());
     // El kernel más viejo se va porque entra otro: no es para alarmarse.
     a.cambios.push(c("kernel-core", "1", "2"));
     a.quitados = vec!["kernel-core".into()];
-    let mensaje = a.confirmacion();
+    let mensaje = a.detalle();
     assert!(mensaje.contains("Se quita 1 paquete: kernel-core."));
     assert!(mensaje.contains("El programa no lo reinicia.") && !mensaje.contains("ATENCIÓN"));
     a.quitados.push("openssh-server".into());
-    assert!(a.confirmacion().contains("ATENCIÓN: entre los que se quitan hay paquetes del sistema (openssh-server)"));
+    assert!(a.detalle().starts_with("ATENCIÓN: entre los que se quitan hay paquetes del sistema (openssh-server)"));
     a.cambios.push(c("nuevo", "", "1"));
-    assert!(a.confirmacion().contains("De ellos, 1 se agrega al sistema."));
-    assert!(encontradas(Gestor::Pacman, vec![c("a", "1", "2")]).confirmacion().contains("pacman no informa"));
+    assert!(a.detalle().contains("De ellos, 1 se agrega al sistema."));
+    assert!(encontradas(Gestor::Pacman, vec![c("a", "1", "2")]).detalle().contains("pacman no informa"));
 }
