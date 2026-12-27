@@ -46,6 +46,9 @@ hitos. El programa se descarga igual que en el hito 1
   «Cerrar» (Alt+E). Escape no cierra.
 - Abre archivos de texto UTF-8 de hasta 2 MiB. Conserva los saltos de
   línea de Windows y la marca de orden de bytes.
+- Con un archivo abierto, el menú «Acciones» tiene solo las del editor:
+  «Guardar archivo» (Control+S), «Ir al texto (Alt+T)» y «Cerrar archivo
+  (Alt+E)». Al cerrarlo vuelven las de la lista.
 
 ## Qué probar, con cada lector
 
@@ -89,7 +92,9 @@ Anotar en cada punto: bien, o qué se oyó y qué se esperaba.
 12. **Editor.** Intro sobre un archivo de texto: «Abriendo el archivo…» y
     «Se abrió 'NOMBRE'. Control+S guarda en el servidor.», con el cursor al
     principio. Escribir y Control+S: «Guardando…» y «Se guardó 'NOMBRE' en
-    el servidor.».
+    el servidor.». Abrir el menú «Acciones»: están las tres acciones del
+    editor y cada una hace lo suyo. Tras «Cerrar archivo», el menú vuelve a
+    tener las de la lista.
 13. **Archivo que no es texto.** Intro sobre una imagen o un binario: un
     diálogo dice que no es de texto y se sigue en la lista. Lo mismo con
     uno de más de 2 MiB.

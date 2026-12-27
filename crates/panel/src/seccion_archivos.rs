@@ -279,8 +279,8 @@ pub fn texto_recordado(cantidad: usize, cortar: bool) -> String {
     format!("{}. Abra la carpeta de destino y elija Pegar.", elementos(cantidad, if cortar { "cortado" } else { "copiado" }))
 }
 
-/// Las acciones de la tabla, en el orden del menú «Acciones» y del menú
-/// contextual: rótulo, atajo de la ventana, tecla de la tabla y botón.
+/// Las acciones de la tabla, en el orden del menú «Acciones» (sin un archivo
+/// abierto en el editor) y del menú contextual: rótulo, atajo de la ventana, tecla de la tabla y botón.
 pub const ACCIONES: [(&str, Option<&str>, Option<&str>, Boton); 13] = [
     ("Subir nivel", None, Some("Retroceso"), Boton::SubirNivel),
     ("Actualizar", Some("F5"), None, Boton::Actualizar),
@@ -809,13 +809,40 @@ impl Archivos {
         );
     }
 
-    fn mostrar_editor(&self, abierto: Abierto) {
+    /// Las acciones del menú: las del editor con un archivo abierto, y si
+    /// no las de la lista.
+    fn acciones(self: &Rc<Self>) -> Vec<Accion> {
+        if self.editor.abierto() {
+            return self.editor.acciones();
+        }
+        ACCIONES
+            .iter()
+            .map(|(etiqueta, atajo, tecla_local, boton)| {
+                let (yo, boton) = (self.clone(), *boton);
+                Accion { etiqueta, atajo: *atajo, tecla_local: *tecla_local, ejecutar: Rc::new(move || yo.pedir(boton)) }
+            })
+            .collect()
+    }
+
+    /// Para la autoprueba: lo que dice el menú «Acciones» de la ventana, sin
+    /// los atajos.
+    fn acciones_del_menu(&self) -> Vec<String> {
+        let Some(barra) = self.contexto.marco.get_menu_bar() else {
+            return Vec::new();
+        };
+        let menu = usize::try_from(barra.find_menu("Acciones")).ok().and_then(|i| barra.get_menu(i));
+        let rotulos = menu.map(|menu| menu.get_menu_items().iter().map(MenuItem::get_label).collect::<Vec<_>>());
+        rotulos.unwrap_or_default().iter().map(|r| r.split('\t').next().unwrap_or_default().to_owned()).collect()
+    }
+
+    fn mostrar_editor(self: &Rc<Self>, abierto: Abierto) {
         self.panel.show(false);
         self.editor.panel().show(true);
         self.exterior.layout();
         // Si mientras se leía se pasó a otra sección, el foco no se mueve:
         // iría a un control que no se ve.
         self.editor.poner(abierto, self.exterior.is_shown());
+        self.contexto.poner_acciones(NOMBRE, self.acciones());
     }
 
     /// Vuelve del editor a la lista. `enfocar` es falso cuando se está
@@ -824,6 +851,7 @@ impl Archivos {
         self.editor.panel().show(false);
         self.panel.show(true);
         self.exterior.layout();
+        self.contexto.poner_acciones(NOMBRE, self.acciones());
         if enfocar {
             self.lista.set_focus();
             // El archivo pudo cambiar de tamaño y de fecha.
@@ -1569,24 +1597,6 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     let a = archivos.clone();
     contexto.sesion.al_cambiar(move || a.al_cambiar_sesion());
 
-    let accion = |etiqueta, atajo, tecla_local, boton: Boton| {
-        let a = archivos.clone();
-        Accion { etiqueta, atajo, tecla_local, ejecutar: Rc::new(move || a.pedir(boton)) }
-    };
-    let e = archivos.editor.clone();
-    let guardar = Accion { etiqueta: "Guardar archivo", atajo: Some("Ctrl+S"), tecla_local: None, ejecutar: Rc::new(move || e.guardar()) };
-    let e = archivos.editor.clone();
-    let cerrar = Accion {
-        etiqueta: "Cerrar archivo",
-        atajo: None,
-        tecla_local: None,
-        ejecutar: Rc::new(move || if e.abierto() { e.pedir_cierre() } else { e.avisar_sin_archivo() }),
-    };
-    let mut acciones: Vec<Accion> =
-        ACCIONES.iter().map(|(etiqueta, atajo, tecla, boton)| accion(*etiqueta, *atajo, *tecla, *boton)).collect();
-    acciones.push(guardar);
-    acciones.push(cerrar);
-
     let a = archivos.clone();
     let al_mostrar: Rc<dyn Fn()> = Rc::new(move || a.al_mostrar());
     let a = archivos.clone();
@@ -1596,7 +1606,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
 
     SeccionCreada {
         panel: exterior,
-        acciones,
+        acciones: archivos.acciones(),
         foco: Rc::new(lista),
         rotulos: ROTULOS.to_vec(),
         al_mostrar: Some(al_mostrar),
@@ -1735,6 +1745,11 @@ fn pruebas(archivos: &Rc<Archivos>) -> Vec<Prueba> {
         if dicho != "Se abrió 'a&b.txt'. Control+S guarda en el servidor." {
             return Err(format!("al abrir el archivo se anunció «{dicho}»"));
         }
+        // El menú «Acciones» tiene las del editor, y solo esas.
+        let del_menu = a.acciones_del_menu();
+        if del_menu != ["Guardar archivo", "Ir al texto (Alt+T)", "Cerrar archivo (Alt+E)"] {
+            return Err(format!("con un archivo abierto, el menú «Acciones» tiene {del_menu:?}"));
+        }
         // Con el editor abierto la lista no se toca.
         a.pedir(Boton::Eliminar);
         if a.contexto.anunciador.ultimo() != EDITANDO {
@@ -1765,6 +1780,10 @@ fn pruebas(archivos: &Rc<Archivos>) -> Vec<Prueba> {
         }
         if e.abierto() || e.panel().is_shown() || !a.panel.is_shown() {
             return Err("al salir del editor no volvió la lista".into());
+        }
+        let del_menu = a.acciones_del_menu();
+        if del_menu.len() != ACCIONES.len() || del_menu[0] != "Subir nivel (Retroceso)" {
+            return Err(format!("al salir del editor, el menú «Acciones» tiene {del_menu:?}"));
         }
         Ok(true)
     });

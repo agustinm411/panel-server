@@ -87,3 +87,13 @@ fn lo_demas_es_un_fallo() {
     assert_eq!(tras_error(&ErrorOperacion::Validacion("no".into()), false, false), Sigue::Fallo);
     assert_eq!(tras_error(&ErrorOperacion::Remoto(ErrorRemoto::ConexionPerdida), false, true), Sigue::Fallo);
 }
+
+#[test]
+fn el_menu_del_editor_muestra_las_teclas_que_ya_funcionan() {
+    let rotulos: Vec<_> =
+        ACCIONES.iter().map(|(etiqueta, atajo, tecla, _)| crate::ventana::rotulo(etiqueta, *atajo, *tecla)).collect();
+    assert_eq!(rotulos, ["Guardar archivo\tCtrl+S", "Ir al texto (Alt+T)", "Cerrar archivo (Alt+E)"]);
+    // Las teclas entre paréntesis son las de los rótulos.
+    assert!(R_CONTENIDO.contains("&t"));
+    assert!(R_CERRAR.contains("&e"));
+}

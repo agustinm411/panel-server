@@ -16,7 +16,7 @@ use remoto::operaciones::editor::{self as operaciones, Abierto, Guardado, Guarda
 use remoto::operaciones::ErrorOperacion;
 use wxdragon::prelude::*;
 
-use crate::ventana::Contexto;
+use crate::ventana::{Accion, Contexto};
 use crate::{dialogos, estilo};
 
 #[cfg(test)]
@@ -30,7 +30,24 @@ const R_CERRAR: &str = "C&errar";
 #[cfg(test)]
 pub const ROTULOS: &[&str] = &[R_GUARDAR, R_CERRAR];
 
-pub const SIN_ARCHIVO: &str = "No hay ningún archivo abierto.";
+/// Lo que se puede pedir desde el menú «Acciones» con un archivo abierto.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pedido {
+    Guardar,
+    IrAlTexto,
+    Cerrar,
+}
+
+/// Las acciones del menú con un archivo abierto: rótulo, atajo de la
+/// ventana, tecla de acceso del control y pedido. Las teclas de acceso ya
+/// las atienden los rótulos: en el menú solo se muestran.
+pub const ACCIONES: [(&str, Option<&str>, Option<&str>, Pedido); 3] = [
+    ("Guardar archivo", Some("Ctrl+S"), None, Pedido::Guardar),
+    ("Ir al texto", None, Some("Alt+T"), Pedido::IrAlTexto),
+    ("Cerrar archivo", None, Some("Alt+E"), Pedido::Cerrar),
+];
+
+const SIN_ARCHIVO: &str = "No hay ningún archivo abierto.";
 const TITULO_CAMBIOS: &str = "Cambios sin guardar";
 
 /// Si lo escrito difiere de lo que hay en el servidor. El control puede
@@ -182,8 +199,25 @@ impl Editor {
         self.al_cerrar.replace(Some(Rc::new(hacer)));
     }
 
-    pub fn avisar_sin_archivo(&self) {
-        self.anunciar(SIN_ARCHIVO);
+    /// Las acciones del menú mientras hay un archivo abierto.
+    pub fn acciones(self: &Rc<Self>) -> Vec<Accion> {
+        ACCIONES
+            .iter()
+            .map(|(etiqueta, atajo, tecla_local, pedido)| {
+                let (e, pedido) = (self.clone(), *pedido);
+                Accion { etiqueta, atajo: *atajo, tecla_local: *tecla_local, ejecutar: Rc::new(move || e.pedir(pedido)) }
+            })
+            .collect()
+    }
+
+    fn pedir(self: &Rc<Self>, pedido: Pedido) {
+        match pedido {
+            Pedido::Guardar => self.guardar(),
+            Pedido::IrAlTexto => {
+                self.enfocar();
+            }
+            Pedido::Cerrar => self.pedir_cierre(),
+        }
     }
 
     pub fn abierto(&self) -> bool {
