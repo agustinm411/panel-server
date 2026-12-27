@@ -132,6 +132,37 @@ fn como_root_no_se_comprueba() {
 }
 
 #[test]
+fn renombrar_y_sus_fallos() {
+    let r = Doble::nuevo().sin_root();
+    assert_eq!(renombrar(&r, "/d/a b", "c", false).unwrap(), "Se renombró 'a b' a 'c'");
+    assert_eq!(r.pedidos.borrow()[0].comando, permisos::comando(&[(permisos::Tipo::EscribirEn, "/d".to_owned())], 25));
+    assert_eq!(r.pedidos.borrow()[1].comando, "if [ -e /d/c ] || [ -L /d/c ]; then echo existe; else mv -- '/d/a b' /d/c; fi");
+
+    // En la raíz no se duplica la barra.
+    let r = Doble::nuevo();
+    renombrar(&r, "/a", "b", false).unwrap();
+    assert_eq!(r.como_root(), ["if [ -e /b ] || [ -L /b ]; then echo existe; else mv -- /a /b; fi"]);
+
+    let r = Doble::nuevo().con("if ", &[bien("existe\n")]);
+    assert_eq!(
+        validacion(renombrar(&r, "/d/a", "c", false).unwrap_err()),
+        "Ya existe 'c' en esta carpeta. Elija otro nombre."
+    );
+
+    // Un nombre inválido no llega al servidor.
+    let r = Doble::nuevo();
+    assert!(validacion(renombrar(&r, "/d/a", "../c", false).unwrap_err()).contains('/'));
+    assert!(r.pedidos.borrow().is_empty());
+
+    let r = Doble::nuevo().sin_root().con(PERMISOS, &[bien("escritura\t/d\n")]);
+    let (mensaje, _) = falta(renombrar(&r, "/d/a", "c", false).unwrap_err());
+    assert!(mensaje.starts_with("No se pudo renombrar.\n\n"));
+    // Con la carpeta pegajosa (/tmp) recién lo dice mv.
+    let r = Doble::nuevo().sin_root().con("if ", &[mal("mv: cannot move: Operation not permitted\n", 1)]);
+    falta(renombrar(&r, "/tmp/a", "c", false).unwrap_err());
+}
+
+#[test]
 fn eliminar_y_sus_fallos() {
     let r = Doble::nuevo().sin_root();
     assert_eq!(eliminar(&r, &rutas(&["/a", "/b"]), false).unwrap(), "2 elementos eliminados");

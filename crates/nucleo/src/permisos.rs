@@ -275,6 +275,13 @@ pub fn para_pegar(origenes: &[String], destino: &str, cortar: bool) -> Vec<Compr
     lista
 }
 
+/// Renombrar solo cambia la carpeta que lo contiene. No va `Mover`: pide
+/// poder escribir en una carpeta que se mueve, y sin cambiarla de lugar no
+/// hace falta.
+pub fn para_renombrar(origen: &str) -> Vec<Comprobacion> {
+    vec![(Tipo::EscribirEn, rutas::padre(origen))]
+}
+
 pub fn para_eliminar(rutas: &[String]) -> Vec<Comprobacion> {
     cada(Tipo::QuitarArbol, rutas).collect()
 }

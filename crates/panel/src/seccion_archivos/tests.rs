@@ -23,7 +23,8 @@ fn entrada(nombre: &str, tipo: &str) -> Entrada {
 const LIBRE: Situacion =
     Situacion { activa: true, listada: true, en_raiz: false, hay_portapapeles: true, ocupado: false, transfiriendo: false };
 
-const TODOS: [Boton; 13] = [
+const TODOS: [Boton; 14] = [
+    Boton::Renombrar,
     Boton::Comprimir,
     Boton::Descomprimir,
     Boton::SubirNivel,
@@ -197,6 +198,7 @@ fn las_teclas_de_la_tabla() {
     use wxdragon::keycode::{WXK_BACK, WXK_DELETE};
     assert_eq!(boton_de_tecla(WXK_BACK, false, false), Some(Boton::SubirNivel));
     assert_eq!(boton_de_tecla(WXK_DELETE, false, false), Some(Boton::Eliminar));
+    assert_eq!(boton_de_tecla(WXK_F2, false, false), Some(Boton::Renombrar));
     assert_eq!(boton_de_tecla('C' as i32, true, false), Some(Boton::Copiar));
     assert_eq!(boton_de_tecla('X' as i32, true, false), Some(Boton::Cortar));
     assert_eq!(boton_de_tecla('V' as i32, true, false), Some(Boton::Pegar));
@@ -204,6 +206,17 @@ fn las_teclas_de_la_tabla() {
     assert_eq!(boton_de_tecla('C' as i32, false, false), None);
     assert_eq!(boton_de_tecla('V' as i32, true, true), None);
     assert_eq!(boton_de_tecla(WXK_DELETE, true, false), None);
+}
+
+#[test]
+fn por_que_no_sirve_un_nombre_nuevo() {
+    let nombres = ["a.txt", "fotos"];
+    assert_eq!(problema_nombre("b.txt", &nombres), None);
+    assert_eq!(
+        problema_nombre("fotos", &nombres),
+        Some("Ya existe 'fotos' en esta carpeta. Elija otro nombre.".to_owned())
+    );
+    assert_eq!(problema_nombre("", &nombres), Some("Escriba el nombre nuevo.".to_owned()));
 }
 
 #[test]
@@ -369,6 +382,7 @@ fn el_menu_contextual_tiene_las_acciones_con_sus_teclas() {
     assert!(rotulos.contains(&"Copiar (Ctrl+C)".to_owned()));
     assert!(rotulos.contains(&"Cortar (Ctrl+X)".to_owned()));
     assert!(rotulos.contains(&"Eliminar (Supr)".to_owned()));
+    assert!(rotulos.contains(&"Renombrar… (F2)".to_owned()));
     // Están todas las acciones de la tabla, una vez cada una.
     for boton in TODOS {
         assert_eq!(ACCIONES.iter().filter(|(_, _, _, b)| *b == boton).count(), 1, "{boton:?}");

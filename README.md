@@ -17,8 +17,8 @@ Hito 10 de 10: el programa se conecta por SSH (contraseña o llave), recuerda
 credenciales y la llave del servidor, eleva privilegios con sudo y avisa si
 se pierde la conexión; muestra la información del sistema, administra los
 discos (reconocer cambios, ampliar, montar, desmontar, formatear) y los
-archivos del servidor (navegar, subir, descargar, copiar, mover, eliminar,
-permisos, propietario) con un editor de texto, y administra los usuarios y
+archivos del servidor (navegar, subir, descargar, copiar, mover, renombrar,
+eliminar, permisos, propietario) con un editor de texto, y administra los usuarios y
 grupos (alta, modificación y baja, con vista previa del comando) y los
 programas (apt, dnf, yum y pacman: buscar, instalar, desinstalar, purgar y
 actualizar, kernel incluido, con simulación previa y salida en vivo), y

@@ -11,6 +11,7 @@ use nucleo::ResultadoComando;
 use nucleo::archivos::{self as logica, elementos, plural};
 use nucleo::listado::{self, Entrada, Tamano};
 use nucleo::permisos::{self, Comprobacion};
+use nucleo::rutas;
 
 use super::{ErrorOperacion, Remoto};
 use crate::cancelacion::Cancelacion;
@@ -176,6 +177,23 @@ pub fn pegar(
     let resultado = ejecutar(r, &logica::cmd_pegar(origenes, destino, cortar), como_root, error)?;
     exigir_ok(&resultado, None)?;
     Ok(logica::aviso_pegado(origenes.len(), cortar, destino))
+}
+
+/// Cambia el nombre de `origen` sin moverlo de carpeta. Si el nombre está
+/// ocupado no toca nada.
+pub fn renombrar(r: &dyn Remoto, origen: &str, nuevo: &str, como_root: bool) -> Result<String, ErrorOperacion> {
+    const ERROR: &str = "No se pudo renombrar";
+    let como_root = como_root || r.es_root();
+    validar(&[origen.to_owned()])?;
+    logica::validar_nombre(nuevo).map_err(ErrorOperacion::Validacion)?;
+    exigir_permisos(r, como_root, &permisos::para_renombrar(origen), ERROR)?;
+    let destino = rutas::unir(&rutas::padre(origen), nuevo);
+    let resultado = ejecutar(r, &logica::cmd_renombrar(origen, &destino), como_root, ERROR)?;
+    exigir_ok(&resultado, Some("mv"))?;
+    if resultado.stdout.trim() == logica::YA_EXISTE {
+        return Err(ErrorOperacion::Validacion(logica::texto_ocupado(nuevo)));
+    }
+    Ok(format!("Se renombró '{}' a '{nuevo}'", rutas::nombre(origen)))
 }
 
 pub fn eliminar(r: &dyn Remoto, rutas: &[String], como_root: bool) -> Result<String, ErrorOperacion> {

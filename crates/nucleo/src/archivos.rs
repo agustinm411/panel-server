@@ -104,6 +104,41 @@ pub fn aviso_pegado(cantidad: usize, cortar: bool, destino: &str) -> String {
     format!("{} a {destino}", elementos(cantidad, if cortar { "movido" } else { "copiado" }))
 }
 
+// --- Renombrar -------------------------------------------------------------------
+
+/// Lo que contesta [`cmd_renombrar`] si el nombre nuevo está ocupado.
+pub const YA_EXISTE: &str = "existe";
+
+/// Un nombre para algo dentro de una carpeta, no una ruta.
+pub fn validar_nombre(nombre: &str) -> Result<(), String> {
+    if nombre.trim().is_empty() {
+        return Err("Escriba el nombre nuevo.".to_owned());
+    }
+    if matches!(nombre, "." | "..") {
+        return Err(format!("'{nombre}' no se puede usar como nombre."));
+    }
+    if nombre.contains(['/', '\0']) {
+        return Err("El nombre no puede tener el carácter «/».".to_owned());
+    }
+    Ok(())
+}
+
+pub fn texto_ocupado(nombre: &str) -> String {
+    format!("Ya existe '{nombre}' en esta carpeta. Elija otro nombre.")
+}
+
+/// No reemplaza nada: `mv` pisaría un archivo, o metería lo renombrado
+/// dentro de una carpeta. `-L` ve también los enlaces rotos.
+pub fn cmd_renombrar(origen: &str, destino: &str) -> String {
+    let (o, d) = (citar(origen), citar(destino));
+    format!("if [ -e {d} ] || [ -L {d} ]; then echo {YA_EXISTE}; else mv -- {o} {d}; fi")
+}
+
+/// Si `ruta` es `origen` o algo de dentro.
+pub fn alcanza(origen: &str, ruta: &str) -> bool {
+    ruta.strip_prefix(origen).is_some_and(|resto| resto.is_empty() || resto.starts_with('/'))
+}
+
 // --- Eliminar --------------------------------------------------------------------
 
 pub fn cmd_eliminar(rutas: &[String]) -> String {
@@ -220,6 +255,51 @@ mod tests {
         assert_eq!(error_pegar(false), "No se pudieron copiar los elementos");
         assert_eq!(aviso_pegado(2, false, "/dst"), "2 elementos copiados a /dst");
         assert_eq!(aviso_pegado(1, true, "/dst"), "1 elemento movido a /dst");
+    }
+
+    #[test]
+    fn nombres_para_renombrar() {
+        for bueno in ["b.txt", ".oculto", "a b", "-rf", "..."] {
+            assert_eq!(validar_nombre(bueno), Ok(()), "{bueno}");
+        }
+        for malo in ["", "  ", ".", "..", "a/b", "/", "a\0b"] {
+            assert!(validar_nombre(malo).is_err(), "{malo:?}");
+        }
+    }
+
+    #[test]
+    fn que_rutas_deja_viejas_un_renombre() {
+        assert!(alcanza("/a/fotos", "/a/fotos"));
+        assert!(alcanza("/a/fotos", "/a/fotos/x.jpg"));
+        assert!(!alcanza("/a/fotos", "/a/fotos2"));
+        assert!(!alcanza("/a/fotos", "/a"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn renombrar_no_reemplaza_nada() {
+        use std::fs;
+        let carpeta = std::env::temp_dir().join(format!("panel-renombrar-{}", std::process::id()));
+        fs::create_dir_all(carpeta.join("carpeta")).unwrap();
+        fs::write(carpeta.join("-a 'b'"), "uno").unwrap();
+        fs::write(carpeta.join("ocupado"), "dos").unwrap();
+        std::os::unix::fs::symlink("nada", carpeta.join("roto")).unwrap();
+        let renombrar = |de: &str, a: &str| {
+            let ruta = |nombre: &str| carpeta.join(nombre).to_str().unwrap().to_owned();
+            let salida =
+                std::process::Command::new("sh").args(["-c", &cmd_renombrar(&ruta(de), &ruta(a))]).output().unwrap();
+            assert!(salida.status.success(), "{salida:?}");
+            String::from_utf8(salida.stdout).unwrap().trim().to_owned()
+        };
+        for ocupado in ["ocupado", "carpeta", "roto"] {
+            assert_eq!(renombrar("-a 'b'", ocupado), YA_EXISTE);
+        }
+        assert_eq!(fs::read_to_string(carpeta.join("ocupado")).unwrap(), "dos");
+        assert_eq!(renombrar("-a 'b'", "$nuevo"), "");
+        assert_eq!(fs::read_to_string(carpeta.join("$nuevo")).unwrap(), "uno");
+        assert_eq!(renombrar("carpeta", "otra"), "");
+        assert!(carpeta.join("otra").is_dir() && !carpeta.join("carpeta").exists());
+        fs::remove_dir_all(&carpeta).unwrap();
     }
 
     #[test]

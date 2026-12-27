@@ -23,13 +23,13 @@ hitos. El programa se descarga igual que en el hito 1
   cualquier lista.
 - Intro sobre una carpeta entra en ella; sobre un archivo, lo abre en el
   editor. Retroceso sube un nivel. Control+C copia, Control+X corta,
-  Control+V pega en la carpeta abierta, Supr elimina.
+  Control+V pega en la carpeta abierta, F2 renombra, Supr elimina.
 - Botones: Subir nivel (Alt+V), Actualizar (Alt+Z, F5), Descargar…
   (Alt+D, Control+D), Pegar (Alt+G), Permisos… (Alt+R), Propietario…
   (Alt+I).
 - Subir archivos… (Control+U), Subir carpeta… (Control+Mayúsculas+U),
-  Copiar, Cortar y Eliminar no tienen botón: están en el menú «Acciones»
-  y en sus teclas.
+  Copiar, Cortar, Renombrar… y Eliminar no tienen botón: están en el menú
+  «Acciones» y en sus teclas.
 - Menú contextual: con el foco en la tabla, la tecla Aplicaciones (o
   Mayúsculas+F10, o el botón derecho del ratón) abre un menú con las
   mismas acciones del menú «Acciones», cada una con su tecla. Lo elegido
@@ -67,6 +67,11 @@ Anotar en cada punto: bien, o qué se oyó y qué se esperaba.
 4. **Copiar, cortar y pegar.** Elegir dos archivos, Control+C («2
    elementos copiados…»), entrar a otra carpeta, Control+V («Copiando…» y
    el resultado). Lo mismo con Control+X.
+   **Renombrar.** F2 sobre un archivo o una carpeta: se pide «Nuevo
+   nombre:» con el actual escrito. Al aceptar se anuncia «Se renombró 'A'
+   a 'B'» y queda elegido con su nombre nuevo. Con un nombre que ya existe,
+   vacío o con «/», se dice por qué no y se vuelve a preguntar. Con dos
+   elementos elegidos, un diálogo pide elegir uno solo.
 5. **Eliminar.** Supr sobre uno o varios: se pide confirmación (el botón
    por omisión es Cancelar) y se anuncia cuántos se eliminaron.
 6. **Sin selección.** Con solo «..» elegido, «Copiar»: un diálogo dice

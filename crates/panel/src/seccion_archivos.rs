@@ -16,7 +16,9 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use nucleo::archivos::{descripcion, elementos, error_pegar, mensaje_supresion, plural};
+use nucleo::archivos::{
+    alcanza, descripcion, elementos, error_pegar, mensaje_supresion, plural, texto_ocupado, validar_nombre,
+};
 use nucleo::listado::{Entrada, Tamano, descripcion_tipo, es_navegable, tamano_bytes, tamano_legible};
 use nucleo::rutas;
 use remoto::conexion::Conexion;
@@ -30,7 +32,7 @@ use remoto::operaciones::editor::{self as operaciones_editor, Abierto};
 use remoto::tareas::{ErrorTarea, Estado, Progreso, Tarea};
 use remoto::transferencia::{self, PlanSubida};
 use serde_json::{Value, json};
-use wxdragon::keycode::{WXK_BACK, WXK_DELETE};
+use wxdragon::keycode::{WXK_BACK, WXK_DELETE, WXK_F2};
 use wxdragon::prelude::*;
 
 use crate::editor::Editor;
@@ -115,6 +117,9 @@ const EDITANDO: &str = "Hay un archivo abierto en el editor. Ciérrelo para volv
 const NADA_DESCARGADO: &str = "No se descargó nada.";
 const SIN_SELECCION: &str = "Seleccione al menos un archivo o carpeta";
 const UN_ARCHIVO: &str = "Para descomprimir, seleccione un solo archivo.";
+const UN_ELEMENTO: &str = "Para renombrar, seleccione un solo elemento.";
+const SIN_CAMBIOS: &str = "No se hizo ningún cambio.";
+const TITULO_RENOMBRAR: &str = "Renombrar";
 const TITULO_LISTA: &str = "No se pudo abrir la carpeta";
 const TITULO_SUBIR: &str = "Subir al servidor";
 const TITULO_DESCARGAR: &str = "Descargar del servidor";
@@ -209,6 +214,7 @@ pub enum Boton {
     Copiar,
     Cortar,
     Pegar,
+    Renombrar,
     Eliminar,
     Permisos,
     Propietario,
@@ -227,6 +233,15 @@ pub fn pedido_compresion(elegidas: &[Entrada], carpeta: &str, comprimiendo: bool
         return Err(UN_ARCHIVO);
     }
     Ok(elegidas.iter().map(|e| rutas::unir(carpeta, &e.nombre)).collect())
+}
+
+/// Por qué lo elegido no puede pasar a llamarse `nuevo`, si no puede.
+/// `nombres` son los de la carpeta.
+pub fn problema_nombre(nuevo: &str, nombres: &[&str]) -> Option<String> {
+    match validar_nombre(nuevo) {
+        Err(problema) => Some(problema),
+        Ok(()) => nombres.contains(&nuevo).then(|| texto_ocupado(nuevo)),
+    }
 }
 
 /// Lo que decide qué se puede hacer. La selección no cuenta: si falta, se
@@ -281,7 +296,7 @@ pub fn texto_recordado(cantidad: usize, cortar: bool) -> String {
 
 /// Las acciones de la tabla, en el orden del menú «Acciones» (sin un archivo
 /// abierto en el editor) y del menú contextual: rótulo, atajo de la ventana, tecla de la tabla y botón.
-pub const ACCIONES: [(&str, Option<&str>, Option<&str>, Boton); 13] = [
+pub const ACCIONES: [(&str, Option<&str>, Option<&str>, Boton); 14] = [
     ("Subir nivel", None, Some("Retroceso"), Boton::SubirNivel),
     ("Actualizar", Some("F5"), None, Boton::Actualizar),
     ("Subir archivos…", Some("Ctrl+U"), None, Boton::SubirArchivos),
@@ -290,6 +305,7 @@ pub const ACCIONES: [(&str, Option<&str>, Option<&str>, Boton); 13] = [
     ("Copiar", None, Some("Ctrl+C"), Boton::Copiar),
     ("Cortar", None, Some("Ctrl+X"), Boton::Cortar),
     ("Pegar", None, Some("Ctrl+V"), Boton::Pegar),
+    ("Renombrar…", None, Some("F2"), Boton::Renombrar),
     ("Eliminar", None, Some("Supr"), Boton::Eliminar),
     ("Permisos…", None, None, Boton::Permisos),
     ("Propietario…", None, None, Boton::Propietario),
@@ -313,6 +329,7 @@ pub fn boton_de_contextual(id: Id) -> Option<Boton> {
 pub fn boton_de_tecla(codigo: i32, control: bool, alt: bool) -> Option<Boton> {
     match (codigo, control, alt) {
         (WXK_BACK, false, false) => Some(Boton::SubirNivel),
+        (WXK_F2, false, false) => Some(Boton::Renombrar),
         (WXK_DELETE, false, false) => Some(Boton::Eliminar),
         (67, true, false) => Some(Boton::Copiar),
         (88, true, false) => Some(Boton::Cortar),
@@ -876,21 +893,23 @@ impl Archivos {
     // --- Operaciones cortas ----------------------------------------------
 
     /// Lo que sigue a una operación: bien o mal, se vuelve a leer la
-    /// carpeta sin mover el foco y se dice cómo salió.
+    /// carpeta sin mover el foco y se dice cómo salió. `despues` corre si
+    /// salió bien, y da la fila que conviene dejar elegida.
     fn terminar(
         self: &Rc<Self>,
         titulo_error: &str,
         resultado: Option<Result<String, ErrorOperacion>>,
-        despues: impl FnOnce(),
+        despues: impl FnOnce() -> Option<String>,
     ) {
         self.ocupar(false);
         match resultado {
             // No se quiso o no se pudo usar root.
-            None => self.anunciar("No se hizo ningún cambio."),
+            None => self.anunciar(SIN_CAMBIOS),
             Some(Ok(mensaje)) => {
-                despues();
+                let preferida = despues();
                 self.actualizar_disponibilidad();
-                self.recargar(Some(mensaje));
+                let ruta = self.datos.borrow().ruta.clone();
+                self.cargar(ruta, preferida, Some(mensaje));
             }
             Some(Err(error)) => {
                 self.recargar(None);
@@ -906,7 +925,7 @@ impl Archivos {
         en_curso: &str,
         titulo_error: &'static str,
         trabajo: impl Fn(&Conexion, bool) -> Result<String, ErrorOperacion> + Send + Sync + 'static,
-        despues: impl FnOnce() + 'static,
+        despues: impl FnOnce() -> Option<String> + 'static,
     ) {
         self.ocupar(true);
         self.anunciar(en_curso);
@@ -938,8 +957,58 @@ impl Archivos {
                 if cortar {
                     yo.portapapeles.replace(None);
                 }
+                None
             },
         );
+    }
+
+    fn renombrar(self: &Rc<Self>) {
+        let Some(elegidas) = self.exigir_seleccion(TITULO_RENOMBRAR) else {
+            return;
+        };
+        let marco = &self.contexto.marco;
+        let [elegida] = elegidas.as_slice() else {
+            return dialogos::mensaje(marco, TITULO_RENOMBRAR, UN_ELEMENTO);
+        };
+        let mut escrito = elegida.nombre.clone();
+        // Se vuelve a preguntar, con lo escrito, hasta que el nombre sirva.
+        let nuevo = loop {
+            let Some(nuevo) = dialogos::pedir_texto(marco, TITULO_RENOMBRAR, "Nuevo nombre:", &escrito) else {
+                return;
+            };
+            if nuevo == elegida.nombre {
+                return self.anunciar(SIN_CAMBIOS);
+            }
+            let problema = {
+                let datos = self.datos.borrow();
+                problema_nombre(&nuevo, &datos.entradas.iter().map(|e| e.nombre.as_str()).collect::<Vec<_>>())
+            };
+            let Some(problema) = problema else {
+                break nuevo;
+            };
+            dialogos::mensaje(marco, TITULO_RENOMBRAR, &problema);
+            escrito = nuevo;
+        };
+        let origen = rutas::unir(&self.datos.borrow().ruta, &elegida.nombre);
+        let (yo, vieja, preferida) = (self.clone(), origen.clone(), nuevo.clone());
+        self.aplicar(
+            "Renombrando…",
+            "No se pudo renombrar",
+            move |conexion, root| operaciones::renombrar(conexion, &origen, &nuevo, root),
+            move || {
+                yo.olvidar_copiado(&vieja);
+                Some(preferida)
+            },
+        );
+    }
+
+    /// Olvida lo copiado o cortado si estaba en `vieja`, una ruta que ya no
+    /// existe: pegarlo fallaría.
+    fn olvidar_copiado(&self, vieja: &str) {
+        let estaba = self.portapapeles.borrow().as_ref().is_some_and(|p| p.rutas.iter().any(|r| alcanza(vieja, r)));
+        if estaba {
+            self.portapapeles.replace(None);
+        }
     }
 
     fn eliminar(self: &Rc<Self>) {
@@ -955,7 +1024,7 @@ impl Archivos {
             "Eliminando…",
             "No se pudieron eliminar los elementos",
             move |conexion, root| operaciones::eliminar(conexion, &rutas, root),
-            || {},
+            || None,
         );
     }
 
@@ -974,7 +1043,7 @@ impl Archivos {
             "Cambiando los permisos…",
             "No se pudieron cambiar los permisos",
             move |conexion, root| operaciones::cambiar_permisos(conexion, &rutas, &datos.modo, datos.recursivo, root),
-            || {},
+            || None,
         );
     }
 
@@ -1011,7 +1080,7 @@ impl Archivos {
                     move |conexion| {
                         operaciones::cambiar_propietario(conexion, &rutas, &datos.usuario, &datos.grupo, datos.recursivo)
                     },
-                    move |resultado| otra.terminar(ERROR, resultado, || {}),
+                    move |resultado| otra.terminar(ERROR, resultado, || None),
                 );
             },
         );
@@ -1313,6 +1382,7 @@ impl Archivos {
             Boton::Copiar => self.recordar(false),
             Boton::Cortar => self.recordar(true),
             Boton::Pegar => self.pegar(),
+            Boton::Renombrar => self.renombrar(),
             Boton::Eliminar => self.eliminar(),
             Boton::Permisos => self.permisos(),
             Boton::Propietario => self.propietario(),
@@ -1701,6 +1771,25 @@ fn pruebas(archivos: &Rc<Archivos>) -> Vec<Prueba> {
         if a.portapapeles.borrow().as_ref().map(|p| p.rutas.clone()) != Some(vec!["/srv/sitio/notas.txt".to_owned()]) {
             return Err("lo cortado no quedó recordado con su ruta".into());
         }
+        // Renombrar otra cosa conserva lo cortado; renombrarlo a él lo olvida.
+        a.olvidar_copiado("/srv/sitio/fotos");
+        if a.portapapeles.borrow().is_none() {
+            return Err("renombrar otro elemento olvidó lo cortado".into());
+        }
+        a.olvidar_copiado("/srv/sitio/notas.txt");
+        if a.portapapeles.borrow().is_some() {
+            return Err("renombrar lo cortado no lo olvidó".into());
+        }
+        a.renombrar();
+        if dialogos::anotados() != [(TITULO_RENOMBRAR.to_owned(), "Nuevo nombre:".to_owned())] {
+            return Err("«Renombrar» no pidió el nombre nuevo".into());
+        }
+        a.lista.set_item_state(1, ListItemState::Selected, ListItemState::Selected);
+        a.renombrar();
+        if dialogos::anotados() != [(TITULO_RENOMBRAR.to_owned(), UN_ELEMENTO.to_owned())] {
+            return Err("renombrar con dos elementos elegidos no avisó".into());
+        }
+        a.lista.set_item_state(1, ListItemState::None, ListItemState::Selected);
         // El diálogo de permisos parte del modo del elemento elegido.
         a.permisos();
         let esperado = dialogos_archivos::texto_permisos("Elemento: notas.txt", 0o640);
