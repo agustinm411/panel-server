@@ -130,6 +130,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         acciones: vec![Accion { etiqueta: "Actualizar", atajo: Some("F5"), tecla_local: None, inicia_grupo: false, ejecutar: pedir.clone() }],
         foco: Rc::new(cuadro),
         rotulos: ROTULOS.to_vec(),
+        otras_teclas: &[],
         al_mostrar: Some(pedir),
         puede_salir: None,
         enfocar: None,

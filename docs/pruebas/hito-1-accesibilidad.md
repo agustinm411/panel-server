@@ -44,6 +44,10 @@ al contenido. Ctrl+1, Ctrl+2 y Ctrl+3 eligen sección; Ctrl+Q sale. En
 macOS, Cmd en lugar de Ctrl; ahí Ctrl+Tab no cambia de sección (Cmd+Tab
 es del sistema): usar Cmd+número o las flechas sobre las pestañas.
 
+F1 (o «Atajos de teclado», en el menú «Ayuda») muestra las teclas de la
+sección que se está viendo y las de toda la ventana, una por línea. Escape
+la cierra y el foco vuelve a donde estaba.
+
 En macOS, Tab solo se detiene en botones y casillas si está activada la
 «Navegación por teclado» (Ajustes del Sistema → Teclado). Sin ella, F6 en la
 sección «Tarea» lleva al cuadro de salida y no al primer botón; con

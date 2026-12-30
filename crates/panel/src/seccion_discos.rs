@@ -696,6 +696,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         acciones,
         foco: Rc::new(lista),
         rotulos: ROTULOS.to_vec(),
+        otras_teclas: &[],
         al_mostrar: Some(al_mostrar),
         puede_salir: None,
         enfocar: None,

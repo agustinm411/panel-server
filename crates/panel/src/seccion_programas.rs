@@ -819,7 +819,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
 
     let accion = |boton: Boton, atajo: Option<&'static str>| {
         let s = seccion.clone();
-        Accion { etiqueta: titulo(boton), atajo, tecla_local: None, inicia_grupo: boton == Boton::Operar(Operacion::Instalar), ejecutar: Rc::new(move || s.pedir(boton)) }
+        Accion { etiqueta: titulo(boton), atajo, tecla_local: (boton == Boton::Operar(Operacion::Desinstalar)).then_some("Supr"), inicia_grupo: boton == Boton::Operar(Operacion::Instalar), ejecutar: Rc::new(move || s.pedir(boton)) }
     };
     let acciones = vec![
         accion(Boton::Actualizar, Some("F5")),
@@ -837,6 +837,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         acciones,
         foco: Rc::new(busqueda),
         rotulos: ROTULOS.to_vec(),
+        otras_teclas: &[],
         al_mostrar: Some(al_mostrar),
         puede_salir: None,
         enfocar: None,

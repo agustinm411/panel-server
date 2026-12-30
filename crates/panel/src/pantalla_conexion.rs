@@ -632,6 +632,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto, al_conectar: Rc<dyn Fn(Arc<Cone
         ],
         foco: Rc::new(servidor),
         rotulos: ROTULOS.to_vec(),
+        otras_teclas: &[],
         al_mostrar: None,
         puede_salir: None,
         enfocar: None,

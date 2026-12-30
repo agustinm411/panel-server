@@ -214,6 +214,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         ],
         foco: Rc::new(ejemplo),
         rotulos: ROTULOS.iter().chain(crate::panel_tarea::ROTULOS).copied().collect(),
+        otras_teclas: &[],
         al_mostrar: Some(al_mostrar),
         puede_salir: None,
         enfocar: None,

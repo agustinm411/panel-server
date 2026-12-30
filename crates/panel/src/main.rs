@@ -6,6 +6,7 @@
 mod anuncio;
 mod compresion;
 mod asistente_compose;
+mod atajos;
 mod dialogos;
 mod dialogos_archivos;
 mod editor;

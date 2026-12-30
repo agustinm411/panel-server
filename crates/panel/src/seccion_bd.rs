@@ -497,7 +497,7 @@ impl Bd {
         }
         self.panel_de(nivel).show(true);
         self.poner_ruta();
-        self.contexto.poner_acciones(NOMBRE, self.acciones(nivel));
+        self.contexto.poner_acciones(NOMBRE, self.acciones(nivel), rotulos(nivel), &[]);
     }
 
     /// Pone la ruta de migas y el título del nivel en el que se está.
@@ -1120,6 +1120,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         // Solo se ve un nivel por vez: a la ventana se le dan los rótulos
         // del primero; los de cada nivel se comprueban en las pruebas.
         rotulos: rotulos(Nivel::Bases),
+        otras_teclas: &[],
         al_mostrar: Some(al_mostrar),
         puede_salir: Some(puede_salir),
         enfocar: Some(enfocar),

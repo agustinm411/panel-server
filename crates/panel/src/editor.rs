@@ -29,7 +29,6 @@ const R_GUARDAR: &str = "&Guardar";
 const R_CERRAR: &str = "C&errar";
 
 /// Los rótulos con tecla de acceso del editor.
-#[cfg(test)]
 pub const ROTULOS: &[&str] = &[R_GUARDAR, R_CERRAR];
 
 /// Lo que se puede pedir desde el menú «Acciones» con un archivo abierto.

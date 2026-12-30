@@ -451,7 +451,13 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
 
     let accion = |boton: Boton, atajo: Option<&'static str>| {
         let s = seccion.clone();
-        Accion { etiqueta: titulo(boton), atajo, tecla_local: None, inicia_grupo: boton == Boton::Agregar(Clase::Grupo), ejecutar: Rc::new(move || s.pedir(boton)) }
+        // Las atiende la tabla de esa clase.
+        let tecla_local = match boton {
+            Boton::Modificar(_) => Some("Intro"),
+            Boton::Eliminar(_) => Some("Supr"),
+            _ => None,
+        };
+        Accion { etiqueta: titulo(boton), atajo, tecla_local, inicia_grupo: boton == Boton::Agregar(Clase::Grupo), ejecutar: Rc::new(move || s.pedir(boton)) }
     };
     let acciones = BOTONES_USUARIOS
         .iter()
@@ -467,6 +473,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         acciones,
         foco: Rc::new(usuarios),
         rotulos: ROTULOS.to_vec(),
+        otras_teclas: &[],
         al_mostrar: Some(al_mostrar),
         puede_salir: None,
         enfocar: None,

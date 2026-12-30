@@ -14,6 +14,7 @@ use wxdragon::prelude::*;
 use wxdragon::event::{Event, EventType, WxEvtHandler};
 
 use crate::anuncio::Anunciador;
+use crate::atajos::{self, Otra};
 use crate::sesion::{self, Sesion};
 use crate::{
     dialogos, estilo, hilo, pantalla_conexion, seccion_archivos, seccion_bd, seccion_correo, seccion_conexion, seccion_contenedores, seccion_discos, seccion_info, seccion_programas,
@@ -29,6 +30,7 @@ const ID_ANTERIOR: Id = ID_HIGHEST + 52;
 const ID_ELEVAR: Id = ID_HIGHEST + 60;
 const ID_DESCONECTAR: Id = ID_HIGHEST + 61;
 const ID_SALIR_CONTENEDOR: Id = ID_HIGHEST + 62;
+const ID_ATAJOS: Id = ID_HIGHEST + 70;
 const ID_ACCION: Id = ID_HIGHEST + 100;
 
 /// Algo que se puede hacer en una sección. Figura en el menú «Acciones».
@@ -56,7 +58,7 @@ pub type Prueba = Box<dyn FnMut() -> Result<bool, String>>;
 type AlConectar = Rc<dyn Fn(Arc<Conexion>)>;
 
 /// Cambia las acciones de la sección de ese nombre.
-type PonerAcciones = Rc<dyn Fn(&'static str, Vec<Accion>)>;
+type PonerAcciones = Rc<dyn Fn(&'static str, Vec<Accion>, Vec<&'static str>, &'static [Otra])>;
 
 /// Repite lo que pidió salir de una sección.
 type Repetir = Rc<dyn Fn()>;
@@ -72,6 +74,8 @@ pub struct SeccionCreada {
     /// Los rótulos con tecla de acceso de la sección, para comprobar que
     /// ninguna se repite.
     pub rotulos: Vec<&'static str>,
+    /// Las teclas que atiende y que no son de una acción, para la ayuda.
+    pub otras_teclas: &'static [Otra],
     /// Se llama cada vez que la sección pasa a ser la visible.
     pub al_mostrar: Option<Rc<dyn Fn()>>,
     /// Se consulta antes de dejar la sección, desconectar o cerrar la
@@ -114,12 +118,18 @@ pub struct Contexto {
 }
 
 impl Contexto {
-    /// Cambia las acciones de `seccion`: las de una sección con varios
-    /// niveles dependen de cuál se está viendo.
-    pub fn poner_acciones(&self, seccion: &'static str, acciones: Vec<Accion>) {
+    /// Cambia las acciones y las teclas de `seccion`: las de una sección con
+    /// varios niveles dependen de cuál se está viendo.
+    pub fn poner_acciones(
+        &self,
+        seccion: &'static str,
+        acciones: Vec<Accion>,
+        rotulos: Vec<&'static str>,
+        otras_teclas: &'static [Otra],
+    ) {
         let poner = self.poner_acciones.borrow().clone();
         if let Some(poner) = poner {
-            poner(seccion, acciones);
+            poner(seccion, acciones, rotulos, otras_teclas);
         }
     }
 
@@ -426,6 +436,35 @@ impl Estado {
                 .map(|s| s.acciones.clone())
                 .unwrap_or_default(),
         }
+    }
+
+    /// Muestra las teclas de lo que se está viendo.
+    fn mostrar_atajos(&self) {
+        let (encabezado, texto) = self.atajos();
+        dialogos::texto_largo(&self.marco, atajos::TITULO, &encabezado, &texto);
+    }
+
+    fn atajos(&self) -> (String, String) {
+        let creadas = self.creadas.borrow();
+        let (nombre, vista) = match &self.conexion {
+            Some(vista) if self.en_conexion.get() => (pantalla_conexion::TITULO, Some(vista)),
+            _ => {
+                let actual = self.actual.get();
+                (self.nombres.borrow().get(actual).copied().unwrap_or(NOMBRE_PROGRAMA), creadas.get(actual))
+            }
+        };
+        let texto = atajos::texto(
+            &atajos::Vista {
+                nombre,
+                acciones: vista.map_or(&[], |v| &v.acciones),
+                rotulos: vista.map_or(&[], |v| &v.rotulos),
+                otras: vista.map_or(&[], |v| v.otras_teclas),
+                secciones: creadas.len(),
+                con_conexion: self.conexion.is_some(),
+            },
+            cfg!(target_os = "macos"),
+        );
+        (atajos::encabezado(nombre), texto)
     }
 
     fn poner_menu_seccion(&self) {
@@ -765,6 +804,7 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
     let menu_archivo = Menu::builder().build();
     menu_archivo.append(ID_EXIT, "&Salir\tCtrl+Q", "", ItemKind::Normal);
     let menu_ayuda = Menu::builder().build();
+    menu_ayuda.append(ID_ATAJOS, "A&tajos de teclado\tF1", "", ItemKind::Normal);
     menu_ayuda.append(ID_ABOUT, "&Acerca de", "", ItemKind::Normal);
     let mut barra_menus = MenuBar::builder().append(menu_archivo, R_ARCHIVO);
     if con_conexion {
@@ -826,7 +866,7 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
 
     // Referencia débil: el contexto vive dentro del estado.
     let debil = Rc::downgrade(&estado);
-    contexto.poner_acciones.replace(Some(Rc::new(move |nombre, acciones| {
+    contexto.poner_acciones.replace(Some(Rc::new(move |nombre, acciones, rotulos, otras_teclas| {
         let Some(estado) = debil.upgrade() else {
             return;
         };
@@ -842,6 +882,8 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
             return;
         };
         creada.acciones = acciones.clone();
+        creada.rotulos = rotulos;
+        creada.otras_teclas = otras_teclas;
         drop(creadas);
         if indice == estado.actual.get() && !estado.en_conexion.get() {
             estado.poner_menu_acciones(&acciones);
@@ -946,6 +988,8 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
                         .unwrap_or_else(|_| "TERCEROS.md".to_string())
                 ),
             );
+        } else if id == ID_ATAJOS {
+            e.mostrar_atajos();
         } else if id == ID_ALTERNAR_FOCO {
             e.alternar_foco();
         } else if id == ID_SIGUIENTE || id == ID_ANTERIOR {
@@ -1232,6 +1276,21 @@ impl Autoprueba {
         Ok(())
     }
 
+    /// La ayuda de teclas nombra la sección y dice las de sus acciones.
+    fn revisar_atajos(&self, nombre: &str) -> Result<(), String> {
+        dialogos::anotados();
+        self.estado.mostrar_atajos();
+        let anotados = dialogos::anotados();
+        let [(titulo, texto)] = anotados.as_slice() else {
+            return Err(format!("en «{nombre}», la ayuda de teclas no se mostró: {anotados:?}"));
+        };
+        let con_f5 = self.estado.acciones().iter().any(|a| a.atajo == Some("F5"));
+        if titulo != atajos::TITULO || !texto.starts_with(nombre) || (con_f5 && !texto.contains(": F5")) {
+            return Err(format!("en «{nombre}», la ayuda de teclas dice: {texto}"));
+        }
+        Ok(())
+    }
+
     /// Pasa a una sección y comprueba teclas de acceso, foco y título.
     fn recorrer(&self, indice: usize) -> Result<(), String> {
         let nombre = self.estado.nombres.borrow()[indice];
@@ -1278,7 +1337,7 @@ impl Autoprueba {
         if !panel.is_shown() {
             return Err(format!("la sección «{nombre}» no se mostró"));
         }
-        Ok(())
+        self.revisar_atajos(nombre)
     }
 
     /// Las secciones del programa, sin conexión: se crean, se recorren,
@@ -1368,7 +1427,7 @@ impl Autoprueba {
                 return Err("al abrir el foco no quedó en el servidor".into());
             }
         }
-        Ok(())
+        self.revisar_atajos(pantalla_conexion::TITULO)
     }
 
     /// Sin conexión: no se puede elevar ni desconectar, nada corre en el

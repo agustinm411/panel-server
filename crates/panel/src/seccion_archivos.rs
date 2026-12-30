@@ -35,7 +35,8 @@ use serde_json::{Value, json};
 use wxdragon::keycode::{WXK_BACK, WXK_DELETE, WXK_F2};
 use wxdragon::prelude::*;
 
-use crate::editor::Editor;
+use crate::atajos::Otra;
+use crate::editor::{self, Editor};
 use crate::hilo::Vigencia;
 use crate::panel_tarea::{self, PanelTarea};
 use crate::ventana::{Accion, Contexto, Prueba, SeccionCreada};
@@ -104,6 +105,9 @@ pub const ROTULOS: &[&str] = &[
     panel_tarea::R_SALIDA,
     panel_tarea::R_CANCELAR,
 ];
+
+/// Lo que la tabla atiende además de las acciones.
+const OTRAS_TECLAS: &[Otra] = &[("Abrir la carpeta o el archivo", "Intro"), ("Menú contextual", "Shift+F10")];
 
 /// Encabezado y ancho inicial de cada columna.
 const COLUMNAS: [(&str, i32); 7] = [
@@ -876,7 +880,7 @@ impl Archivos {
         // Si mientras se leía se pasó a otra sección, el foco no se mueve:
         // iría a un control que no se ve.
         self.editor.poner(abierto, self.exterior.is_shown());
-        self.contexto.poner_acciones(NOMBRE, self.acciones());
+        self.contexto.poner_acciones(NOMBRE, self.acciones(), editor::ROTULOS.to_vec(), &[]);
     }
 
     /// Vuelve del editor a la lista. `enfocar` es falso cuando se está
@@ -886,7 +890,7 @@ impl Archivos {
         self.editor.panel().show(false);
         self.panel.show(true);
         self.exterior.layout();
-        self.contexto.poner_acciones(NOMBRE, self.acciones());
+        self.contexto.poner_acciones(NOMBRE, self.acciones(), ROTULOS.to_vec(), OTRAS_TECLAS);
         if enfocar {
             self.lista.set_focus();
             // El archivo pudo cambiar de tamaño y de fecha.
@@ -1704,6 +1708,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         acciones: archivos.acciones(),
         foco: Rc::new(lista),
         rotulos: ROTULOS.to_vec(),
+        otras_teclas: OTRAS_TECLAS,
         al_mostrar: Some(al_mostrar),
         puede_salir: Some(puede_salir),
         enfocar: Some(enfocar),
