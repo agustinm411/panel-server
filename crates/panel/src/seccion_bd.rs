@@ -23,6 +23,7 @@ use wxdragon::keycode::{WXK_BACK, WXK_DELETE, WXK_INSERT};
 use wxdragon::prelude::*;
 use zeroize::Zeroizing;
 
+use crate::parrafo::Parrafo;
 use crate::panel_tarea::{self, PanelTarea};
 use crate::ventana::{Accion, Contexto, Prueba, SeccionCreada};
 use crate::{dialogos, estilo, teclas};
@@ -376,7 +377,7 @@ struct Bd {
     motor_actual: Cell<Option<u32>>,
     /// Qué falta para ver las bases, y el botón que lo resuelve.
     falta: Cell<Falta>,
-    aviso: StaticText,
+    aviso: Parrafo,
     resolver: Button,
     botones_bases: Vec<(Pedido, Button)>,
     v_bases: Vista,
@@ -852,7 +853,7 @@ fn nivel_con_lista(
     let caja = BoxSizer::builder(Orientation::Vertical).build();
     antes(&panel, &caja);
     let (fila, creados) = botonera(&panel, nivel);
-    caja.add_sizer(&fila, 0, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION / 2);
+    caja.add_sizer(&fila, 0, SizerFlag::Expand, 0);
     // El rótulo se crea justo antes que la lista: de ahí sale su nombre.
     let fila = BoxSizer::builder(Orientation::Horizontal).build();
     let rotulo = StaticText::builder(&panel).with_label(rotulo).build();
@@ -870,12 +871,12 @@ fn nivel_con_lista(
 
 /// Los botones de un nivel. Pasan al renglón siguiente cuando no entran.
 fn botonera(panel: &Panel, nivel: Nivel) -> (WrapSizer, Vec<(Pedido, Button)>) {
-    let fila = WrapSizer::builder(Orientation::Horizontal).with_flags(WrapSizerFlag::RemoveLeadingSpaces).build();
+    let fila = estilo::fila_de_botones();
     let creados = botones(nivel)
         .iter()
         .map(|(pedido, rotulo, _)| {
             let boton = Button::builder(panel).with_label(rotulo).build();
-            fila.add(&boton, 0, SizerFlag::Right | SizerFlag::Bottom, estilo::SEPARACION / 2);
+            fila.add(&boton, 0, SizerFlag::Right | SizerFlag::Bottom, estilo::SEPARACION);
             (*pedido, boton)
         })
         .collect();
@@ -917,11 +918,11 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
             fila.add(&lista, 1, SizerFlag::AlignCenterVertical, 0);
             caja.add_sizer(&fila, 0, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION);
             motor = Some(lista);
-            let aviso = StaticText::builder(nivel).with_label("").build();
+            let aviso = Parrafo::nuevo(nivel);
             let resolver = Button::builder(nivel).with_label(R_INICIAR).build();
-            caja.add(&aviso, 0, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION);
+            caja.add(&aviso.control(), 0, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION);
             caja.add(&resolver, 0, SizerFlag::Bottom, estilo::SEPARACION);
-            aviso.show(false);
+            aviso.control().show(false);
             resolver.show(false);
             de_aviso = Some((aviso, resolver));
         },
@@ -1163,7 +1164,7 @@ fn pruebas(seccion: &Rc<Bd>) -> Vec<Prueba> {
         }
         s.accesos.borrow_mut()[0].motor.activo = false;
         s.elegir_motor();
-        if habilitados() != 1 || !s.resolver.is_shown() || s.resolver.get_label() != R_INICIAR || !s.aviso.is_shown() {
+        if habilitados() != 1 || !s.resolver.is_shown() || s.resolver.get_label() != R_INICIAR || !s.aviso.control().is_shown() {
             return falla("con el servicio detenido no se ofrece iniciarlo en la pantalla");
         }
         if !dialogos::anotados().is_empty() {
@@ -1171,7 +1172,7 @@ fn pruebas(seccion: &Rc<Bd>) -> Vec<Prueba> {
         }
         s.accesos.borrow_mut()[0].motor.activo = true;
         s.poner_falta(Falta::Nada, "");
-        if habilitados() != s.botones_bases.len() || s.resolver.is_shown() || s.aviso.is_shown() {
+        if habilitados() != s.botones_bases.len() || s.resolver.is_shown() || s.aviso.control().is_shown() {
             return falla("iniciado el servicio, el aviso siguió a la vista");
         }
         let base = |nombre: &str| Base { nombre: nombre.to_owned(), codificacion: "UTF8".to_owned(), intercalacion: "es_AR.UTF-8".to_owned() };

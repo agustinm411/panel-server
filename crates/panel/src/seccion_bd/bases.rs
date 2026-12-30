@@ -12,8 +12,8 @@ use remoto::operaciones::bd::{self as operaciones, Acceso};
 use remoto::tareas::{Estado, Progreso, Tarea};
 use serde_json::json;
 
-use super::{Bd, GRUPO, NOMBRE, Pedido, SIN_BASE, Falta, agregar, detalle_exportar, detalle_importar, disponible, elegida, elegir, fundir, literal, rotulo_falta, titulo_pedido};
-use crate::{dialogos, dialogos_bd, estilo};
+use super::{Bd, GRUPO, NOMBRE, Pedido, SIN_BASE, Falta, agregar, detalle_exportar, detalle_importar, disponible, elegida, elegir, fundir, rotulo_falta, titulo_pedido};
+use crate::{dialogos, dialogos_bd};
 use wxdragon::prelude::*;
 
 /// La fecha de hoy, para el nombre del archivo exportado.
@@ -51,9 +51,8 @@ impl Bd {
             self.resolver.set_label(rotulo);
         }
         self.resolver.show(rotulo.is_some());
-        self.aviso.set_label(&literal(texto));
-        self.aviso.wrap(self.panel.get_size().width.max(200) - 2 * estilo::MARGEN);
-        self.aviso.show(!texto.is_empty());
+        self.aviso.poner(texto);
+        self.aviso.control().show(!texto.is_empty());
         if en_resolver && rotulo.is_none() {
             self.v_bases.lista.set_focus();
         } else if en_botones && rotulo.is_some() {

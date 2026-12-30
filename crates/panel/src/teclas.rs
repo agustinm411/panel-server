@@ -4,6 +4,9 @@
 //! no trae ni la tecla ni los modificadores; el de la ventana sí, pero
 //! `ListCtrl` no lo ofrece: se enlaza a mano.
 
+use std::cell::Cell;
+use std::time::{Duration, Instant};
+
 use wxdragon::event::{Event, EventType, MenuEvents, WindowEventData, WxEvtHandler};
 use wxdragon::geometry::Point;
 
@@ -39,11 +42,23 @@ pub fn al_enfocar(control: &impl WxEvtHandler, atender: impl Fn() + 'static) {
     });
 }
 
+/// Un pedido de menú tan seguido del cierre del anterior es el mismo.
+const REPETICION: Duration = Duration::from_millis(50);
+
 /// Llama a `abrir` cuando se pide el menú contextual de `control`: con la
 /// tecla Aplicaciones, Mayúsculas+F10 o el botón derecho del ratón. Trae
 /// la posición en la pantalla, o nada si se pidió desde el teclado.
 pub fn al_pedir_menu<C: WxEvtHandler>(control: &C, abrir: impl Fn(Option<Point>) + 'static) {
-    ConMenus(control).on_context_menu(move |evento| abrir(evento.get_context_position()));
+    // GTK lo pide dos veces: la segunda llega al cerrarse el menú, que
+    // volvería a abrirse.
+    let cerrado: Cell<Option<Instant>> = Cell::new(None);
+    ConMenus(control).on_context_menu(move |evento| {
+        if cerrado.get().is_some_and(|cuando| cuando.elapsed() < REPETICION) {
+            return;
+        }
+        abrir(evento.get_context_position());
+        cerrado.set(Some(Instant::now()));
+    });
 }
 
 /// Un control cualquiera con los eventos de menú, que algunos (la lista)

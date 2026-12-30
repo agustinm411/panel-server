@@ -27,12 +27,12 @@ mod tests;
 pub const NOMBRE: &str = "Usuarios";
 
 const R_ACTUALIZAR: &str = "Act&ualizar";
-const R_AGREGAR_USUARIO: &str = "A&gregar usuario";
-const R_MODIFICAR_USUARIO: &str = "&Modificar usuario";
+const R_AGREGAR_USUARIO: &str = "A&gregar usuario…";
+const R_MODIFICAR_USUARIO: &str = "&Modificar usuario…";
 const R_ELIMINAR_USUARIO: &str = "&Eliminar usuario";
 const R_USUARIOS: &str = "Usuarios del ser&vidor:";
-const R_AGREGAR_GRUPO: &str = "Agregar g&rupo";
-const R_MODIFICAR_GRUPO: &str = "Modi&ficar grupo";
+const R_AGREGAR_GRUPO: &str = "Agregar g&rupo…";
+const R_MODIFICAR_GRUPO: &str = "Modi&ficar grupo…";
 const R_ELIMINAR_GRUPO: &str = "Elim&inar grupo";
 const R_GRUPOS: &str = "Grupos &del servidor:";
 
@@ -74,6 +74,17 @@ pub fn titulo(boton: Boton) -> &'static str {
         Boton::Agregar(Clase::Grupo) => "Agregar grupo",
         Boton::Modificar(Clase::Grupo) => "Modificar grupo",
         Boton::Eliminar(Clase::Grupo) => "Eliminar grupo",
+    }
+}
+
+/// Lo que dice el menú: con «…» lo que abre un formulario.
+fn etiqueta(boton: Boton) -> &'static str {
+    match boton {
+        Boton::Agregar(Clase::Usuario) => "Agregar usuario…",
+        Boton::Modificar(Clase::Usuario) => "Modificar usuario…",
+        Boton::Agregar(Clase::Grupo) => "Agregar grupo…",
+        Boton::Modificar(Clase::Grupo) => "Modificar grupo…",
+        otro => titulo(otro),
     }
 }
 
@@ -391,13 +402,13 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     // Cada bloque: sus botones, el rótulo y la tabla. El rótulo se crea
     // justo antes que la tabla: de ahí sale su nombre.
     let mut bloque = |lista_botones: &[(Boton, &'static str)], rotulo: &str, columnas: &[&str], anchos: &[i32]| {
-        let fila = BoxSizer::builder(Orientation::Horizontal).build();
+        let fila = estilo::fila_de_botones();
         for (boton, rotulo) in lista_botones {
             let control = Button::builder(&panel).with_label(rotulo).build();
-            fila.add(&control, 0, SizerFlag::Right, estilo::SEPARACION);
+            fila.add(&control, 0, SizerFlag::Right | SizerFlag::Bottom, estilo::SEPARACION);
             botones.push((*boton, control));
         }
-        caja.add_sizer(&fila, 0, SizerFlag::Bottom, estilo::SEPARACION);
+        caja.add_sizer(&fila, 0, SizerFlag::Expand, 0);
         let rotulo = StaticText::builder(&panel).with_label(rotulo).build();
         let lista = ListCtrl::builder(&panel).with_style(ListCtrlStyle::Report | ListCtrlStyle::SingleSel).build();
         for (i, (titulo, ancho)) in columnas.iter().zip(anchos).enumerate() {
@@ -457,7 +468,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
             Boton::Eliminar(_) => Some("Supr"),
             _ => None,
         };
-        Accion { etiqueta: titulo(boton), atajo, tecla_local, inicia_grupo: boton == Boton::Agregar(Clase::Grupo), ejecutar: Rc::new(move || s.pedir(boton)) }
+        Accion { etiqueta: etiqueta(boton), atajo, tecla_local, inicia_grupo: boton == Boton::Agregar(Clase::Grupo), ejecutar: Rc::new(move || s.pedir(boton)) }
     };
     let acciones = BOTONES_USUARIOS
         .iter()

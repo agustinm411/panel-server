@@ -1575,7 +1575,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     // Tiene botón lo más frecuente; subir una carpeta, copiar, cortar, el
     // propietario y comprimir están en el menú «Acciones» y en el
     // contextual. Los que no entran pasan al renglón siguiente.
-    let fila_botones = WrapSizer::builder(Orientation::Horizontal).with_flags(WrapSizerFlag::RemoveLeadingSpaces).build();
+    let fila_botones = estilo::fila_de_botones();
     let botones: Vec<(Boton, Button)> = [
         (Boton::SubirNivel, R_SUBIR_NIVEL),
         (Boton::Actualizar, R_ACTUALIZAR),

@@ -17,6 +17,7 @@ use serde_json::json;
 use wxdragon::prelude::*;
 
 use crate::formulario_correo::{Entorno, Formulario};
+use crate::parrafo::Parrafo;
 use crate::panel_tarea::PanelTarea;
 use crate::seccion_programas::maquina;
 use crate::ventana::{Accion, Contexto, Prueba, SeccionCreada};
@@ -103,7 +104,7 @@ fn mensaje_de(tarea: &Tarea) -> Option<String> {
 struct Correo {
     contexto: Contexto,
     panel: Panel,
-    resumen: StaticText,
+    resumen: Parrafo,
     /// Lo que contiene el formulario: no se ve hasta leer el servidor.
     contenido: Panel,
     formulario: Rc<Formulario>,
@@ -135,9 +136,7 @@ impl Correo {
     }
 
     fn decir(&self, texto: &str) {
-        self.resumen.set_label(texto);
-        self.resumen.wrap(self.panel.get_size().width.max(200) - 2 * estilo::MARGEN);
-        self.panel.layout();
+        self.resumen.poner(texto);
     }
 
     fn habilitar(&self) {
@@ -515,8 +514,8 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     let panel = Panel::builder(padre).build();
     let caja = BoxSizer::builder(Orientation::Vertical).build();
 
-    let resumen = StaticText::builder(&panel).with_label("").build();
-    caja.add(&resumen, 0, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION);
+    let resumen = Parrafo::nuevo(&panel);
+    caja.add(&resumen.control(), 0, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION);
 
     // --- El formulario ----------------------------------------------------------
     let contenido = Panel::builder(&panel).build();
@@ -648,8 +647,8 @@ fn pruebas(seccion: &Rc<Correo>) -> Vec<Prueba> {
         if !s.contenido.is_shown() || !s.aplicar.is_enabled() {
             return Err("con la configuración leída no se ve el formulario".into());
         }
-        if !s.resumen.get_label().starts_with("Postfix ") {
-            return Err(format!("el resumen dice «{}»", s.resumen.get_label()));
+        if !s.resumen.texto().starts_with("Postfix ") {
+            return Err(format!("el resumen dice «{}»", s.resumen.texto()));
         }
         if hostname.is_empty() || s.formulario.leer().texto("hostname") != hostname {
             return Err("el formulario no muestra el nombre del servidor".into());

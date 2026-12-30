@@ -29,6 +29,7 @@ use crate::asistente_compose::{self, Salida};
 use crate::dialogos_contenedores::{self, Dockerfile};
 use crate::formulario_compose::nombre_proyecto;
 use crate::hilo::Vigencia;
+use crate::parrafo::Parrafo;
 use crate::panel_tarea::{self, PanelTarea};
 use crate::selector::{self, Elegido, Modo};
 use crate::sesion::Resumen;
@@ -329,9 +330,9 @@ struct Contenedores {
     botones: Vec<(Boton, Button)>,
     tabla: ListCtrl,
     /// El resumen de la lista, o por qué no hay lista.
-    resumen: StaticText,
+    resumen: Parrafo,
     /// Lo que se sabe de la actualización del contenedor elegido.
-    detalle: StaticText,
+    detalle: Parrafo,
     panel_tarea: PanelTarea,
     motores: RefCell<Vec<Motor>>,
     /// La posición del motor elegido.
@@ -379,10 +380,7 @@ impl Contenedores {
     }
 
     fn poner_resumen(&self, texto: &str) {
-        // Solo se toca si cambió: reescribirlo hace que el lector lo repita.
-        if self.resumen.get_label() != texto {
-            self.resumen.set_label(texto);
-        }
+        self.resumen.poner(texto);
     }
 
     /// Habilita los botones según el contenedor elegido.
@@ -399,10 +397,7 @@ impl Contenedores {
             control.enable(si);
         }
         let actualizacion = fila.and_then(|fila| self.actualizaciones.borrow().get(&fila.id).copied());
-        let detalle = texto_detalle(actualizacion);
-        if self.detalle.get_label() != detalle {
-            self.detalle.set_label(&detalle);
-        }
+        self.detalle.poner(&texto_detalle(actualizacion));
     }
 
     fn ocupar(&self, si: bool) {
@@ -1130,12 +1125,12 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     caja.add_sizer(&fila, 0, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION);
 
     // --- Botones ----------------------------------------------------------------
-    let fila = WrapSizer::builder(Orientation::Horizontal).with_flags(WrapSizerFlag::RemoveLeadingSpaces).build();
+    let fila = estilo::fila_de_botones();
     let botones: Vec<(Boton, Button)> = BOTONES
         .iter()
         .map(|(boton, rotulo)| {
             let control = Button::builder(&panel).with_label(rotulo).build();
-            fila.add(&control, 0, SizerFlag::Right | SizerFlag::Bottom, estilo::SEPARACION / 2);
+            fila.add(&control, 0, SizerFlag::Right | SizerFlag::Bottom, estilo::SEPARACION);
             (*boton, control)
         })
         .collect();
@@ -1143,11 +1138,11 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     // el botón aparece entonces. Sin tecla de acceso: no queda letra libre;
     // el atajo es el del menú Conexión.
     let salir = Button::builder(&panel).with_label("Salir del contenedor").build();
-    fila.add(&salir, 0, SizerFlag::Right | SizerFlag::Bottom, estilo::SEPARACION / 2);
+    fila.add(&salir, 0, SizerFlag::Right | SizerFlag::Bottom, estilo::SEPARACION);
     salir.show(contexto.sesion.resumen().contenedor.is_some());
     let para_salir = contexto.clone();
     salir.on_click(move |_| salir_del_contenedor(&para_salir));
-    caja.add_sizer(&fila, 0, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION / 2);
+    caja.add_sizer(&fila, 0, SizerFlag::Expand, 0);
 
     // --- La tabla -----------------------------------------------------------------
     // El rótulo se crea justo antes que la tabla: de ahí sale su nombre.
@@ -1156,8 +1151,8 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     for (i, (columna, ancho)) in COLUMNAS.iter().enumerate() {
         tabla.insert_column(i as i64, columna, ListColumnFormat::Left, *ancho);
     }
-    let resumen = StaticText::builder(&panel).with_label("").build();
-    let detalle = StaticText::builder(&panel).with_label("").build();
+    let resumen = Parrafo::nuevo(&panel);
+    let detalle = Parrafo::nuevo(&panel);
     let (sesion, donde) = (contexto.sesion.clone(), panel);
     contexto.sesion.al_cambiar(move || {
         let dentro = sesion.resumen().contenedor.is_some();
@@ -1172,8 +1167,8 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     });
     caja.add(&rotulo, 0, SizerFlag::Bottom, estilo::SEPARACION / 2);
     caja.add(&tabla, 3, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION / 2);
-    caja.add(&resumen, 0, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION / 2);
-    caja.add(&detalle, 0, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION);
+    caja.add(&resumen.control(), 0, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION / 2);
+    caja.add(&detalle.control(), 0, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION);
 
     // --- La operación en curso ---------------------------------------------------------
     tabla.set_min_size(Size::new(-1, estilo::ALTO_LISTA));
@@ -1335,7 +1330,7 @@ fn pruebas(seccion: &Rc<Contenedores>) -> Vec<Prueba> {
         if !habilitado(Boton::Entrar) || !habilitado(Boton::Operar(Operacion::Detener)) || habilitado(Boton::Operar(Operacion::Eliminar)) {
             return Err("con un contenedor en marcha elegido los botones no quedaron como deben".into());
         }
-        if !s.detalle.get_label().starts_with("Hay actualización. ") {
+        if !s.detalle.texto().starts_with("Hay actualización. ") {
             return Err("no se explica el estado de actualización del contenedor elegido".into());
         }
         // Lo que no se puede con el elegido, se dice (por el menú o Supr).

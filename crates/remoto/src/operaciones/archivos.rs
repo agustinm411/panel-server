@@ -12,6 +12,7 @@ use nucleo::archivos::{self as logica, elementos, plural};
 use nucleo::listado::{self, Entrada, Tamano};
 use nucleo::permisos::{self, Comprobacion};
 use nucleo::rutas;
+use nucleo::shell::citar;
 
 use super::{ErrorOperacion, Remoto};
 use crate::cancelacion::Cancelacion;
@@ -120,6 +121,19 @@ pub struct Listado {
     pub como_root: bool,
 }
 
+/// El motivo más común por el que no se abre una carpeta, dicho en claro:
+/// lo que responde el servidor depende de su idioma y de su shell.
+fn por_que_no_abre(r: &dyn Remoto, ruta: &str, como_root: bool) -> Option<String> {
+    let citada = citar(ruta);
+    let comando = format!("if [ -d {citada} ]; then echo carpeta; elif [ -e {citada} ]; then echo otro; else echo nada; fi");
+    let resultado = r.correr(&comando, como_root, None, TIEMPO).ok()?;
+    match resultado.stdout.trim() {
+        "otro" => Some(format!("«{ruta}» no es una carpeta.")),
+        "nada" => Some(format!("No existe la carpeta «{ruta}».")),
+        _ => None,
+    }
+}
+
 pub fn listar(r: &dyn Remoto, ruta: &str, como_root: bool) -> Result<Listado, ErrorOperacion> {
     let como_root = como_root || r.es_root();
     let ruta = if ruta.is_empty() { "." } else { ruta };
@@ -127,7 +141,7 @@ pub fn listar(r: &dyn Remoto, ruta: &str, como_root: bool) -> Result<Listado, Er
     let Some((destino, registros)) = listado::separar_ruta(&resultado.stdout) else {
         let mensaje = match resultado.mensaje() {
             mensaje if mensaje.is_empty() => format!("No se pudo abrir '{ruta}' (código {})", resultado.estado),
-            mensaje => mensaje,
+            mensaje => por_que_no_abre(r, ruta, como_root).unwrap_or(mensaje),
         };
         return Err(ErrorOperacion::fallo(mensaje));
     };

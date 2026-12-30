@@ -86,6 +86,20 @@ fn listar_sin_permiso_ofrece_root_solo_si_no_se_era() {
 }
 
 #[test]
+fn listar_lo_que_no_es_carpeta_o_no_existe_lo_dice_en_claro() {
+    for (es, esperado) in [
+        ("otro\n", "«/x» no es una carpeta."),
+        ("nada\n", "No existe la carpeta «/x»."),
+        ("carpeta\n", "sh: cd: /x: fallo raro"),
+        ("", "sh: cd: /x: fallo raro"),
+    ] {
+        let r = Doble::nuevo().con("cd ", &[mal("sh: cd: /x: fallo raro\n", 2)]).con("if [ -d ", &[bien(es)]);
+        assert_eq!(fallo(listar(&r, "/x", false).unwrap_err()), esperado);
+        assert!(r.pedido("if [ -d ").como_root);
+    }
+}
+
+#[test]
 fn tamano_y_nombres() {
     let r = Doble::nuevo()
         .con("sh -c ", &[bien("b\n2048\t/d\n")])

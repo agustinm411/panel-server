@@ -21,6 +21,7 @@ use serde_json::json;
 use wxdragon::prelude::*;
 
 use crate::hilo::Vigencia;
+use crate::parrafo::Parrafo;
 use crate::panel_tarea::{self, PanelTarea};
 use crate::ventana::{Accion, Contexto, Prueba, SeccionCreada};
 use crate::{dialogos, dialogos_discos, estilo};
@@ -53,9 +54,9 @@ const GRUPO: &str = "discos";
 const R_ACTUALIZAR: &str = "Act&ualizar";
 const R_RECONOCER: &str = "&Reconocer cambios";
 const R_AMPLIAR: &str = "Am&pliar";
-const R_MONTAR: &str = "&Montar";
+const R_MONTAR: &str = "&Montar…";
 const R_DESMONTAR: &str = "&Desmontar";
-const R_FORMATEAR: &str = "&Formatear";
+const R_FORMATEAR: &str = "&Formatear…";
 const R_TABLA: &str = "D&iscos y particiones:";
 
 /// Los rótulos con tecla de acceso de la sección, con los del panel de
@@ -152,9 +153,7 @@ struct Discos {
     contexto: Contexto,
     panel: Panel,
     lista: ListCtrl,
-    detalle: StaticText,
-    /// Lo que dice el detalle, sin los saltos de renglón que se le agregan.
-    dicho: RefCell<String>,
+    detalle: Parrafo,
     botones: [(Boton, Button); 6],
     panel_tarea: PanelTarea,
     filas: RefCell<Vec<Fila>>,
@@ -211,17 +210,7 @@ impl Discos {
             control.enable(si);
         }
         let detalle = self.texto_detalle(fila.as_ref());
-        // Solo se toca si cambió: reescribirlo hace que el lector lo repita.
-        if *self.dicho.borrow() != detalle {
-            self.detalle.set_label(&detalle);
-            // Los motivos pueden ser largos: se parten al ancho de la tabla.
-            let ancho = self.lista.get_size().width;
-            if ancho > 0 {
-                self.detalle.wrap(ancho);
-            }
-            self.dicho.replace(detalle.clone());
-            self.panel.layout();
-        }
+        self.detalle.poner(&detalle);
         if contar && !detalle.is_empty() {
             self.anunciar(&detalle);
         }
@@ -593,7 +582,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     let caja = BoxSizer::builder(Orientation::Vertical).build();
 
     // --- Botones ----------------------------------------------------------
-    let fila_botones = BoxSizer::builder(Orientation::Horizontal).build();
+    let fila_botones = estilo::fila_de_botones();
     let botones = [
         (Boton::Actualizar, R_ACTUALIZAR),
         (Boton::Reconocer, R_RECONOCER),
@@ -604,10 +593,10 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     ]
     .map(|(boton, rotulo)| {
         let control = Button::builder(&panel).with_label(rotulo).build();
-        fila_botones.add(&control, 0, SizerFlag::Right, estilo::SEPARACION);
+        fila_botones.add(&control, 0, SizerFlag::Right | SizerFlag::Bottom, estilo::SEPARACION);
         (boton, control)
     });
-    caja.add_sizer(&fila_botones, 0, SizerFlag::Bottom, estilo::SEPARACION);
+    caja.add_sizer(&fila_botones, 0, SizerFlag::Expand, 0);
 
     // --- La tabla ---------------------------------------------------------
     // El rótulo se crea justo antes que la tabla: de ahí sale su nombre.
@@ -618,8 +607,8 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     }
     caja.add(&rotulo_tabla, 0, SizerFlag::Bottom, estilo::SEPARACION / 2);
     caja.add(&lista, 2, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION / 2);
-    let detalle = StaticText::builder(&panel).with_label("").build();
-    caja.add(&detalle, 0, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION);
+    let detalle = Parrafo::nuevo(&panel);
+    caja.add(&detalle.control(), 0, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION);
 
     // --- La última operación ----------------------------------------------
     lista.set_min_size(Size::new(-1, estilo::ALTO_LISTA));
@@ -632,7 +621,6 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         panel,
         lista,
         detalle,
-        dicho: RefCell::new("\u{0}".to_owned()),
         botones,
         panel_tarea,
         filas: RefCell::default(),
@@ -683,9 +671,9 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         accion("Actualizar", Some("F5"), Boton::Actualizar),
         accion("Reconocer cambios", None, Boton::Reconocer),
         accion("Ampliar", None, Boton::Sobre(AccionDisco::Ampliar)),
-        accion("Montar", None, Boton::Sobre(AccionDisco::Montar)),
+        accion("Montar…", None, Boton::Sobre(AccionDisco::Montar)),
         accion("Desmontar", None, Boton::Sobre(AccionDisco::Desmontar)),
-        accion("Formatear", None, Boton::Sobre(AccionDisco::Formatear)),
+        accion("Formatear…", None, Boton::Sobre(AccionDisco::Formatear)),
     ];
 
     let d = discos.clone();
@@ -718,8 +706,8 @@ fn pruebas(discos: &Rc<Discos>) -> Vec<Prueba> {
         if sobre(&d).contains(&true) {
             return Err("sin fila elegida hay acciones de discos habilitadas".into());
         }
-        let detalle = d.dicho.borrow().clone();
-        if detalle != "Elija un disco o una partición de la tabla." || d.detalle.get_label() != detalle {
+        let detalle = d.detalle.texto();
+        if detalle != "Elija un disco o una partición de la tabla." {
             return Err(format!("sin fila elegida el detalle dice «{detalle}»"));
         }
         Ok(true)
@@ -752,8 +740,8 @@ fn pruebas(discos: &Rc<Discos>) -> Vec<Prueba> {
             return Err(format!("con {} elegida las acciones quedaron {:?}", fila.ruta, sobre(&d)));
         }
         let detalle = nucleo::discos::detalle(Some(fila));
-        if *d.dicho.borrow() != detalle || d.detalle.get_label().replace('\n', " ") != detalle {
-            return Err(format!("con {} elegida el detalle dice «{}»", fila.ruta, d.detalle.get_label()));
+        if d.detalle.texto() != detalle || d.detalle.control().get_label().replace('\n', " ") != detalle {
+            return Err(format!("con {} elegida el detalle dice «{}»", fila.ruta, d.detalle.texto()));
         }
         if d.contexto.anunciador.ultimo() != detalle {
             return Err(format!("al elegir {} se anunció «{}»", fila.ruta, d.contexto.anunciador.ultimo()));

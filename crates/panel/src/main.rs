@@ -20,6 +20,7 @@ mod formulario_correo;
 mod geometria;
 mod hilo;
 mod panel_tarea;
+mod parrafo;
 mod pantalla_conexion;
 mod prototipo;
 mod reloj;

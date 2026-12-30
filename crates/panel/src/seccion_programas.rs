@@ -680,13 +680,13 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     caja.add_sizer(&fila, 0, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION);
 
     // --- Botones ----------------------------------------------------------------
-    let fila = BoxSizer::builder(Orientation::Horizontal).build();
+    let fila = estilo::fila_de_botones();
     let botones = BOTONES.map(|(boton, rotulo)| {
         let control = Button::builder(&panel).with_label(rotulo).build();
-        fila.add(&control, 0, SizerFlag::Right, estilo::SEPARACION);
+        fila.add(&control, 0, SizerFlag::Right | SizerFlag::Bottom, estilo::SEPARACION);
         (boton, control)
     });
-    caja.add_sizer(&fila, 0, SizerFlag::Bottom, estilo::SEPARACION);
+    caja.add_sizer(&fila, 0, SizerFlag::Expand, 0);
 
     // --- La tabla -----------------------------------------------------------------
     // El rótulo se crea justo antes que la tabla: de ahí sale su nombre.
