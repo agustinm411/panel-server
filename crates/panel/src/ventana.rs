@@ -458,9 +458,7 @@ impl Estado {
                 ItemKind::Normal,
             );
         }
-        if let Some(mut anterior) = barra.replace(self.menu_seccion, menu, R_SECCION) {
-            anterior.destroy_menu();
-        }
+        cambiar_menu(&barra, self.menu_seccion, menu, R_SECCION);
     }
 
     fn poner_menu_acciones(&self, acciones: &[Accion]) {
@@ -486,9 +484,7 @@ impl Estado {
         {
             item.enable(false);
         }
-        if let Some(mut anterior) = barra.replace(self.menu_acciones, menu, R_ACCIONES) {
-            anterior.destroy_menu();
-        }
+        cambiar_menu(&barra, self.menu_acciones, menu, R_ACCIONES);
     }
 
     fn ejecutar_accion(&self, indice: usize) {
@@ -641,6 +637,18 @@ pub fn rotulo(etiqueta: &str, atajo: Option<&str>, tecla_local: Option<&str>) ->
         (Some(atajo), _) => format!("{etiqueta}\t{atajo}"),
         (None, Some(tecla)) => format!("{etiqueta} ({tecla})"),
         (None, None) => etiqueta.to_string(),
+    }
+}
+
+/// Pone `menu` en lugar del que está en `posicion`.
+fn cambiar_menu(barra: &MenuBar, posicion: usize, menu: Menu, titulo: &str) {
+    if let Some(mut anterior) = barra.replace(posicion, menu, titulo) {
+        anterior.destroy_menu();
+    }
+    // En macOS, wxWidgets no le pasa el título al menú que entra: quedaría
+    // sin nombre.
+    if cfg!(target_os = "macos") {
+        barra.set_menu_label(posicion, titulo);
     }
 }
 
