@@ -256,11 +256,12 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     SeccionCreada {
         panel,
         acciones: vec![
-            Accion { etiqueta: R_VALIDAR, atajo: Some("Ctrl+Enter"), tecla_local: None, ejecutar: al_validar },
+            Accion { etiqueta: R_VALIDAR, atajo: Some("Ctrl+Enter"), tecla_local: None, inicia_grupo: false, ejecutar: al_validar },
             Accion {
                 etiqueta: R_ELEVAR,
                 atajo: Some("Ctrl+L"),
                 tecla_local: None,
+                inicia_grupo: false,
                 ejecutar: al_elevar,
             },
         ],

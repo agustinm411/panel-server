@@ -23,11 +23,13 @@ hitos. El programa se descarga igual que en el hito 1
 - «Buscar actualizaciones» (Alt+Z): busca versiones nuevas de los paquetes
   y del kernel, sin instalar nada.
 - Tabla «Paquetes» (Alt+T): nombre, versión, estado y origen (en apt, la
-  arquitectura; en los demás, el repositorio). Se muestran de a 200;
+  arquitectura; en los demás, el repositorio), también de lo que no está
+  instalado. Se muestran de a 200;
   «Mostrar más paquetes» (Alt+E) agrega otros 200 y deja el foco en el
   primero de los nuevos.
 - «Información del paquete» (Alt+R): los datos del paquete elegido. Se
-  piden cuando la selección se queda quieta.
+  piden cuando la selección se queda quieta. No están a la vista
+  mientras corre una operación.
 - El panel de la operación: la salida del gestor en vivo (Alt+L). Se ve
   mientras hay una operación; si falla, queda hasta pulsar «Cerrar panel».
 

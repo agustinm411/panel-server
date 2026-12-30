@@ -1,4 +1,4 @@
-//! Sección «Información del sistema»: qué máquina es, cuánto lleva
+//! Sección «Sistema»: qué máquina es, cuánto lleva
 //! encendida y cómo están el procesador, la memoria y el disco.
 
 use std::cell::RefCell;
@@ -13,7 +13,7 @@ use crate::estilo;
 use crate::hilo::Vigencia;
 use crate::ventana::{Accion, Contexto, Prueba, SeccionCreada};
 
-pub const NOMBRE: &str = "Información del sistema";
+pub const NOMBRE: &str = "Sistema";
 
 const R_INFORMACION: &str = "&Información del sistema:";
 const R_ACTUALIZAR: &str = "Act&ualizar";
@@ -38,13 +38,13 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     let panel = Panel::builder(padre).build();
     let caja = BoxSizer::builder(Orientation::Vertical).build();
 
+    let actualizar = Button::builder(&panel).with_label(R_ACTUALIZAR).build();
+    caja.add(&actualizar, 0, SizerFlag::Bottom, estilo::SEPARACION);
     // El rótulo se crea justo antes que el cuadro: de ahí sale su nombre.
     let rotulo = StaticText::builder(&panel).with_label(R_INFORMACION).build();
     let cuadro = TextCtrl::builder(&panel).with_style(TextCtrlStyle::MultiLine | TextCtrlStyle::ReadOnly).build();
-    let actualizar = Button::builder(&panel).with_label(R_ACTUALIZAR).build();
     caja.add(&rotulo, 0, SizerFlag::Bottom, estilo::SEPARACION / 2);
-    caja.add(&cuadro, 1, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION);
-    caja.add(&actualizar, 0, SizerFlag::empty(), 0);
+    caja.add(&cuadro, 1, SizerFlag::Expand, 0);
     panel.set_sizer(caja, true);
 
     let vigencia = Vigencia::default();
@@ -127,7 +127,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
 
     SeccionCreada {
         panel,
-        acciones: vec![Accion { etiqueta: "Actualizar", atajo: Some("F5"), tecla_local: None, ejecutar: pedir.clone() }],
+        acciones: vec![Accion { etiqueta: "Actualizar", atajo: Some("F5"), tecla_local: None, inicia_grupo: false, ejecutar: pedir.clone() }],
         foco: Rc::new(cuadro),
         rotulos: ROTULOS.to_vec(),
         al_mostrar: Some(pedir),

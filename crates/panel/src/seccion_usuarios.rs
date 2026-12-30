@@ -1,4 +1,4 @@
-//! Sección «Administración de usuarios y grupos»: las dos listas y el
+//! Sección «Usuarios»: las dos listas y el
 //! alta, la modificación y la baja de usuarios y de grupos.
 //!
 //! Los formularios y sus comandos son de `nucleo::formularios_cuentas`; lo
@@ -24,7 +24,7 @@ use crate::{dialogos, dialogos_cuentas, estilo, teclas};
 #[cfg(test)]
 mod tests;
 
-pub const NOMBRE: &str = "Administración de usuarios y grupos";
+pub const NOMBRE: &str = "Usuarios";
 
 const R_ACTUALIZAR: &str = "Act&ualizar";
 const R_AGREGAR_USUARIO: &str = "A&gregar usuario";
@@ -451,7 +451,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
 
     let accion = |boton: Boton, atajo: Option<&'static str>| {
         let s = seccion.clone();
-        Accion { etiqueta: titulo(boton), atajo, tecla_local: None, ejecutar: Rc::new(move || s.pedir(boton)) }
+        Accion { etiqueta: titulo(boton), atajo, tecla_local: None, inicia_grupo: boton == Boton::Agregar(Clase::Grupo), ejecutar: Rc::new(move || s.pedir(boton)) }
     };
     let acciones = BOTONES_USUARIOS
         .iter()

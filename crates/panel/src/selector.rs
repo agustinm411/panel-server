@@ -53,7 +53,7 @@ pub const ROTULOS: &[&str] = &[R_RUTA, R_IR, R_TABLA];
 
 pub const SIN_CARPETA: &str = "Todavía no se abrió ninguna carpeta.";
 
-const COLUMNAS: [(&str, i32); 4] = [("Nombre", 260), ("Tipo", 140), ("Tamaño", 100), ("Modificado", 150)];
+const COLUMNAS: [(&str, i32); 4] = [("Nombre", 240), ("Tipo", 170), ("Tamaño", 100), ("Modificado", 150)];
 const TAMANO: (i32, i32) = (720, 520);
 
 /// El rótulo del campo del nombre, en los modos que lo tienen.

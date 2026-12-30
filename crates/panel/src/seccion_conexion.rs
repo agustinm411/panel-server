@@ -52,6 +52,15 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     let panel = Panel::builder(padre).build();
     let caja = BoxSizer::builder(Orientation::Vertical).build();
 
+    let fila = BoxSizer::builder(Orientation::Horizontal).build();
+    let elevar = Button::builder(&panel).with_label(R_ELEVAR).build();
+    let salir = Button::builder(&panel).with_label(R_SALIR).build();
+    let desconectar = Button::builder(&panel).with_label(R_DESCONECTAR).build();
+    fila.add(&elevar, 0, SizerFlag::Right, estilo::SEPARACION);
+    fila.add(&salir, 0, SizerFlag::Right, estilo::SEPARACION);
+    fila.add(&desconectar, 0, SizerFlag::empty(), 0);
+    caja.add_sizer(&fila, 0, SizerFlag::Bottom, estilo::SEPARACION);
+
     // El rótulo se crea justo antes que el cuadro: de ahí sale su nombre.
     let rotulo = StaticText::builder(&panel).with_label(R_ESTADO).build();
     let estado = TextCtrl::builder(&panel)
@@ -66,14 +75,6 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         estilo::SEPARACION,
     );
 
-    let fila = BoxSizer::builder(Orientation::Horizontal).build();
-    let elevar = Button::builder(&panel).with_label(R_ELEVAR).build();
-    let salir = Button::builder(&panel).with_label(R_SALIR).build();
-    let desconectar = Button::builder(&panel).with_label(R_DESCONECTAR).build();
-    fila.add(&elevar, 0, SizerFlag::Right, estilo::SEPARACION);
-    fila.add(&salir, 0, SizerFlag::Right, estilo::SEPARACION);
-    fila.add(&desconectar, 0, SizerFlag::empty(), 0);
-    caja.add_sizer(&fila, 0, SizerFlag::empty(), 0);
     panel.set_sizer(caja, true);
 
     let sesion = contexto.sesion.clone();
@@ -122,18 +123,21 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
                 etiqueta: "Solicitar elevación de privilegios",
                 atajo: None,
                 tecla_local: None,
+                inicia_grupo: false,
                 ejecutar: al_elevar,
             },
             Accion {
                 etiqueta: "Salir del contenedor",
                 atajo: None,
                 tecla_local: None,
+                inicia_grupo: false,
                 ejecutar: al_salir,
             },
             Accion {
                 etiqueta: "Desconectar",
                 atajo: None,
                 tecla_local: None,
+                inicia_grupo: false,
                 ejecutar: al_desconectar,
             },
         ],

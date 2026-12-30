@@ -1,4 +1,4 @@
-//! Sección «Gestor de paquetes»: la lista de paquetes con búsqueda y
+//! Sección «Paquetes»: la lista de paquetes con búsqueda y
 //! filtro, los detalles, instalar, desinstalar y purgar, y buscar e
 //! instalar actualizaciones.
 //!
@@ -33,7 +33,7 @@ use crate::{dialogos, estilo, teclas};
 #[cfg(test)]
 mod tests;
 
-pub const NOMBRE: &str = "Gestor de paquetes";
+pub const NOMBRE: &str = "Paquetes";
 
 const GRUPO: &str = "paquetes";
 /// Cuántas filas se agregan a la tabla por vez.
@@ -142,6 +142,7 @@ struct Programas {
     tabla: ListCtrl,
     mas: Button,
     detalle: TextCtrl,
+    rotulo_detalle: StaticText,
     panel_tarea: PanelTarea,
     /// La lista completa, tal como se leyó.
     lista: RefCell<Option<Arc<Lista>>>,
@@ -310,6 +311,18 @@ impl Programas {
         }
     }
 
+    /// Mientras corre una operación los detalles le dejan el lugar a su
+    /// salida.
+    fn mostrar_detalle(&self, si: bool) {
+        // Un control oculto no puede quedarse con el foco.
+        if !si && self.detalle.has_focus() {
+            self.tabla.set_focus();
+        }
+        self.rotulo_detalle.show(si);
+        self.detalle.show(si);
+        self.panel.layout();
+    }
+
     fn pedir_detalle(self: &Rc<Self>) {
         let (Some((nombre, _)), Some(lista)) = (self.elegido(), self.lista.borrow().clone()) else {
             return;
@@ -362,6 +375,7 @@ impl Programas {
 
     /// Pasa a seguir una tarea del grupo en el panel.
     fn seguir(&self, tarea: Arc<Tarea>) {
+        self.mostrar_detalle(false);
         self.panel_tarea.seguir(tarea.clone(), false);
         self.anunciar(&format!(
             "{}: en curso. La salida del servidor se ve en el panel de la operación.",
@@ -409,6 +423,7 @@ impl Programas {
     }
 
     fn al_terminar(self: &Rc<Self>, tarea: &Tarea) {
+        self.mostrar_detalle(true);
         self.panel_tarea.refrescar();
         // El resultado se cuenta enseguida: el panel ya no hace falta.
         if tarea.estado() == Estado::Terminada {
@@ -691,12 +706,14 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     caja.add(&mas, 0, SizerFlag::Bottom, estilo::SEPARACION);
 
     // --- Detalles -------------------------------------------------------------------
-    let rotulo = StaticText::builder(&panel).with_label(R_DETALLE).build();
+    let rotulo_detalle = StaticText::builder(&panel).with_label(R_DETALLE).build();
     let detalle = TextCtrl::builder(&panel).with_style(TextCtrlStyle::MultiLine | TextCtrlStyle::ReadOnly).build();
-    caja.add(&rotulo, 0, SizerFlag::Bottom, estilo::SEPARACION / 2);
+    detalle.set_min_size(Size::new(-1, estilo::ALTO_LISTA));
+    caja.add(&rotulo_detalle, 0, SizerFlag::Bottom, estilo::SEPARACION / 2);
     caja.add(&detalle, 2, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION);
 
     // --- La operación en curso ---------------------------------------------------------
+    tabla.set_min_size(Size::new(-1, estilo::ALTO_LISTA));
     let panel_tarea = PanelTarea::nuevo(&panel, contexto, move || tabla.set_focus());
     caja.add(&panel_tarea.panel(), 2, SizerFlag::Expand, 0);
     panel.set_sizer(caja, true);
@@ -711,6 +728,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         tabla,
         mas,
         detalle,
+        rotulo_detalle,
         panel_tarea,
         lista: RefCell::default(),
         recibida: Arc::default(),
@@ -801,7 +819,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
 
     let accion = |boton: Boton, atajo: Option<&'static str>| {
         let s = seccion.clone();
-        Accion { etiqueta: titulo(boton), atajo, tecla_local: None, ejecutar: Rc::new(move || s.pedir(boton)) }
+        Accion { etiqueta: titulo(boton), atajo, tecla_local: None, inicia_grupo: boton == Boton::Operar(Operacion::Instalar), ejecutar: Rc::new(move || s.pedir(boton)) }
     };
     let acciones = vec![
         accion(Boton::Actualizar, Some("F5")),

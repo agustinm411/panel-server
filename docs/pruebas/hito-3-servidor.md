@@ -1,7 +1,7 @@
 # Prueba del hito 3: información del sistema y discos
 
-Desde este hito, al conectar hay dos secciones más: «Información del
-sistema» y «Administración de discos». Hace falta un servidor Linux con
+Desde este hito, al conectar hay dos secciones más: «Sistema» y
+«Discos». Hace falta un servidor Linux con
 SSH y un usuario con `sudo`. Para las operaciones de discos conviene una
 máquina de prueba con un disco extra que se pueda borrar.
 
@@ -11,15 +11,15 @@ hitos. El programa se descarga igual que en el hito 1
 
 ## Qué hay en cada sección
 
-**Información del sistema**
+**Sistema**
 
 - Un cuadro de solo lectura, «Información del sistema» (Alt+I), con el
   sistema operativo, la actividad, el procesador, la memoria RAM, la swap y
   el disco raíz. Se recorre con las flechas, línea por línea.
-- «Actualizar» (Alt+U, o F5). También está en el menú «Acciones».
+- Arriba, «Actualizar» (Alt+U, o F5). También está en el menú «Acciones».
 - Se lee sola al entrar a la sección.
 
-**Administración de discos**
+**Discos**
 
 - Botones: Actualizar (Alt+U, F5), Reconocer cambios (Alt+R), Ampliar
   (Alt+P), Montar (Alt+M), Desmontar (Alt+D), Formatear (Alt+F). Todos
@@ -37,7 +37,7 @@ hitos. El programa se descarga igual que en el hito 1
 
 Anotar en cada punto: bien, o qué se oyó y qué se esperaba.
 
-1. **Información del sistema.** Entrar a la sección: se anuncia
+1. **Sistema.** Entrar a la sección: se anuncia
    «Obteniendo la información del sistema…» y luego «Información del
    sistema actualizada.». Leer el cuadro línea por línea. Pulsar F5 con
    el foco en el cuadro: el foco no se mueve.

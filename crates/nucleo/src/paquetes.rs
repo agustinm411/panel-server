@@ -84,6 +84,13 @@ const FAMILIAS: &[(&str, Familia)] = &[
     ("cachyos", Familia::Pacman),
 ];
 
+/// Nombre, versión y arquitectura de lo que ofrecen los repositorios de
+/// apt. Lo de otra arquitectura solo cuenta si no existe en la propia.
+const CMD_DISPONIBLES_APT: &str = "LC_ALL=C apt-cache dumpavail | LC_ALL=C awk -v n=\"$(dpkg --print-architecture)\" '\
+function f() { if (p != \"\") { l = p \"\\t\" v \"\\t\" a; if (a == n || a == \"all\") { s[p]; print l } else o[p] = l }; p = v = a = \"\" } \
+/^Package: / { p = $2 } /^Version: / { v = $2 } /^Architecture: / { a = $2 } /^$/ { f() } \
+END { f(); for (k in o) if (!(k in s)) print o[k] }'";
+
 /// Paquetes que no se pueden quitar sin consecuencias: quedarse sin el
 /// servidor de SSH, sin sudo, sin la libc o sin el propio gestor deja el
 /// servidor perdido.
@@ -358,9 +365,10 @@ impl Gestor {
 
     pub fn cmds_disponibles(self) -> Vec<String> {
         match self {
-            // Solo los nombres: la versión y el origen de decenas de miles de
-            // entradas son varios megabytes; se consultan por paquete.
-            Gestor::Apt => vec!["LC_ALL=C apt-cache pkgnames".to_owned()],
+            // La ficha completa de cada paquete son cien megabytes: el
+            // servidor la reduce a nombre, versión y arquitectura. Si no
+            // puede, quedan los nombres solos.
+            Gestor::Apt => vec![CMD_DISPONIBLES_APT.to_owned(), "LC_ALL=C apt-cache pkgnames".to_owned()],
             // Primero con la caché ya descargada, que responde al momento;
             // si está vacía o vencida, la segunda forma la renueva.
             Gestor::Dnf => {
@@ -402,8 +410,15 @@ impl Gestor {
     pub fn leer_disponibles(self, salida: &str) -> Vec<Paquete> {
         let lineas = salida.lines();
         let leidos: Vec<Paquete> = match self {
-            // Un nombre por línea: lo que traiga un espacio no es un nombre.
-            Gestor::Apt => lineas.map(|linea| Paquete::nuevo(linea.trim(), "", Estado::Disponible, "")).collect(),
+            // «nombre TAB versión TAB arquitectura», o el nombre solo. Lo
+            // que traiga un espacio no es un nombre.
+            Gestor::Apt => lineas
+                .map(|linea| {
+                    let mut campos = linea.split('\t').map(str::trim);
+                    let mut campo = || campos.next().unwrap_or_default();
+                    Paquete::nuevo(campo(), campo(), Estado::Disponible, campo())
+                })
+                .collect(),
             Gestor::Dnf | Gestor::Yum => lineas.filter_map(disponible_rpm).collect(),
             // pacman -Sl: «repositorio nombre versión [installed]».
             Gestor::Pacman => lineas

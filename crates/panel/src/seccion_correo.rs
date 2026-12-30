@@ -595,8 +595,8 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     let s = seccion.clone();
     let volver: Rc<dyn Fn()> = Rc::new(move || s.volver_a_leer());
     let acciones = vec![
-        Accion { etiqueta: "Revisar y aplicar…", atajo: None, tecla_local: None, ejecutar: revisar },
-        Accion { etiqueta: T_RELEER, atajo: Some("F5"), tecla_local: None, ejecutar: volver },
+        Accion { etiqueta: "Revisar y aplicar…", atajo: None, tecla_local: None, inicia_grupo: false, ejecutar: revisar },
+        Accion { etiqueta: T_RELEER, atajo: Some("F5"), tecla_local: None, inicia_grupo: false, ejecutar: volver },
     ];
 
     let s = seccion.clone();

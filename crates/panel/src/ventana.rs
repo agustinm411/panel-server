@@ -43,6 +43,8 @@ pub struct Accion {
     /// así no puede ser atajo de la ventana porque dejaría de funcionar al
     /// escribir en un cuadro de texto.
     pub tecla_local: Option<&'static str>,
+    /// Empieza un grupo: en el menú la precede un separador.
+    pub inicia_grupo: bool,
     pub ejecutar: Rc<dyn Fn()>,
 }
 
@@ -471,6 +473,9 @@ impl Estado {
         };
         let menu = Menu::builder().build();
         for (i, accion) in acciones.iter().enumerate() {
+            if accion.inicia_grupo && i > 0 {
+                menu.append_separator();
+            }
             menu.append(
                 ID_ACCION + i as Id,
                 &rotulo_de_menu(accion),
@@ -1502,6 +1507,7 @@ mod tests {
             etiqueta: "Eliminar",
             atajo,
             tecla_local,
+            inicia_grupo: false,
             ejecutar: Rc::new(|| {}),
         }
     }

@@ -201,13 +201,14 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     SeccionCreada {
         panel,
         acciones: vec![
-            Accion { etiqueta: R_EJEMPLO, atajo: Some("Ctrl+E"), tecla_local: None, ejecutar: al_ejemplo },
-            Accion { etiqueta: R_RAPIDA, atajo: Some("Ctrl+R"), tecla_local: None, ejecutar: al_rapida },
-            Accion { etiqueta: R_FALLA, atajo: None, tecla_local: None, ejecutar: al_falla },
+            Accion { etiqueta: R_EJEMPLO, atajo: Some("Ctrl+E"), tecla_local: None, inicia_grupo: false, ejecutar: al_ejemplo },
+            Accion { etiqueta: R_RAPIDA, atajo: Some("Ctrl+R"), tecla_local: None, inicia_grupo: false, ejecutar: al_rapida },
+            Accion { etiqueta: R_FALLA, atajo: None, tecla_local: None, inicia_grupo: false, ejecutar: al_falla },
             Accion {
                 etiqueta: crate::panel_tarea::R_CANCELAR,
                 atajo: Some("Ctrl+Shift+C"),
                 tecla_local: None,
+                inicia_grupo: false,
                 ejecutar: al_cancelar,
             },
         ],

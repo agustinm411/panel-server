@@ -523,7 +523,7 @@ impl Bd {
             .into_iter()
             .map(|(pedido, atajo, tecla_local)| {
                 let yo = self.clone();
-                Accion { etiqueta: etiqueta(pedido), atajo, tecla_local, ejecutar: Rc::new(move || yo.pedir(pedido)) }
+                Accion { etiqueta: etiqueta(pedido), atajo, tecla_local, inicia_grupo: false, ejecutar: Rc::new(move || yo.pedir(pedido)) }
             })
             .collect()
     }
@@ -931,6 +931,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     let (aviso, resolver) = de_aviso.expect("el nivel de bases crea el aviso");
     let motor = motor.expect("el nivel de bases crea la lista de motores");
     let lista_bases = v_bases.lista;
+    lista_bases.set_min_size(Size::new(-1, estilo::ALTO_LISTA));
     let panel_tarea = PanelTarea::nuevo(&v_bases.panel, contexto, move || lista_bases.set_focus());
     caja_bases.add(&panel_tarea.panel(), 2, SizerFlag::Expand, 0);
     v_bases.panel.set_sizer(caja_bases, true);

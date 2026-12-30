@@ -1,7 +1,7 @@
 # Prueba del hito 5: usuarios y grupos
 
-Desde este hito, al conectar hay una sección más, «Administración de
-usuarios y grupos». Hace falta un servidor Linux con SSH y un usuario con
+Desde este hito, al conectar hay una sección más, «Usuarios», con
+las cuentas y los grupos. Hace falta un servidor Linux con SSH y un usuario con
 `sudo`. Conviene usar cuentas y grupos de prueba (por ejemplo `prueba5`),
 que se crean y se borran durante la prueba.
 

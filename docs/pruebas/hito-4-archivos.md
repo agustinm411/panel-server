@@ -24,12 +24,13 @@ hitos. El programa se descarga igual que en el hito 1
 - Intro sobre una carpeta entra en ella; sobre un archivo, lo abre en el
   editor. Retroceso sube un nivel. Control+C copia, Control+X corta,
   Control+V pega en la carpeta abierta, F2 renombra, Supr elimina.
-- Botones: Subir nivel (Alt+V), Actualizar (Alt+Z, F5), Descargar…
-  (Alt+D, Control+D), Pegar (Alt+G), Permisos… (Alt+R), Propietario…
-  (Alt+I).
-- Subir archivos… (Control+U), Subir carpeta… (Control+Mayúsculas+U),
-  Copiar, Cortar, Renombrar… y Eliminar no tienen botón: están en el menú
-  «Acciones» y en sus teclas.
+- Botones, entre la ruta y la tabla: Subir nivel (Alt+V), Actualizar
+  (Alt+Z, F5), Subir archivos… (Alt+B, Control+U), Descargar… (Alt+D,
+  Control+D), Pegar (Alt+G), Renombrar… (Alt+M, F2), Eliminar (Alt+I,
+  Supr) y Permisos… (Alt+R).
+- Subir carpeta… (Control+Mayúsculas+U), Copiar, Cortar, Propietario…,
+  Comprimir… y Descomprimir… no tienen botón: están en el menú «Acciones»
+  y en el contextual. Los dos menús separan las acciones en grupos.
 - Menú contextual: con el foco en la tabla, la tecla Aplicaciones (o
   Mayúsculas+F10, o el botón derecho del ratón) abre un menú con las
   mismas acciones del menú «Acciones», cada una con su tecla. Lo elegido
@@ -121,7 +122,7 @@ Anotar en cada punto: bien, o qué se oyó y qué se esperaba.
     hay cambios, el rótulo del texto dice «(sin guardar)».
 17. **Volver al editor.** Con un archivo abierto y sin cambios, pasar a
     otra sección y volver: el editor sigue ahí y F6 lleva el foco al texto.
-18. **Examinar… en Montar.** En «Administración de discos», «Montar» sobre
+18. **Examinar… en Montar.** En «Discos», «Montar» sobre
     una partición con formato y sin montar: «Examinar…» (Alt+X) abre
     «Elegir la carpeta donde montar». Se navega igual que en la sección
     (Intro entra en una carpeta, Intro en «Ruta» va a lo escrito);

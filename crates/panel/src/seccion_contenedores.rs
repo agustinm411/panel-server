@@ -1176,6 +1176,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     caja.add(&detalle, 0, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION);
 
     // --- La operación en curso ---------------------------------------------------------
+    tabla.set_min_size(Size::new(-1, estilo::ALTO_LISTA));
     let panel_tarea = PanelTarea::nuevo(&panel, contexto, move || tabla.set_focus());
     caja.add(&panel_tarea.panel(), 2, SizerFlag::Expand, 0);
     panel.set_sizer(caja, true);
@@ -1257,7 +1258,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
 
     let accion = |boton: Boton, atajo: Option<&'static str>, tecla_local: Option<&'static str>| {
         let s = seccion.clone();
-        Accion { etiqueta: titulo(boton), atajo, tecla_local, ejecutar: Rc::new(move || s.pedir(boton)) }
+        Accion { etiqueta: titulo(boton), atajo, tecla_local, inicia_grupo: matches!(boton, Boton::Anadir | Boton::Arrancar | Boton::ActualizarImagen), ejecutar: Rc::new(move || s.pedir(boton)) }
     };
     let acciones = vec![
         accion(Boton::Actualizar, Some("F5"), None),

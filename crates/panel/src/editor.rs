@@ -243,7 +243,7 @@ impl Editor {
             .iter()
             .map(|(etiqueta, atajo, tecla_local, pedido)| {
                 let (e, pedido) = (self.clone(), *pedido);
-                Accion { etiqueta, atajo: *atajo, tecla_local: *tecla_local, ejecutar: Rc::new(move || e.pedir(pedido)) }
+                Accion { etiqueta, atajo: *atajo, tecla_local: *tecla_local, inicia_grupo: false, ejecutar: Rc::new(move || e.pedir(pedido)) }
             })
             .collect()
     }

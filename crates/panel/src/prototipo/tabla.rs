@@ -386,10 +386,10 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     SeccionCreada {
         panel,
         acciones: vec![
-            Accion { etiqueta: R_ACTUALIZAR, atajo: Some("F5"), tecla_local: None, ejecutar: al_actualizar },
-            Accion { etiqueta: R_ELIMINAR, atajo: None, tecla_local: Some("Supr"), ejecutar: al_eliminar },
-            Accion { etiqueta: R_RENOMBRAR, atajo: Some("F2"), tecla_local: None, ejecutar: al_renombrar },
-            Accion { etiqueta: R_PROPIEDADES, atajo: Some("Alt+Enter"), tecla_local: None, ejecutar: al_ver },
+            Accion { etiqueta: R_ACTUALIZAR, atajo: Some("F5"), tecla_local: None, inicia_grupo: false, ejecutar: al_actualizar },
+            Accion { etiqueta: R_ELIMINAR, atajo: None, tecla_local: Some("Supr"), inicia_grupo: false, ejecutar: al_eliminar },
+            Accion { etiqueta: R_RENOMBRAR, atajo: Some("F2"), tecla_local: None, inicia_grupo: false, ejecutar: al_renombrar },
+            Accion { etiqueta: R_PROPIEDADES, atajo: Some("Alt+Enter"), tecla_local: None, inicia_grupo: false, ejecutar: al_ver },
         ],
         foco: Rc::new(foco),
         rotulos: ROTULOS.to_vec(),

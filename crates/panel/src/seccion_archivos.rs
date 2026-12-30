@@ -81,10 +81,12 @@ const R_IR: &str = "Ir";
 const R_TABLA: &str = "Cont&enido de la carpeta:";
 const R_SUBIR_NIVEL: &str = "Subir ni&vel";
 const R_ACTUALIZAR: &str = "Actuali&zar";
+const R_SUBIR: &str = "Su&bir archivos…";
 const R_DESCARGAR: &str = "&Descargar…";
 const R_PEGAR: &str = "Pe&gar";
+const R_RENOMBRAR: &str = "Reno&mbrar…";
+const R_ELIMINAR: &str = "Elim&inar";
 const R_PERMISOS: &str = "Pe&rmisos…";
-const R_PROPIETARIO: &str = "Propietar&io…";
 
 /// Los rótulos con tecla de acceso de la sección, con los del panel de
 /// la transferencia.
@@ -93,22 +95,24 @@ pub const ROTULOS: &[&str] = &[
     R_TABLA,
     R_SUBIR_NIVEL,
     R_ACTUALIZAR,
+    R_SUBIR,
     R_DESCARGAR,
     R_PEGAR,
+    R_RENOMBRAR,
+    R_ELIMINAR,
     R_PERMISOS,
-    R_PROPIETARIO,
     panel_tarea::R_SALIDA,
     panel_tarea::R_CANCELAR,
 ];
 
 /// Encabezado y ancho inicial de cada columna.
 const COLUMNAS: [(&str, i32); 7] = [
-    ("Nombre", 240),
-    ("Tipo", 130),
+    ("Nombre", 220),
+    ("Tipo", 170),
     ("Tamaño", 110),
     ("Permisos", 110),
-    ("Propietario", 100),
-    ("Grupo", 100),
+    ("Propietario", 90),
+    ("Grupo", 90),
     ("Modificado", 150),
 ];
 
@@ -312,6 +316,11 @@ pub const ACCIONES: [(&str, Option<&str>, Option<&str>, Boton); 14] = [
     ("Comprimir…", None, None, Boton::Comprimir),
     ("Descomprimir…", None, None, Boton::Descomprimir),
 ];
+
+/// Las acciones que empiezan un grupo en los dos menús: transferir, el
+/// portapapeles, cambiar lo elegido, sus permisos y comprimir.
+const INICIAN_GRUPO: [Boton; 5] =
+    [Boton::SubirArchivos, Boton::Copiar, Boton::Renombrar, Boton::Permisos, Boton::Comprimir];
 
 /// Los rótulos del menú contextual de la tabla: los del menú «Acciones»,
 /// con la tecla de cada acción a la vista.
@@ -545,6 +554,9 @@ impl Archivos {
     fn menu_contextual(&self, posicion: Option<Point>) {
         let mut menu = Menu::builder().build();
         for (i, rotulo) in rotulos_contextual().iter().enumerate() {
+            if INICIAN_GRUPO.contains(&ACCIONES[i].3) {
+                menu.append_separator();
+            }
             menu.append(ID_CONTEXTUAL + i as Id, rotulo, "", ItemKind::Normal);
         }
         let posicion = posicion.unwrap_or_else(|| self.lista.client_to_screen(Point { x: 0, y: 0 }));
@@ -841,19 +853,19 @@ impl Archivos {
             .iter()
             .map(|(etiqueta, atajo, tecla_local, boton)| {
                 let (yo, boton) = (self.clone(), *boton);
-                Accion { etiqueta, atajo: *atajo, tecla_local: *tecla_local, ejecutar: Rc::new(move || yo.pedir(boton)) }
+                Accion { etiqueta, atajo: *atajo, tecla_local: *tecla_local, inicia_grupo: INICIAN_GRUPO.contains(&boton), ejecutar: Rc::new(move || yo.pedir(boton)) }
             })
             .collect()
     }
 
     /// Para la autoprueba: lo que dice el menú «Acciones» de la ventana, sin
-    /// los atajos.
+    /// los atajos ni los separadores.
     fn acciones_del_menu(&self) -> Vec<String> {
         let Some(barra) = self.contexto.marco.get_menu_bar() else {
             return Vec::new();
         };
         let menu = usize::try_from(barra.find_menu("Acciones")).ok().and_then(|i| barra.get_menu(i));
-        let rotulos = menu.map(|menu| menu.get_menu_items().iter().map(MenuItem::get_label).collect::<Vec<_>>());
+        let rotulos = menu.map(|menu| menu.get_menu_items().iter().map(MenuItem::get_label).filter(|r| !r.is_empty()).collect::<Vec<_>>());
         rotulos.unwrap_or_default().iter().map(|r| r.split('\t').next().unwrap_or_default().to_owned()).collect()
     }
 
@@ -1555,6 +1567,30 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     fila_ruta.add(&ir, 0, SizerFlag::AlignCenterVertical, 0);
     caja.add_sizer(&fila_ruta, 0, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION);
 
+    // --- Botones ----------------------------------------------------------
+    // Tiene botón lo más frecuente; subir una carpeta, copiar, cortar, el
+    // propietario y comprimir están en el menú «Acciones» y en el
+    // contextual. Los que no entran pasan al renglón siguiente.
+    let fila_botones = WrapSizer::builder(Orientation::Horizontal).with_flags(WrapSizerFlag::RemoveLeadingSpaces).build();
+    let botones: Vec<(Boton, Button)> = [
+        (Boton::SubirNivel, R_SUBIR_NIVEL),
+        (Boton::Actualizar, R_ACTUALIZAR),
+        (Boton::SubirArchivos, R_SUBIR),
+        (Boton::Descargar, R_DESCARGAR),
+        (Boton::Pegar, R_PEGAR),
+        (Boton::Renombrar, R_RENOMBRAR),
+        (Boton::Eliminar, R_ELIMINAR),
+        (Boton::Permisos, R_PERMISOS),
+    ]
+    .into_iter()
+    .map(|(boton, rotulo)| {
+        let control = Button::builder(&panel).with_label(rotulo).build();
+        fila_botones.add(&control, 0, SizerFlag::Right | SizerFlag::Bottom, estilo::SEPARACION);
+        (boton, control)
+    })
+    .collect();
+    caja.add_sizer(&fila_botones, 0, SizerFlag::Expand, 0);
+
     // --- La tabla ---------------------------------------------------------
     // El rótulo se crea justo antes que la tabla: de ahí sale su nombre.
     let rotulo = StaticText::builder(&panel).with_label(R_TABLA).build();
@@ -1574,29 +1610,8 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         celdas.and_then(|celdas| celdas.get(columna as usize).cloned()).unwrap_or_default()
     });
 
-    // --- Botones ----------------------------------------------------------
-    // Subir archivos o una carpeta, copiar, cortar y eliminar no tienen
-    // botón: están en el menú «Acciones» y en sus teclas. Los botones que
-    // quedan pasan al renglón siguiente cuando no entran.
-    let fila_botones = WrapSizer::builder(Orientation::Horizontal).with_flags(WrapSizerFlag::RemoveLeadingSpaces).build();
-    let botones: Vec<(Boton, Button)> = [
-        (Boton::SubirNivel, R_SUBIR_NIVEL),
-        (Boton::Actualizar, R_ACTUALIZAR),
-        (Boton::Descargar, R_DESCARGAR),
-        (Boton::Pegar, R_PEGAR),
-        (Boton::Permisos, R_PERMISOS),
-        (Boton::Propietario, R_PROPIETARIO),
-    ]
-    .into_iter()
-    .map(|(boton, rotulo)| {
-        let control = Button::builder(&panel).with_label(rotulo).build();
-        fila_botones.add(&control, 0, SizerFlag::Right | SizerFlag::Bottom, estilo::SEPARACION);
-        (boton, control)
-    })
-    .collect();
-    caja.add_sizer(&fila_botones, 0, SizerFlag::Expand, 0);
-
     // --- La transferencia -------------------------------------------------
+    lista.set_min_size(Size::new(-1, estilo::ALTO_LISTA));
     let panel_tarea = PanelTarea::nuevo(&panel, contexto, move || lista.set_focus());
     caja.add(&panel_tarea.panel(), 1, SizerFlag::Expand, 0);
     panel.set_sizer(caja, true);

@@ -66,7 +66,7 @@ fn apt_comandos() {
         g.cmds_instalados(),
         [r"LC_ALL=C dpkg-query -W -f='${db:Status-Abbrev}\t${binary:Package}\t${Version}\t${Architecture}\n'"]
     );
-    assert_eq!(g.cmds_disponibles(), ["LC_ALL=C apt-cache pkgnames"]);
+    assert_eq!(g.cmds_disponibles(), [CMD_DISPONIBLES_APT, "LC_ALL=C apt-cache pkgnames"]);
     assert_eq!(
         g.cmd_detalle("hello"),
         "LC_ALL=C apt-cache show --no-all-versions hello 2>/dev/null || LC_ALL=C dpkg-query -s hello"
@@ -90,6 +90,9 @@ fn apt_lecturas() {
         [p("hello", "2.10", Estado::Instalado, "amd64"), p("viejo", "", Estado::SoloConfig, "amd64")]
     );
     assert_eq!(nombres(&g.leer_disponibles("a\n\n-x\n b \nc d\n")), ["a", "b"]);
+    let completos = g.leer_disponibles("hello\t2.10-3\tamd64\nsolo\n");
+    assert_eq!(completos[0].celdas(), ["hello", "2.10-3", "Disponible", "amd64"]);
+    assert_eq!(completos[1].celdas(), ["solo", "", "Disponible", ""]);
     assert_eq!(
         g.leer_simulacion("Reading package lists...\nRemv hello [2.10]\nPurg otro\nInst no [1]\nRemv -x\n"),
         ["hello", "otro"]

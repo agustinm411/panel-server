@@ -154,6 +154,7 @@ impl PanelTarea {
         let salida = TextCtrl::builder(&panel)
             .with_style(TextCtrlStyle::MultiLine | TextCtrlStyle::ReadOnly | TextCtrlStyle::DontWrap)
             .build();
+        salida.set_min_size(Size::new(-1, estilo::ALTO_SALIDA));
         let boton = Button::builder(&panel).with_label(R_CANCELAR).build();
 
         interior.add(&titulo, 0, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION / 2);

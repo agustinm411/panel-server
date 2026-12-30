@@ -402,7 +402,7 @@ impl Estado {
             paquetes.push("dovecot-imapd y dovecot-lmtpd, o dovecot");
         }
         Some(format!(
-            "En el servidor no está instalado {}.\n\nInstálelo desde el Gestor de paquetes (paquetes {}) y vuelva a esta pantalla.",
+            "En el servidor no está instalado {}.\n\nInstálelo desde la sección Paquetes (paquetes {}) y vuelva a esta pantalla.",
             faltan.join(" ni "),
             paquetes.join(", ")
         ))

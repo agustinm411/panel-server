@@ -1,4 +1,4 @@
-//! Sección «Administración de discos»: la tabla de discos y particiones,
+//! Sección «Discos»: la tabla de discos y particiones,
 //! y lo que se puede hacer con cada uno (reconocer cambios, ampliar,
 //! montar, desmontar, formatear).
 //!
@@ -25,7 +25,7 @@ use crate::panel_tarea::{self, PanelTarea};
 use crate::ventana::{Accion, Contexto, Prueba, SeccionCreada};
 use crate::{dialogos, dialogos_discos, estilo};
 
-pub const NOMBRE: &str = "Administración de discos";
+pub const NOMBRE: &str = "Discos";
 
 /// Un disco con dos particiones, para las pruebas.
 pub(crate) const EJEMPLO: &str = concat!(
@@ -73,7 +73,7 @@ pub const ROTULOS: &[&str] = &[
 ];
 
 /// Ancho inicial de cada columna de [`COLUMNAS`].
-const ANCHOS: [i32; 8] = [200, 90, 90, 150, 190, 170, 110, 130];
+const ANCHOS: [i32; 8] = [170, 90, 90, 150, 170, 220, 110, 130];
 
 const LEYENDO: &str = "Leyendo los discos…";
 const TITULO_LISTA: &str = "No se pudo leer la lista de discos";
@@ -622,6 +622,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     caja.add(&detalle, 0, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION);
 
     // --- La última operación ----------------------------------------------
+    lista.set_min_size(Size::new(-1, estilo::ALTO_LISTA));
     let panel_tarea = PanelTarea::nuevo(&panel, contexto, move || lista.set_focus());
     caja.add(&panel_tarea.panel(), 1, SizerFlag::Expand, 0);
     panel.set_sizer(caja, true);
@@ -676,7 +677,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
 
     let accion = |etiqueta: &'static str, atajo: Option<&'static str>, boton: Boton| {
         let d = discos.clone();
-        Accion { etiqueta, atajo, tecla_local: None, ejecutar: Rc::new(move || d.pedir(boton)) }
+        Accion { etiqueta, atajo, tecla_local: None, inicia_grupo: boton == Boton::Sobre(AccionDisco::Ampliar), ejecutar: Rc::new(move || d.pedir(boton)) }
     };
     let acciones = vec![
         accion("Actualizar", Some("F5"), Boton::Actualizar),
