@@ -552,7 +552,9 @@ impl Contenedores {
                         }
                         let sigue = sigue_el_servidor(otro.as_ref().and_then(|leido| leido.as_ref().err()));
                         match otro {
-                            Some(Err(ErrorOperacion::EnContenedor(mensaje))) => {
+                            // Dentro de un contenedor o con el servicio de
+                            // Docker detenido: se dice en la sección.
+                            Some(Err(ErrorOperacion::EnContenedor(mensaje) | ErrorOperacion::Validacion(mensaje))) => {
                                 yo.poner_resumen(&mensaje);
                                 yo.anunciar(&mensaje);
                             }

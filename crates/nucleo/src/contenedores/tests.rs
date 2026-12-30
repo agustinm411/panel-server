@@ -145,6 +145,12 @@ fn reconoce_los_errores() {
     assert!(!sin_permiso_archivo(&r("Permission denied", 3)));
     assert_eq!(error_motor("No se pudo leer", &r(" el servicio no corre \n", 1)), "No se pudo leer:\n\nel servicio no corre");
     assert_eq!(error_motor("No se pudo leer", &r("", 1)), "No se pudo leer:\n\nEl comando terminó con un error.");
+    for detenido in [
+        "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?",
+        "failed to connect to the docker API at unix:///var/run/docker.sock; check if the daemon is running",
+    ] {
+        assert_eq!(error_motor("No se pudo leer", &r(detenido, 1)), format!("No se pudo leer.\n\n{MOTOR_SIN_RESPUESTA}"));
+    }
 }
 
 #[test]

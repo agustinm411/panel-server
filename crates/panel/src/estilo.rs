@@ -15,5 +15,8 @@ pub const TAMANO_INICIAL: (i32, i32) = (1000, 680);
 /// Tamaño por debajo del cual la ventana principal no se achica.
 pub const TAMANO_MINIMO: (i32, i32) = (720, 480);
 
+/// Ancho del cuadro en los diálogos que piden un solo texto.
+pub const ANCHO_PEDIDO: i32 = 380;
+
 /// Tamaño de los diálogos con texto largo (vistas previas, propiedades).
 pub const TAMANO_DIALOGO_ANCHO: (i32, i32) = (640, 420);

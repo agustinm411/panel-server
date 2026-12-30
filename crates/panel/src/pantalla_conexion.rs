@@ -57,7 +57,7 @@ pub const ROTULOS: &[&str] = &[
 
 const NINGUNA: &str = "(ninguna)";
 const AVISO_GUARDADA: &str = "Si la deja vacía, se usa la contraseña guardada.";
-const AVISO_ELEGIR: &str = "Elija unas credenciales guardadas para eliminarlas";
+const AVISO_ELEGIR: &str = "Elija primero las credenciales guardadas que quiere eliminar.";
 const CONECTANDO: &str = "Conectando…";
 
 /// Ancho máximo del formulario: más ancho se lee peor.
@@ -130,6 +130,8 @@ struct Pantalla {
     rotulo_frase: StaticText,
     frase: TextCtrl,
     recordar: CheckBox,
+    /// Por qué no se pudo conectar; oculto si no hay nada que decir.
+    fallo: StaticText,
     conectar: Button,
 
     guardados: RefCell<Vec<Perfil>>,
@@ -170,6 +172,23 @@ impl Pantalla {
             CampoConexion::Clave => self.clave.set_focus(),
             CampoConexion::Llave => self.llave.set_focus(),
             CampoConexion::Frase => self.frase.set_focus(),
+        }
+    }
+
+    /// Dice por qué no se puede conectar: junto al botón, donde queda a la
+    /// vista, y en voz alta. Vacío, quita lo que hubiera.
+    fn poner_fallo(&self, motivo: &str) {
+        // En un rótulo el «&» marca una tecla de acceso.
+        self.fallo.show(!motivo.is_empty());
+        self.fallo.set_label(&motivo.replace('&', "&&"));
+        // Con el mismo ancho que la vez anterior, wxWidgets no vuelve a
+        // partir el texto aunque sea otro: primero se deshace.
+        self.fallo.wrap(-1);
+        self.fallo.wrap(self.servidor.get_size().width);
+        self.panel.layout();
+        self.exterior.layout();
+        if !motivo.is_empty() {
+            self.anunciador.anunciar_urgente(motivo);
         }
     }
 
@@ -224,6 +243,7 @@ impl Pantalla {
 
     /// Elegir un perfil llena el formulario con sus datos.
     fn al_elegir(&self) {
+        self.poner_fallo("");
         let Some(perfil) = self.perfil_elegido() else {
             self.actualizar_metodo();
             return;
@@ -247,12 +267,12 @@ impl Pantalla {
 
     fn al_eliminar(self: &Rc<Self>) {
         let Some(perfil) = self.perfil_elegido() else {
-            self.anunciador.anunciar_urgente(AVISO_ELEGIR);
+            self.poner_fallo(AVISO_ELEGIR);
             self.perfiles.set_focus();
             return;
         };
         let nombre = perfil.nombre();
-        let pregunta = format!("¿Confirma la supresión de las credenciales '{nombre}'?");
+        let pregunta = format!("¿Eliminar las credenciales guardadas de '{nombre}'?\n\nEsta acción no se puede deshacer.");
         if !dialogos::confirmar(&self.marco, "Eliminar credenciales", &pregunta, "Eliminar") {
             self.perfiles.set_focus();
             return;
@@ -298,7 +318,7 @@ impl Pantalla {
             // El foco va al campo culpable y el motivo se dice sin abrir
             // un diálogo.
             self.enfocar(campo);
-            self.anunciador.anunciar_urgente(motivo);
+            self.poner_fallo(motivo);
             return;
         }
         if let Some(guardada) = guardada {
@@ -310,6 +330,7 @@ impl Pantalla {
     fn conectar_con(self: &Rc<Self>, datos: DatosConexion, aceptar_huella: Option<String>) {
         self.ocupado.set(true);
         self.conectar.enable(false);
+        self.poner_fallo("");
         self.anunciador.anunciar(CONECTANDO);
         let recordar = self.recordar.is_checked();
         let hosts = self.hosts.clone();
@@ -397,7 +418,7 @@ impl Pantalla {
                     olvidar(&mut datos);
                     liberar();
                     self.servidor.set_focus();
-                    self.anunciador.anunciar("No se conectó: la llave del servidor cambió.");
+                    self.poner_fallo("No se conectó: la llave del servidor cambió.");
                 }
             }
             Err(error) => {
@@ -408,7 +429,7 @@ impl Pantalla {
                 olvidar(&mut datos);
                 liberar();
                 self.enfocar(campo);
-                self.anunciador.anunciar_urgente(&mensaje);
+                self.poner_fallo(&mensaje);
             }
         }
     }
@@ -512,6 +533,10 @@ pub fn crear(padre: &Panel, contexto: &Contexto, al_conectar: Rc<dyn Fn(Arc<Cone
     let recordar = CheckBox::builder(&panel).with_label(R_RECORDAR).build();
     rejilla.add_spacer(1);
     rejilla.add(&recordar, 1, SizerFlag::Expand, 0);
+    let fallo = StaticText::builder(&panel).with_label("").build();
+    fallo.show(false);
+    rejilla.add_spacer(1);
+    rejilla.add(&fallo, 1, SizerFlag::Expand | SizerFlag::Top, estilo::SEPARACION);
     let conectar = Button::builder(&panel).with_label(R_CONECTAR).build();
     rejilla.add_spacer(1);
     rejilla.add(&conectar, 0, SizerFlag::Top, estilo::SEPARACION);
@@ -547,6 +572,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto, al_conectar: Rc<dyn Fn(Arc<Cone
         rotulo_frase,
         frase,
         recordar,
+        fallo,
         conectar,
         guardados: RefCell::default(),
         ocupado: Cell::new(false),
@@ -651,6 +677,9 @@ fn pruebas(pantalla: &Rc<Pantalla>, al_eliminar: &Rc<dyn Fn()>) -> Vec<Prueba> {
             if dicho != texto {
                 return Err(format!("se esperaba el anuncio «{texto}» y fue «{dicho}»"));
             }
+            if !p.fallo.is_shown() || p.fallo.get_label().replace('\n', " ") != texto {
+                return Err(format!("«{texto}» no quedó a la vista en el formulario"));
+            }
             if !enfocado {
                 return Err(format!("tras «{texto}» el foco no quedó en {campo}"));
             }
@@ -660,21 +689,21 @@ fn pruebas(pantalla: &Rc<Pantalla>, al_eliminar: &Rc<dyn Fn()>) -> Vec<Prueba> {
         p.usuario.set_value("ana");
         p.usuario.set_focus();
         p.al_pulsar_conectar();
-        esperar("Servidor y usuario son obligatorios", p.servidor.has_focus(), "el servidor")?;
+        esperar("Escriba el nombre o la dirección del servidor.", p.servidor.has_focus(), "el servidor")?;
         p.servidor.set_value("srv.example");
         p.puerto.set_value(0);
         p.al_pulsar_conectar();
         // El campo numérico es un control compuesto: alcanza con que el
         // foco haya salido del servidor.
         esperar(
-            "El puerto debe estar entre 1 y 65535",
+            "El puerto debe estar entre 1 y 65535.",
             p.puerto.has_focus() || !p.servidor.has_focus(),
             "el puerto",
         )?;
         p.puerto.set_value(22);
         p.clave.set_value("");
         p.al_pulsar_conectar();
-        esperar("Contraseña requerida", p.clave.has_focus(), "la contraseña")?;
+        esperar("Escriba la contraseña.", p.clave.has_focus(), "la contraseña")?;
         if p.ocupado.get() || !p.conectar.is_enabled() {
             return Err("una validación fallida dejó el botón Conectar deshabilitado".into());
         }
@@ -691,7 +720,7 @@ fn pruebas(pantalla: &Rc<Pantalla>, al_eliminar: &Rc<dyn Fn()>) -> Vec<Prueba> {
             return Err("con «Llave SSH» no quedaron a la vista el archivo y la frase, y solo ellos".into());
         }
         p.al_pulsar_conectar();
-        if p.anunciador.ultimo() != "Seleccione el archivo de la llave SSH" || !p.llave.has_focus() {
+        if p.anunciador.ultimo() != "Elija el archivo de la llave SSH." || !p.llave.has_focus() {
             return Err("sin archivo de llave no se pidió elegirlo".into());
         }
         p.opcion_clave.set_value(true);
@@ -724,13 +753,21 @@ fn pruebas(pantalla: &Rc<Pantalla>, al_eliminar: &Rc<dyn Fn()>) -> Vec<Prueba> {
             if p.conectar.is_enabled() {
                 return Err("el botón Conectar siguió habilitado mientras conectaba".into());
             }
+            if p.fallo.is_shown() {
+                return Err("mientras conectaba siguió a la vista el fallo anterior".into());
+            }
             puerto_cerrado = Some(puerto);
             return Ok(false);
         };
         if p.ocupado.get() {
             return Ok(false);
         }
-        let esperado = format!("El servidor rechazó la conexión en el puerto {puerto}");
+        let esperado = format!(
+            "El servidor rechazó la conexión en el puerto {puerto}. Revise el puerto y que el servidor tenga SSH activo."
+        );
+        if p.fallo.get_best_size().width > p.servidor.get_size().width.max(1) + 1 {
+            return Err("el motivo del rechazo no entra en el ancho del formulario".into());
+        }
         if p.anunciador.ultimo() != esperado {
             return Err(format!("tras el rechazo se anunció «{}»", p.anunciador.ultimo()));
         }
@@ -792,7 +829,7 @@ fn pruebas(pantalla: &Rc<Pantalla>, al_eliminar: &Rc<dyn Fn()>) -> Vec<Prueba> {
                 p.cargados.set(false);
                 eliminar();
                 dialogos::automatizar(false);
-                let esperado = "¿Confirma la supresión de las credenciales 'ana@alfa'?";
+                let esperado = "¿Eliminar las credenciales guardadas de 'ana@alfa'?\n\nEsta acción no se puede deshacer.";
                 match dialogos::anotados().as_slice() {
                     [(titulo, texto)] if titulo == "Eliminar credenciales" && texto == esperado => {}
                     otros => return Err(format!("eliminar no pidió la confirmación esperada: {otros:?}")),

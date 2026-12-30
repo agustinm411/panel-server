@@ -124,13 +124,16 @@ pub fn no_aplica(accion: Accion, nombre: &str) -> String {
 // --- Operaciones ---------------------------------------------------------------
 
 pub fn confirma_instalar(nombre: &str) -> String {
-    format!("¿Confirma la instalación de «{nombre}»?\n\nSe instalarán también las dependencias que haga falta.")
+    format!("¿Instalar «{nombre}»?\n\nSe instalarán también las dependencias que haga falta.")
 }
 
 /// El texto de la confirmación, con el aviso si algún paquete es crítico.
 pub fn mensaje_confirmacion(nombre: &str, purgar: bool, afectados: Option<&[String]>) -> String {
-    let accion = if purgar { "la purga de su configuración" } else { "la desinstalación" };
-    let mut mensaje = format!("¿Confirma {accion} de «{nombre}»?");
+    let mut mensaje = if purgar {
+        format!("¿Purgar «{nombre}»?\n\nSe desinstalará, si está instalado, y se borrará su configuración.")
+    } else {
+        format!("¿Desinstalar «{nombre}»?")
+    };
 
     if let Some(afectados) = afectados {
         let cantidad = afectados.len();

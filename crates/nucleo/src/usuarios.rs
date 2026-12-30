@@ -173,7 +173,7 @@ impl Cuentas {
     /// `conectado` es la cuenta con la que se entró al servidor.
     pub fn aviso_eliminar_usuario(&self, nombre: &str, conectado: Option<&str>) -> Option<String> {
         let usuario = self.usuario(nombre)?;
-        let mut mensaje = format!("¿Confirma la supresión del usuario '{nombre}'?");
+        let mut mensaje = format!("¿Eliminar el usuario '{nombre}'?\n\nEsta acción no se puede deshacer.");
         if usuario.uid == "0" {
             mensaje.push_str("\n\nATENCIÓN: es una cuenta con UID 0 (root).");
         } else if conectado == Some(nombre) {
@@ -184,7 +184,7 @@ impl Cuentas {
 
     pub fn aviso_eliminar_grupo(&self, nombre: &str) -> Option<String> {
         let grupo = self.grupo(nombre)?;
-        let mut mensaje = format!("¿Confirma la supresión del grupo '{nombre}'?");
+        let mut mensaje = format!("¿Eliminar el grupo '{nombre}'?\n\nEsta acción no se puede deshacer.");
         if !grupo.miembros.is_empty() {
             mensaje.push_str(&format!("\n\nEl grupo tiene estos miembros: {}", grupo.miembros.join(", ")));
         }

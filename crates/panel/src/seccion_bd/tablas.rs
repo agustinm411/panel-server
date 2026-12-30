@@ -11,7 +11,7 @@ use crate::{dialogos, dialogos_bd};
 
 pub fn pregunta_eliminar_tabla(etiqueta: &str) -> String {
     format!(
-        "¿Está seguro de que desea eliminar la tabla «{etiqueta}»?\n\nSe borrarán todas sus filas. Esta acción no se puede \
+        "¿Eliminar la tabla «{etiqueta}»?\n\nSe borrarán todas sus filas. Esta acción no se puede \
          deshacer."
     )
 }

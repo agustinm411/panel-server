@@ -32,7 +32,9 @@ salida a Internet todo funciona igual, con un aviso.
 ## Pasos
 
 1. Entrar a «Contenedores». Se anuncia cuántos contenedores hay. Si el
-   usuario no puede usar Docker, se pide la contraseña de sudo.
+   usuario no puede usar Docker, se pide la contraseña de sudo. Con el
+   servicio de Docker detenido, la sección dice cómo iniciarlo, sin abrir
+   un diálogo.
 2. Elegir uno en marcha: «Eliminar» queda deshabilitado. «Detener
    contenedor»: pregunta, y al terminar se anuncia y la lista se actualiza.
    Con el detenido elegido, «Reiniciar» lo pone en marcha otra vez.

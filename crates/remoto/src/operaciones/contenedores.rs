@@ -75,6 +75,10 @@ fn error_motor(que: &str, resultado: &ResultadoComando) -> ErrorOperacion {
 fn leer_lista(r: &dyn Remoto, motor: &Motor) -> Result<Vec<Fila>, ErrorOperacion> {
     let resultado = docker(r, &logica::cmd_listar(motor), TIEMPO_LISTA, None, logica::sin_permiso)?;
     if !resultado.ok() {
+        // No es un fallo de lo que se pidió: falta iniciar el servicio.
+        if logica::motor_sin_respuesta(&resultado) {
+            return Err(ErrorOperacion::Validacion(logica::MOTOR_SIN_RESPUESTA.to_owned()));
+        }
         return Err(error_motor(&logica::error_lista(motor), &resultado));
     }
     Ok(logica::leer_lista(&resultado.stdout))

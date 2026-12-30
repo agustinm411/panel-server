@@ -66,15 +66,15 @@ fn que_se_puede_hacer_con_cada_estado() {
 
 #[test]
 fn la_confirmacion_avisa_de_los_paquetes_del_sistema() {
-    assert_eq!(mensaje_confirmacion("hello", false, None), "¿Confirma la desinstalación de «hello»?");
-    assert_eq!(mensaje_confirmacion("hello", true, None), "¿Confirma la purga de su configuración de «hello»?");
+    assert_eq!(mensaje_confirmacion("hello", false, None), "¿Desinstalar «hello»?");
+    assert_eq!(mensaje_confirmacion("hello", true, None), "¿Purgar «hello»?\n\nSe desinstalará, si está instalado, y se borrará su configuración.");
     assert_eq!(
         mensaje_confirmacion("hello", false, Some(&t(&["hello"]))),
-        "¿Confirma la desinstalación de «hello»?\n\nLa operación afecta a 1 paquete:"
+        "¿Desinstalar «hello»?\n\nLa operación afecta a 1 paquete:"
     );
     assert_eq!(
         mensaje_confirmacion("libx", false, Some(&t(&["libx", "openssh-server", "libc6:i386"]))),
-        "¿Confirma la desinstalación de «libx»?\n\nLa operación afecta a 3 paquetes:\n\n\
+        "¿Desinstalar «libx»?\n\nLa operación afecta a 3 paquetes:\n\n\
          ATENCIÓN: entre ellos hay paquetes del sistema (openssh-server, libc6:i386). Quitarlos puede dejar \
          el servidor sin arrancar o sin acceso por SSH."
     );
@@ -83,7 +83,7 @@ fn la_confirmacion_avisa_de_los_paquetes_del_sistema() {
     assert!(mensaje_confirmacion("x", true, Some(&muchos)).contains("(sudo, bash, dash, apt, dpkg)."));
     assert_eq!(
         confirma_instalar("hello"),
-        "¿Confirma la instalación de «hello»?\n\nSe instalarán también las dependencias que haga falta."
+        "¿Instalar «hello»?\n\nSe instalarán también las dependencias que haga falta."
     );
 }
 

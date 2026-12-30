@@ -275,7 +275,7 @@ fn avisos_y_bajas() {
     assert!(aviso.mensaje.ends_with("ATENCIÓN: es la cuenta con la que está conectado."));
     assert_eq!(aviso.home.as_deref(), Some("/home/ana"));
     let aviso = aviso_eliminar(&r, Clase::Grupo, "web", None).unwrap();
-    assert_eq!(aviso.mensaje, "¿Confirma la supresión del grupo 'web'?\n\nEl grupo tiene estos miembros: ana, eva");
+    assert_eq!(aviso.mensaje, "¿Eliminar el grupo 'web'?\n\nEsta acción no se puede deshacer.\n\nEl grupo tiene estos miembros: ana, eva");
     assert_eq!(aviso.home, None);
     assert_eq!(
         aviso_eliminar(&r, Clase::Grupo, "ido", None).unwrap_err(),

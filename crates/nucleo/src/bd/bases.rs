@@ -48,7 +48,7 @@ pub fn validar_base_nueva(motor: &Motor, nombre: &str, existentes: &[String]) ->
 
 pub fn pregunta_eliminar(nombre: &str) -> String {
     format!(
-        "¿Está seguro de que desea eliminar la base de datos «{nombre}»?\n\nSe borrarán todas sus tablas y datos. Esta acción \
+        "¿Eliminar la base de datos «{nombre}»?\n\nSe borrarán todas sus tablas y datos. Esta acción \
          no se puede deshacer."
     )
 }
@@ -227,7 +227,7 @@ mod tests {
         assert_eq!(validar_base_nueva(&m, "otra", &existentes), None);
         assert_eq!(
             pregunta_eliminar("tienda"),
-            "¿Está seguro de que desea eliminar la base de datos «tienda»?\n\nSe borrarán todas sus tablas y datos. Esta acción no se puede deshacer."
+            "¿Eliminar la base de datos «tienda»?\n\nSe borrarán todas sus tablas y datos. Esta acción no se puede deshacer."
         );
     }
 

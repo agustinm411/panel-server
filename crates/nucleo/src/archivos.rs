@@ -26,17 +26,21 @@ pub fn descripcion(entradas: &[&Entrada]) -> String {
 
 /// La pregunta antes de eliminar lo elegido. `entradas` no está vacío.
 pub fn mensaje_supresion(entradas: &[&Entrada]) -> String {
-    let mut mensaje = match entradas {
-        [unica] if unica.tipo == "d" => {
-            format!("¿Confirma la supresión de la carpeta '{}'?", unica.nombre)
-        }
-        [unica] => format!("¿Confirma la supresión del archivo '{}'?", unica.nombre),
-        _ => "¿Confirma la supresión de múltiples archivos?".to_string(),
+    let carpetas = entradas.iter().filter(|e| e.tipo == "d").count();
+    let que = match entradas {
+        [unica] if carpetas == 1 => format!("la carpeta '{}'", unica.nombre),
+        [unica] => format!("el archivo '{}'", unica.nombre),
+        _ if carpetas == 0 => format!("{} archivos", entradas.len()),
+        _ if carpetas == entradas.len() => format!("{carpetas} carpetas"),
+        _ => format!("{} elementos", entradas.len()),
     };
-    if entradas.iter().any(|e| e.tipo == "d") {
-        mensaje.push_str("\n\nSe eliminará también todo su contenido.");
-    }
-    mensaje
+    let contenido = match (carpetas, entradas.len()) {
+        (0, _) => "",
+        (1, 1) => "Se eliminará también todo su contenido. ",
+        (1, _) => "Hay una carpeta: se eliminará también todo su contenido. ",
+        _ => "Se eliminará también todo el contenido de las carpetas. ",
+    };
+    format!("¿Eliminar {que}?\n\n{contenido}Esta acción no se puede deshacer.")
 }
 
 fn citadas(rutas: &[String]) -> String {
@@ -212,7 +216,7 @@ mod tests {
     fn supresion_de_un_archivo() {
         assert_eq!(
             mensaje_supresion(&[&entrada("notas.txt", "f")]),
-            "¿Confirma la supresión del archivo 'notas.txt'?"
+            "¿Eliminar el archivo 'notas.txt'?\n\nEsta acción no se puede deshacer."
         );
     }
 
@@ -220,7 +224,7 @@ mod tests {
     fn supresion_de_una_carpeta_avisa_del_contenido() {
         assert_eq!(
             mensaje_supresion(&[&entrada("www", "d")]),
-            "¿Confirma la supresión de la carpeta 'www'?\n\nSe eliminará también todo su contenido."
+            "¿Eliminar la carpeta 'www'?\n\nSe eliminará también todo su contenido. Esta acción no se puede deshacer."
         );
     }
 
@@ -228,11 +232,15 @@ mod tests {
     fn supresion_de_varios() {
         assert_eq!(
             mensaje_supresion(&[&entrada("a", "f"), &entrada("b", "l")]),
-            "¿Confirma la supresión de múltiples archivos?"
+            "¿Eliminar 2 archivos?\n\nEsta acción no se puede deshacer."
         );
         assert_eq!(
             mensaje_supresion(&[&entrada("a", "f"), &entrada("b", "d")]),
-            "¿Confirma la supresión de múltiples archivos?\n\nSe eliminará también todo su contenido."
+            "¿Eliminar 2 elementos?\n\nHay una carpeta: se eliminará también todo su contenido. Esta acción no se puede deshacer."
+        );
+        assert_eq!(
+            mensaje_supresion(&[&entrada("a", "d"), &entrada("b", "d")]),
+            "¿Eliminar 2 carpetas?\n\nSe eliminará también todo el contenido de las carpetas. Esta acción no se puede deshacer."
         );
     }
 

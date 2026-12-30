@@ -193,10 +193,7 @@ pub fn pedir_propietario(
                 break Some(DatosPropietario { usuario, grupo, recursivo: hay_carpetas && recursivo.get_value() });
             }
             Err(motivo) => {
-                MessageDialog::builder(&dialogo, motivo, TITULO_PROPIETARIO)
-                    .with_style(MessageDialogStyle::OK | MessageDialogStyle::IconError)
-                    .build()
-                    .show_modal();
+                dialogos::error(&dialogo, TITULO_PROPIETARIO, motivo);
                 usuario.set_focus();
             }
         }

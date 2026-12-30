@@ -532,7 +532,7 @@ impl Programas {
             return dialogos::texto_largo(marco, titulo, &resumen, &halladas.texto());
         }
         if !halladas.hay() {
-            return dialogos::aceptar(marco, titulo, &halladas.sin_novedades());
+            return dialogos::mensaje(marco, titulo, &halladas.sin_novedades());
         }
         if !dialogos::si_no_texto(marco, titulo, &halladas.pregunta(), &halladas.detalle()) {
             return self.anunciar("Operación cancelada");

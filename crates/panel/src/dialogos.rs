@@ -84,31 +84,15 @@ fn aviso(padre: &dyn WxWidget, titulo: &str, texto: &str, icono: MessageDialogSt
     let encima = encima();
     let padre = encima.as_ref().map_or(padre, |dialogo| dialogo as &dyn WxWidget);
     let _pausa = hilo::Pausa::nueva();
-    MessageDialog::builder(padre, texto, titulo)
-        .with_style(MessageDialogStyle::OK | icono)
-        .build()
-        .show_modal();
+    let dialogo = MessageDialog::builder(padre, texto, titulo).with_style(MessageDialogStyle::OK | icono).build();
+    // Si no, el botón sale en el idioma del sistema.
+    dialogo.set_ok_cancel_labels("Aceptar", "Cancelar");
+    dialogo.show_modal();
 }
 
 /// Un mensaje informativo con un solo botón.
 pub fn mensaje(padre: &dyn WxWidget, titulo: &str, texto: &str) {
     aviso(padre, titulo, texto, MessageDialogStyle::IconInformation);
-}
-
-/// Un mensaje informativo cuyo botón dice «Aceptar» sea cual sea el idioma
-/// del sistema.
-pub fn aceptar(padre: &dyn WxWidget, titulo: &str, texto: &str) {
-    if automatico(titulo, texto).is_some() {
-        return;
-    }
-    let encima = encima();
-    let padre = encima.as_ref().map_or(padre, |dialogo| dialogo as &dyn WxWidget);
-    let dialogo = MessageDialog::builder(padre, texto, titulo)
-        .with_style(MessageDialogStyle::OK | MessageDialogStyle::IconInformation)
-        .build();
-    dialogo.set_ok_cancel_labels("Aceptar", "Cancelar");
-    let _pausa = hilo::Pausa::nueva();
-    dialogo.show_modal();
 }
 
 /// Un mensaje de error con un solo botón.
@@ -190,26 +174,54 @@ pub fn si_no(padre: &dyn WxWidget, titulo: &str, texto: &str) -> bool {
 
 /// Pide un texto. `None` si se canceló.
 pub fn pedir_texto(padre: &dyn WxWidget, titulo: &str, etiqueta: &str, inicial: &str) -> Option<String> {
-    if automatico(titulo, etiqueta).is_some() {
-        return None;
-    }
-    let encima = encima();
-    let padre = encima.as_ref().map_or(padre, |dialogo| dialogo as &dyn WxWidget);
-    let dialogo = TextEntryDialog::builder(padre, etiqueta, titulo).with_default_value(inicial).build();
-    let _pausa = hilo::Pausa::nueva();
-    if dialogo.show_modal() == ID_OK { dialogo.get_value() } else { None }
+    pedir(padre, titulo, etiqueta, inicial, TextCtrlStyle::Default)
 }
 
 /// Pide una contraseña, que no se ve al escribirla. `None` si se canceló.
 pub fn pedir_clave(padre: &dyn WxWidget, titulo: &str, etiqueta: &str) -> Option<String> {
+    pedir(padre, titulo, etiqueta, "", TextCtrlStyle::Password)
+}
+
+/// El diálogo de los dos anteriores. No es el de wxWidgets porque sus
+/// botones salen en el idioma del sistema y no se pueden cambiar.
+fn pedir(padre: &dyn WxWidget, titulo: &str, etiqueta: &str, inicial: &str, forma: TextCtrlStyle) -> Option<String> {
     if automatico(titulo, etiqueta).is_some() {
         return None;
     }
     let encima = encima();
     let padre = encima.as_ref().map_or(padre, |dialogo| dialogo as &dyn WxWidget);
-    let dialogo = TextEntryDialog::builder(padre, etiqueta, titulo).password().build();
+    let dialogo = Dialog::builder(padre, titulo).build();
+    let caja = BoxSizer::builder(Orientation::Vertical).build();
+    let lados = SizerFlag::Left | SizerFlag::Right | SizerFlag::Expand;
+
+    // El rótulo va justo antes del cuadro: de ahí sale su nombre. En un
+    // rótulo el «&» marca una tecla de acceso.
+    let rotulo = StaticText::builder(&dialogo).with_label(&etiqueta.replace('&', "&&")).build();
+    rotulo.wrap(estilo::ANCHO_PEDIDO);
+    caja.add(&rotulo, 0, lados | SizerFlag::Top, estilo::MARGEN);
+    caja.add_spacer(estilo::SEPARACION / 2);
+    let cuadro = TextCtrl::builder(&dialogo).with_value(inicial).with_style(forma).build();
+    cuadro.set_min_size(Size::new(estilo::ANCHO_PEDIDO, -1));
+    caja.add(&cuadro, 0, lados, estilo::MARGEN);
+
+    let botones = BoxSizer::builder(Orientation::Horizontal).build();
+    let aceptar = Button::builder(&dialogo).with_id(ID_OK).with_label("Aceptar").build();
+    let cancelar = Button::builder(&dialogo).with_id(ID_CANCEL).with_label("Cancelar").build();
+    botones.add(&aceptar, 0, SizerFlag::Right, estilo::SEPARACION);
+    botones.add(&cancelar, 0, SizerFlag::empty(), 0);
+    caja.add_sizer(&botones, 0, SizerFlag::All | SizerFlag::AlignRight, estilo::MARGEN);
+    dialogo.set_escape_id(ID_CANCEL);
+    dialogo.set_affirmative_id(ID_OK);
+    aceptar.set_default();
+
+    dialogo.set_sizer_and_fit(caja, true);
+    dialogo.centre();
+    cuadro.set_focus();
+    cuadro.select_all();
     let _pausa = hilo::Pausa::nueva();
-    if dialogo.show_modal() == ID_OK { dialogo.get_value() } else { None }
+    let texto = (dialogo.show_modal() == ID_OK).then(|| cuadro.get_value());
+    dialogo.destroy();
+    texto
 }
 
 /// Pide elegir un archivo que ya exista, con el diálogo del sistema.

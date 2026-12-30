@@ -72,8 +72,9 @@ Anotar en cada punto: bien, o qué se oyó y qué se esperaba.
    a 'B'» y queda elegido con su nombre nuevo. Con un nombre que ya existe,
    vacío o con «/», se dice por qué no y se vuelve a preguntar. Con dos
    elementos elegidos, un diálogo pide elegir uno solo.
-5. **Eliminar.** Supr sobre uno o varios: se pide confirmación (el botón
-   por omisión es Cancelar) y se anuncia cuántos se eliminaron.
+5. **Eliminar.** Supr sobre uno o varios: la confirmación dice el nombre
+   o cuántos son, y que no se puede deshacer (el botón por omisión es
+   Cancelar). Al terminar se anuncia cuántos se eliminaron.
 6. **Sin selección.** Con solo «..» elegido, «Copiar»: un diálogo dice
    «Seleccione al menos un archivo o carpeta».
 7. **Permisos.** Sobre un archivo: doce casillas (lectura, escritura,

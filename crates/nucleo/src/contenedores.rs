@@ -375,8 +375,22 @@ pub fn sin_permiso(resultado: &ResultadoComando) -> bool {
     texto.contains("permission denied") && texto.contains("docker")
 }
 
-/// El motor respondió, pero con un error (p. ej. el servicio no corre).
+/// Qué hacer cuando el comando `docker` no encuentra su servicio.
+pub const MOTOR_SIN_RESPUESTA: &str = "Docker no responde: lo más probable es que su servicio esté detenido.\n\
+     Inícielo en el servidor (normalmente, con «sudo systemctl start docker») y vuelva a intentarlo.";
+
+/// El cliente de Docker no pudo hablar con el servicio. Sus mensajes
+/// están siempre en inglés; el segundo es el de las versiones nuevas.
+pub fn motor_sin_respuesta(resultado: &ResultadoComando) -> bool {
+    let texto = resultado.stderr.to_lowercase();
+    texto.contains("cannot connect to the docker daemon") || texto.contains("failed to connect to the docker api")
+}
+
+/// El motor respondió, pero con un error, o su servicio no corre.
 pub fn error_motor(que: &str, resultado: &ResultadoComando) -> String {
+    if motor_sin_respuesta(resultado) {
+        return format!("{que}.\n\n{MOTOR_SIN_RESPUESTA}");
+    }
     let mensaje = resultado.mensaje();
     format!("{que}:\n\n{}", if mensaje.is_empty() { "El comando terminó con un error." } else { &mensaje })
 }

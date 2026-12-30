@@ -79,10 +79,15 @@ fn sin_permiso_para_el_socket_pide_elevar() {
 
 #[test]
 fn la_lista_que_falla_dice_por_que() {
-    let doble = Doble::nuevo().con(&cmd_listar(&motor()), &[mal("Cannot connect to the Docker daemon", 1)]);
+    let doble = Doble::nuevo().con(&cmd_listar(&motor()), &[mal("template: error", 1)]);
     assert_eq!(
         mensaje(listar(&doble, &motor())),
-        "No se pudo leer la lista de contenedores de Docker:\n\nCannot connect to the Docker daemon"
+        "No se pudo leer la lista de contenedores de Docker:\n\ntemplate: error"
+    );
+    let doble = Doble::nuevo().con(&cmd_listar(&motor()), &[mal("Cannot connect to the Docker daemon", 1)]);
+    assert_eq!(
+        listar(&doble, &motor()).unwrap_err(),
+        ErrorOperacion::Validacion(nucleo::contenedores::MOTOR_SIN_RESPUESTA.to_owned())
     );
 }
 

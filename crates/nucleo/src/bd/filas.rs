@@ -158,7 +158,7 @@ pub fn descripcion_fila(columnas: &[Columna], fila: &Fila) -> String {
 
 pub fn pregunta_eliminar(columnas: &[Columna], fila: &Fila) -> String {
     format!(
-        "¿Está seguro de que desea eliminar esta fila?\n\n{}\n\nEsta acción no se puede deshacer.",
+        "¿Eliminar esta fila?\n\n{}\n\nEsta acción no se puede deshacer.",
         descripcion_fila(columnas, fila)
     )
 }
@@ -281,7 +281,7 @@ mod tests {
         assert_eq!(descripcion_fila(&sin_clave, &fila(&[Some("1"), None, Some("3"), Some("4")])), "a = 1, b = (NULL), c = 3");
         assert_eq!(
             pregunta_eliminar(&con_clave, &una),
-            "¿Está seguro de que desea eliminar esta fila?\n\nid = 7\n\nEsta acción no se puede deshacer."
+            "¿Eliminar esta fila?\n\nid = 7\n\nEsta acción no se puede deshacer."
         );
         assert_eq!(resumen(&pg(), &sin_clave, 0, false, ""), "La tabla está vacía.");
         assert_eq!(resumen(&pg(), &sin_clave, 1, false, "Fila agregada."), "Fila agregada. 1 fila.");

@@ -76,28 +76,28 @@ fn valores_para_precargar_los_formularios() {
 #[test]
 fn avisos_antes_de_eliminar_un_usuario() {
     let c = cuentas();
-    assert_eq!(c.aviso_eliminar_usuario("eva", Some("ana")).unwrap(), "¿Confirma la supresión del usuario 'eva'?");
+    assert_eq!(c.aviso_eliminar_usuario("eva", Some("ana")).unwrap(), "¿Eliminar el usuario 'eva'?\n\nEsta acción no se puede deshacer.");
     assert_eq!(
         c.aviso_eliminar_usuario("root", Some("root")).unwrap(),
-        "¿Confirma la supresión del usuario 'root'?\n\nATENCIÓN: es una cuenta con UID 0 (root)."
+        "¿Eliminar el usuario 'root'?\n\nEsta acción no se puede deshacer.\n\nATENCIÓN: es una cuenta con UID 0 (root)."
     );
     assert_eq!(
         c.aviso_eliminar_usuario("ana", Some("ana")).unwrap(),
-        "¿Confirma la supresión del usuario 'ana'?\n\nATENCIÓN: es la cuenta con la que está conectado."
+        "¿Eliminar el usuario 'ana'?\n\nEsta acción no se puede deshacer.\n\nATENCIÓN: es la cuenta con la que está conectado."
     );
-    assert_eq!(c.aviso_eliminar_usuario("ana", None).unwrap(), "¿Confirma la supresión del usuario 'ana'?");
+    assert_eq!(c.aviso_eliminar_usuario("ana", None).unwrap(), "¿Eliminar el usuario 'ana'?\n\nEsta acción no se puede deshacer.");
     assert_eq!(c.aviso_eliminar_usuario("nadie", None), None);
 }
 
 #[test]
 fn avisos_antes_de_eliminar_un_grupo() {
     let c = cuentas();
-    assert_eq!(c.aviso_eliminar_grupo("users").unwrap(), "¿Confirma la supresión del grupo 'users'?\n\nATENCIÓN: es el grupo primario de: ana.\nNo se podrá eliminar mientras esas cuentas existan.");
+    assert_eq!(c.aviso_eliminar_grupo("users").unwrap(), "¿Eliminar el grupo 'users'?\n\nEsta acción no se puede deshacer.\n\nATENCIÓN: es el grupo primario de: ana.\nNo se podrá eliminar mientras esas cuentas existan.");
     assert_eq!(
         c.aviso_eliminar_grupo("adm").unwrap(),
-        "¿Confirma la supresión del grupo 'adm'?\n\nEl grupo tiene estos miembros: ana, eva"
+        "¿Eliminar el grupo 'adm'?\n\nEsta acción no se puede deshacer.\n\nEl grupo tiene estos miembros: ana, eva"
     );
-    assert_eq!(c.aviso_eliminar_grupo("sudo").unwrap(), "¿Confirma la supresión del grupo 'sudo'?\n\nEl grupo tiene estos miembros: ana");
+    assert_eq!(c.aviso_eliminar_grupo("sudo").unwrap(), "¿Eliminar el grupo 'sudo'?\n\nEsta acción no se puede deshacer.\n\nEl grupo tiene estos miembros: ana");
     assert_eq!(c.aviso_eliminar_grupo("nadie"), None);
 }
 

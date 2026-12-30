@@ -35,7 +35,9 @@ Anotar en cada punto: bien, o qué se oyó y qué se esperaba.
    los campos que corresponden y el lector no se pierde.
 2. **Errores.** Pulsar Conectar con todo vacío; con un servidor que no
    existe; con un puerto cerrado; con la contraseña mal. Cada error se
-   anuncia y el foco queda en el campo que hay que corregir.
+   anuncia, queda escrito encima de «Conectar» con lo que conviene revisar
+   y el foco va al campo que hay que corregir. Al volver a intentarlo, el
+   texto desaparece.
 3. **Conectar.** Con contraseña. Con llave Ed25519, ECDSA y RSA, con y sin
    frase de paso. Una llave con frase y la frase vacía o equivocada tiene
    que decirlo.

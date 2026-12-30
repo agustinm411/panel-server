@@ -157,7 +157,7 @@ fn la_simulacion_dice_que_se_lleva_la_operacion() {
         panic!("tenía que dejar seguir");
     };
     assert_eq!(afectados.unwrap(), ["hello", "sudo"]);
-    assert!(mensaje.starts_with("¿Confirma la desinstalación de «hello»?\n\nLa operación afecta a 2 paquetes:"));
+    assert!(mensaje.starts_with("¿Desinstalar «hello»?\n\nLa operación afecta a 2 paquetes:"));
     assert!(mensaje.contains("paquetes del sistema (sudo)"));
     assert_eq!(r.como_root(), ["LC_ALL=C apt-get -s remove hello"]);
     assert_eq!(r.pedido("LC_ALL=C apt-get -s").tiempo, 300);
@@ -196,7 +196,7 @@ fn sin_simulacion_se_confirma_sin_ejecutar_nada() {
     let dnf = Lista { gestor: Gestor::Dnf, paquetes: lista(&r).paquetes, aviso: String::new() };
     assert_eq!(
         simular(&r, &dnf, "hello", false).unwrap(),
-        Previa::Confirmar { mensaje: "¿Confirma la desinstalación de «hello»?".into(), afectados: None }
+        Previa::Confirmar { mensaje: "¿Desinstalar «hello»?".into(), afectados: None }
     );
     assert!(r.pedidos.borrow().is_empty());
 }
