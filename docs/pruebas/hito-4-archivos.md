@@ -36,8 +36,9 @@ hitos. El programa se descarga igual que en el hito 1
   actúa sobre las filas elegidas; Escape lo cierra y el foco sigue en la
   tabla.
   Todos están también en el menú «Acciones».
-- Debajo, el panel de la transferencia: título, avance, «Salida de la
-  operación» (Alt+L) y «Cancelar» (Alt+N).
+- Debajo, solo mientras hay una transferencia, su panel: título, avance,
+  «Salida de la operación» (Alt+L) y «Cancelar» (Alt+N). Si sale bien se
+  oculta solo; si falla o se cancela queda hasta pulsar «Cerrar panel».
 
 **El editor**
 

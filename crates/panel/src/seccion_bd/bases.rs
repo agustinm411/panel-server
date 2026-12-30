@@ -60,9 +60,6 @@ impl Bd {
             self.resolver.set_focus();
         }
         self.habilitar_bases();
-        // Sin bases a la vista no hay qué exportar ni importar: el panel de
-        // la operación solo quitaría lugar al aviso.
-        self.panel_tarea.panel().show(falta == Falta::Nada || self.siguiendo.borrow().is_some());
         self.v_bases.panel.layout();
     }
 
@@ -383,8 +380,6 @@ impl Bd {
         self.panel_tarea.seguir(tarea.clone(), false);
         self.anunciar(&format!("{}: en curso. El avance se ve en el panel de la operación.", tarea.titulo()));
         self.siguiendo.replace(Some(tarea));
-        self.panel_tarea.panel().show(true);
-        self.v_bases.panel.layout();
     }
 
     pub(super) fn exportar(self: &Rc<Self>) {
@@ -502,6 +497,10 @@ impl Bd {
 
     fn al_terminar(self: &Rc<Self>, tarea: &Tarea) {
         self.panel_tarea.refrescar();
+        // El resultado se cuenta enseguida: el panel ya no hace falta.
+        if tarea.estado() == Estado::Terminada {
+            self.panel_tarea.ocultar();
+        }
         let marco = &self.contexto.marco;
         let titulo = tarea.titulo();
         // Con otro pedido en curso no se lanza una lectura encima.

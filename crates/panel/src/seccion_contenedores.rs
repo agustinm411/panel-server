@@ -1176,7 +1176,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     caja.add(&detalle, 0, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION);
 
     // --- La operación en curso ---------------------------------------------------------
-    let panel_tarea = PanelTarea::nuevo(&panel, contexto);
+    let panel_tarea = PanelTarea::nuevo(&panel, contexto, move || tabla.set_focus());
     caja.add(&panel_tarea.panel(), 2, SizerFlag::Expand, 0);
     panel.set_sizer(caja, true);
 

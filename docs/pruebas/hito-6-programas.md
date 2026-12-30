@@ -28,7 +28,8 @@ hitos. El programa se descarga igual que en el hito 1
   primero de los nuevos.
 - «Información del paquete» (Alt+R): los datos del paquete elegido. Se
   piden cuando la selección se queda quieta.
-- El panel de la operación: la salida del gestor en vivo (Alt+L).
+- El panel de la operación: la salida del gestor en vivo (Alt+L). Se ve
+  mientras hay una operación; si falla, queda hasta pulsar «Cerrar panel».
 
 ## Pasos
 

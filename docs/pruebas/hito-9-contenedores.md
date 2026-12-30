@@ -26,7 +26,9 @@ salida a Internet todo funciona igual, con un aviso.
   actualización, puertos e ID. Debajo, cuántos hay y lo que se sabe de la
   actualización del elegido.
 - El panel de la operación, con la salida en vivo de arrancar un proyecto
-  o actualizar una imagen.
+  o actualizar una imagen. Al terminar queda a la vista hasta pulsar
+  «Cerrar panel» (Alt+N).
+- La barra de estado nombra el contenedor solo mientras se está en uno.
 - En «Conexión», el botón «Salir del contenedor» (Alt+I).
 
 ## Pasos

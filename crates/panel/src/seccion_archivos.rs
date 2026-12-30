@@ -1324,6 +1324,10 @@ impl Archivos {
         let marco = &self.contexto.marco;
         self.panel_tarea.refrescar();
         self.actualizar_disponibilidad();
+        // El resultado se cuenta enseguida: el panel ya no hace falta.
+        if tarea.estado() == Estado::Terminada {
+            self.panel_tarea.ocultar();
+        }
         if self.panel_tarea.foco_en_salida() {
             self.lista.set_focus();
         }
@@ -1593,7 +1597,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     caja.add_sizer(&fila_botones, 0, SizerFlag::Expand, 0);
 
     // --- La transferencia -------------------------------------------------
-    let panel_tarea = PanelTarea::nuevo(&panel, contexto);
+    let panel_tarea = PanelTarea::nuevo(&panel, contexto, move || lista.set_focus());
     caja.add(&panel_tarea.panel(), 1, SizerFlag::Expand, 0);
     panel.set_sizer(caja, true);
 

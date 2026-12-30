@@ -4,6 +4,10 @@
 //! recorre línea por línea. Lo que se anuncia es el estado (que empezó,
 //! cómo va cada tanto, cómo terminó), nunca cada línea: una instalación
 //! escribe cientos por segundo.
+//!
+//! Solo ocupa lugar cuando tiene algo que mostrar: aparece al empezar una
+//! operación. Al terminar, «Cancelar» pasa a ser «Cerrar panel», y la
+//! sección lo oculta sola si ya contó el resultado por otro lado.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -65,6 +69,10 @@ pub fn texto_final(estado: Estado, titulo: &str, error: Option<&str>) -> String 
 pub const R_SALIDA: &str = "Sa&lida de la operación:";
 pub const R_CANCELAR: &str = "Ca&ncelar";
 
+/// Lo que dice el mismo botón cuando ya no hay nada que cancelar: lleva la
+/// misma tecla, así que no se agrega a `ROTULOS`.
+const R_CERRAR: &str = "Cerrar pa&nel";
+
 /// Los rótulos con tecla de acceso del panel.
 pub const ROTULOS: &[&str] = &[R_SALIDA, R_CANCELAR];
 
@@ -100,12 +108,19 @@ fn cursor_tras_cambio(cursor: i64, ultimo: i64, quitados: i64) -> Option<i64> {
 
 struct Interno {
     contexto: Contexto,
+    /// El panel de la sección, que reacomoda lo demás al ocultarse este.
+    padre: Panel,
     panel: Panel,
+    /// Lleva el foco a la sección si estaba aquí al ocultarse.
+    devolver_foco: Box<dyn Fn()>,
     titulo: StaticText,
     avance: StaticText,
     barra: Gauge,
     salida: TextCtrl,
-    cancelar: Button,
+    /// «Cancelar» o, si terminó, «Cerrar panel».
+    boton: Button,
+    /// El botón dice «Cerrar panel».
+    cierra: Cell<bool>,
     tarea: RefCell<Option<Arc<Tarea>>>,
     /// Número de la próxima línea de la tarea que falta mostrar.
     leidas: Cell<usize>,
@@ -122,11 +137,14 @@ pub struct PanelTarea {
 }
 
 impl PanelTarea {
-    pub fn nuevo(padre: &Panel, contexto: &Contexto) -> Self {
+    /// `devolver_foco` lleva el foco al control principal de la sección:
+    /// se llama si el panel lo tenía al ocultarse.
+    pub fn nuevo(padre: &Panel, contexto: &Contexto, devolver_foco: impl Fn() + 'static) -> Self {
         let panel = Panel::builder(padre).build();
+        panel.show(false);
         let interior = BoxSizer::builder(Orientation::Vertical).build();
 
-        let titulo = StaticText::builder(&panel).with_label("Ninguna operación en curso").build();
+        let titulo = StaticText::builder(&panel).with_label("").build();
         let avance = StaticText::builder(&panel).with_label("").build();
         let barra = Gauge::builder(&panel).build();
         barra.set_range(100);
@@ -136,25 +154,27 @@ impl PanelTarea {
         let salida = TextCtrl::builder(&panel)
             .with_style(TextCtrlStyle::MultiLine | TextCtrlStyle::ReadOnly | TextCtrlStyle::DontWrap)
             .build();
-        let cancelar = Button::builder(&panel).with_label(R_CANCELAR).build();
-        cancelar.enable(false);
+        let boton = Button::builder(&panel).with_label(R_CANCELAR).build();
 
         interior.add(&titulo, 0, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION / 2);
         interior.add(&avance, 0, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION / 2);
         interior.add(&barra, 0, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION);
         interior.add(&rotulo_salida, 0, SizerFlag::Bottom, estilo::SEPARACION / 2);
         interior.add(&salida, 1, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION);
-        interior.add(&cancelar, 0, SizerFlag::empty(), 0);
+        interior.add(&boton, 0, SizerFlag::empty(), 0);
         panel.set_sizer(interior, true);
 
         let interno = Rc::new(Interno {
             contexto: contexto.clone(),
+            padre: *padre,
             panel,
+            devolver_foco: Box::new(devolver_foco),
             titulo,
             avance,
             barra,
             salida,
-            cancelar,
+            boton,
+            cierra: Cell::new(false),
             tarea: RefCell::new(None),
             leidas: Cell::new(0),
             mostradas: Cell::new(0),
@@ -164,7 +184,7 @@ impl PanelTarea {
 
         let este = Self { interno };
         let e = este.clone();
-        cancelar.on_click(move |_| e.cancelar());
+        boton.on_click(move |_| if e.interno.cierra.get() { e.ocultar() } else { e.cancelar() });
         let e = este.clone();
         contexto.al_cambiar_tareas(move || e.refrescar());
         este
@@ -173,6 +193,48 @@ impl PanelTarea {
     /// El panel, para colocarlo en la sección.
     pub fn panel(&self) -> Panel {
         self.interno.panel
+    }
+
+    fn mostrar(&self) {
+        let i = &self.interno;
+        i.panel.show(true);
+        i.panel.layout();
+        i.padre.layout();
+    }
+
+    /// Lo saca de la vista. La salida se puede seguir leyendo con `salida`.
+    pub fn ocultar(&self) {
+        let i = &self.interno;
+        if !i.panel.is_shown() {
+            return;
+        }
+        // Un control oculto no puede quedarse con el foco.
+        if i.boton.has_focus() || i.salida.has_focus() {
+            (i.devolver_foco)();
+        }
+        i.panel.show(false);
+        i.padre.layout();
+    }
+
+    /// Si está a la vista.
+    pub fn visible(&self) -> bool {
+        self.interno.panel.is_shown()
+    }
+
+    /// Cambia lo que hace el botón: cancelar mientras corre, cerrar después.
+    fn poner_boton(&self, cierra: bool, habilitado: bool) {
+        let i = &self.interno;
+        // El botón que se deshabilita no puede quedarse con el foco, y a
+        // quien iba a cancelar no se le cierra el panel sin querer: el foco
+        // va al cuadro de salida, que es lo que sigue interesando.
+        if i.boton.has_focus() && (!habilitado || cierra != i.cierra.get()) {
+            i.salida.set_focus();
+        }
+        i.boton.enable(habilitado);
+        if i.cierra.replace(cierra) != cierra {
+            i.boton.set_label(if cierra { R_CERRAR } else { R_CANCELAR });
+            i.panel.layout();
+        }
     }
 
     /// La tarea que se está mostrando, si hay.
@@ -191,8 +253,8 @@ impl PanelTarea {
 
     /// Pone el foco en el botón «Cancelar». Devuelve si lo tomó.
     pub fn enfocar_cancelar(&self) -> bool {
-        self.interno.cancelar.set_focus();
-        self.interno.cancelar.has_focus()
+        self.interno.boton.set_focus();
+        self.interno.boton.has_focus()
     }
 
     /// Pone el foco en el cuadro de salida.
@@ -211,7 +273,8 @@ impl PanelTarea {
     }
 
     /// Muestra cómo salió una operación corta, que no fue una tarea: su
-    /// título, el resumen y lo que respondió el servidor.
+    /// título, el resumen y lo que respondió el servidor. Si no respondió
+    /// nada, no hay qué mostrar.
     pub fn mostrar_resultado(&self, titulo: &str, resumen: &str, salida: &str) {
         let i = &self.interno;
         *i.tarea.borrow_mut() = None;
@@ -223,10 +286,8 @@ impl PanelTarea {
         i.salida.set_insertion_point(0);
         i.leidas.set(0);
         i.mostradas.set(salida.lines().count());
-        if i.cancelar.has_focus() {
-            i.salida.set_focus();
-        }
-        i.cancelar.enable(false);
+        self.poner_boton(true, true);
+        if salida.trim().is_empty() { self.ocultar() } else { self.mostrar() }
     }
 
     /// El resumen que se ve bajo el título.
@@ -253,6 +314,7 @@ impl PanelTarea {
         }
         *i.tarea.borrow_mut() = Some(tarea);
         self.refrescar();
+        self.mostrar();
     }
 
     /// Pone al día el panel con lo que la tarea informó desde la última vez.
@@ -270,14 +332,8 @@ impl PanelTarea {
         if let Some(porcentaje) = progreso.as_ref().and_then(|p| p.porcentaje).filter(|p| p.is_finite()) {
             i.barra.set_value(porcentaje.clamp(0.0, 100.0).round() as i32);
         }
-        // Un botón deshabilitado no puede quedarse con el foco: el sistema
-        // lo mandaría a cualquier parte. Va al cuadro de salida, que es lo
-        // que sigue interesando.
-        let cancelable = tarea.cancelable();
-        if !cancelable && i.cancelar.has_focus() {
-            i.salida.set_focus();
-        }
-        i.cancelar.enable(cancelable);
+        let cierra = estado != Estado::Corriendo;
+        self.poner_boton(cierra, cierra || tarea.cancelable());
 
         if estado == Estado::Corriendo {
             let dicho = partes_avance(progreso.as_ref()).join(" — ");

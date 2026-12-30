@@ -30,7 +30,8 @@ hitos. El programa se descarga igual que en el hito 1
 - Debajo de la tabla, un texto que dice qué no se puede hacer con la fila
   elegida y por qué. Se anuncia al cambiar de fila.
 - El panel de la operación: título, resumen, «Salida de la operación»
-  (Alt+L) con lo que respondió el servidor.
+  (Alt+L) con lo que respondió el servidor. Aparece al hacer algo y se
+  quita con «Cerrar panel» (Alt+N).
 
 ## Qué probar, con cada lector
 

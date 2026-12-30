@@ -23,19 +23,20 @@ use crate::{dialogos, hilo};
 
 const TITULO_ELEVACION: &str = "Elevación de privilegios";
 
-/// El primer campo de la barra de estado.
-pub fn texto_barra(descripcion: Option<&str>, root: bool, activa: bool) -> String {
-    match descripcion {
+/// El primer campo de la barra de estado: a qué servidor se está conectado
+/// y, solo si se trabaja dentro de uno, en qué contenedor. El contenedor va
+/// primero: si falta lugar se corta el final.
+pub fn texto_barra(descripcion: Option<&str>, contenedor: Option<&str>, root: bool, activa: bool) -> String {
+    let servidor = match descripcion {
         None => "Sin conexión".to_owned(),
         Some(descripcion) if !activa => format!("{descripcion} (sin conexión)"),
         Some(descripcion) if root => format!("{descripcion} (root)"),
         Some(descripcion) => descripcion.to_owned(),
+    };
+    match contenedor {
+        Some(nombre) => format!("Contenedor {nombre}, en {servidor}"),
+        None => servidor,
     }
-}
-
-/// El segundo campo de la barra de estado.
-pub fn texto_contenedor(contenedor: Option<&str>) -> String {
-    format!("contenedor: {}", contenedor.unwrap_or("ninguno"))
 }
 
 /// Dónde se está trabajando, dicho en una frase.
@@ -611,19 +612,18 @@ mod tests {
 
     #[test]
     fn la_barra_dice_a_quien_se_esta_conectado_y_como() {
-        assert_eq!(texto_barra(Some("ana@srv"), false, true), "ana@srv");
-        assert_eq!(texto_barra(Some("ana@srv"), true, true), "ana@srv (root)");
+        assert_eq!(texto_barra(Some("ana@srv"), None, false, true), "ana@srv");
+        assert_eq!(texto_barra(Some("ana@srv"), None, true, true), "ana@srv (root)");
         assert_eq!(
-            texto_barra(Some("ana@srv"), true, false),
+            texto_barra(Some("ana@srv"), None, true, false),
             "ana@srv (sin conexión)"
         );
-        assert_eq!(texto_barra(None, false, false), "Sin conexión");
+        assert_eq!(texto_barra(None, None, false, false), "Sin conexión");
     }
 
     #[test]
-    fn la_barra_dice_el_contenedor() {
-        assert_eq!(texto_contenedor(None), "contenedor: ninguno");
-        assert_eq!(texto_contenedor(Some("web")), "contenedor: web");
+    fn la_barra_nombra_el_contenedor_solo_si_se_esta_en_uno() {
+        assert_eq!(texto_barra(Some("ana@srv"), Some("web"), true, true), "Contenedor web, en ana@srv (root)");
     }
 
     #[test]

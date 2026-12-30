@@ -435,6 +435,10 @@ impl Discos {
     fn al_terminar(self: &Rc<Self>, tarea: &Tarea) {
         self.panel_tarea.refrescar();
         self.ocupar(false);
+        // El resultado se cuenta enseguida: el panel ya no hace falta.
+        if tarea.estado() == Estado::Terminada {
+            self.panel_tarea.ocultar();
+        }
         let titulo = tarea.titulo();
         if tarea.estado() != Estado::Terminada {
             self.anunciar(&format!("{titulo}: falló."));
@@ -618,7 +622,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     caja.add(&detalle, 0, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION);
 
     // --- La última operación ----------------------------------------------
-    let panel_tarea = PanelTarea::nuevo(&panel, contexto);
+    let panel_tarea = PanelTarea::nuevo(&panel, contexto, move || lista.set_focus());
     caja.add(&panel_tarea.panel(), 1, SizerFlag::Expand, 0);
     panel.set_sizer(caja, true);
 

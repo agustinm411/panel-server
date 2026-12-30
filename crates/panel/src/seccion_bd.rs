@@ -930,7 +930,8 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     todos.extend(creados);
     let (aviso, resolver) = de_aviso.expect("el nivel de bases crea el aviso");
     let motor = motor.expect("el nivel de bases crea la lista de motores");
-    let panel_tarea = PanelTarea::nuevo(&v_bases.panel, contexto);
+    let lista_bases = v_bases.lista;
+    let panel_tarea = PanelTarea::nuevo(&v_bases.panel, contexto, move || lista_bases.set_focus());
     caja_bases.add(&panel_tarea.panel(), 2, SizerFlag::Expand, 0);
     v_bases.panel.set_sizer(caja_bases, true);
 

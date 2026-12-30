@@ -32,7 +32,7 @@ cada archivo a su lado (termina en `.bak-panel-` y la fecha).
   leen con las flechas.
 - Botones «Revisar y aplicar…» (Alt+R) y «Volver a leer» (Alt+V; F5).
 - El panel de la operación, con la salida en vivo de aplicar o de pedir el
-  certificado.
+  certificado. Se ve mientras hay una operación.
 
 Nada se guarda hasta pulsar «Revisar y aplicar…» y aceptar. Lo escrito se
 conserva al pasar a otra sección; se pierde al desconectar, al entrar o

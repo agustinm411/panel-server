@@ -107,6 +107,9 @@ Linux. Para cada punto anotar: **funciona**, **funciona con molestias**
    - Mientras corre, «Cancelar» (o Ctrl+Mayús+C, o el menú Acciones) la
      detiene y se anuncia «cancelada». Si el foco estaba en el botón
      «Cancelar», pasa al cuadro de salida.
+   - El panel de la operación aparece al empezar la tarea. Al terminar, el
+     botón pasa a decir «Cerrar panel» (Alt+N): lo oculta y el foco vuelve
+     a la sección.
    - Mientras corre, recorrer la salida con las flechas: el cursor no salta
      al final cada vez que llega una línea.
    - El cuadro «Salida de la operación» se puede leer línea por línea.

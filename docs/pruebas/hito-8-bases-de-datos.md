@@ -19,7 +19,8 @@ listas, Retroceso sube un nivel y F5 actualiza.
 - **Bases**: «Motor de base de datos» (Alt+M), la lista (Alt+B) y «Crear
   base de datos…» (Alt+R), «Abrir» (Alt+I; Intro), «Eliminar» (Alt+E;
   Supr), «Exportar…» (Alt+P), «Importar…» (Alt+T), «Actualizar» (Alt+U).
-  Debajo, el panel de la operación (exportar e importar), con «Cancelar».
+  Debajo, al exportar o importar, el panel de la operación, con
+  «Cancelar».
 - **Tablas** de una base (Alt+T): «Crear tabla…» (Alt+R), «Estructura»
   (Alt+E), «Ver y editar filas» (Alt+V; Intro), «Eliminar tabla» (Alt+M;
   Supr), «Privilegios de la base…» (Alt+P).

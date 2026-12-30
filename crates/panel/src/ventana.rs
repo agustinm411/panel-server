@@ -148,8 +148,8 @@ struct Estado {
     /// La página de cada pestaña, que contiene el panel de su sección.
     paginas: RefCell<Vec<Panel>>,
     barra_estado: StatusBar,
-    /// Lo escrito en los campos de conexión y contenedor de la barra.
-    textos_barra: RefCell<(String, String)>,
+    /// Lo escrito en el campo de la conexión.
+    texto_barra: RefCell<String>,
     anunciador: Anunciador,
     contexto: Contexto,
     /// Las secciones que se pueden crear. En el programa se crean al
@@ -387,18 +387,22 @@ impl Estado {
         }
         let resumen = self.contexto.sesion.resumen();
         let conexion =
-            sesion::texto_barra(resumen.descripcion.as_deref(), resumen.root, resumen.activa);
-        let contenedor = sesion::texto_contenedor(resumen.contenedor.as_deref());
-        let mut textos = self.textos_barra.borrow_mut();
-        // Solo se escribe lo que cambió: la barra no parpadea ni se relee.
-        if textos.0 != conexion {
+            sesion::texto_barra(
+                resumen.descripcion.as_deref(),
+                resumen.contenedor.as_deref(),
+                resumen.root,
+                resumen.activa,
+            );
+        // Solo se escribe si cambió: la barra no parpadea ni se relee.
+        let mut texto = self.texto_barra.borrow_mut();
+        if *texto != conexion {
+            // El contenedor necesita lugar; sin él, es para los mensajes.
+            let mensajes = if resumen.contenedor.is_some() { -1 } else { -2 };
+            self.barra_estado.set_status_widths(&[-1, mensajes]);
             self.barra_estado.set_status_text(&conexion, 0);
-            textos.0 = conexion;
+            *texto = conexion;
         }
-        if textos.1 != contenedor {
-            self.barra_estado.set_status_text(&contenedor, 1);
-            textos.1 = contenedor;
-        }
+        drop(texto);
         if let Some(barra) = self.marco.get_menu_bar() {
             barra.enable_item(
                 ID_ELEVAR,
@@ -703,11 +707,11 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
     let normal = Rc::new(Cell::new(recordada.map_or_else(|| area_de(&marco), |g| g.area)));
 
     // En el programa la barra dice, además del último anuncio, a qué
-    // servidor se está conectado y en qué contenedor se trabaja.
-    let campos = if con_conexion { 3 } else { 1 };
+    // servidor se está conectado y, si es el caso, en qué contenedor.
+    let campos = if con_conexion { 2 } else { 1 };
     let barra_estado = marco.create_status_bar(campos, 0, ID_ANY as Id, "estado");
     if con_conexion {
-        barra_estado.set_status_widths(&[-2, -1, -3]);
+        barra_estado.set_status_widths(&[-1, -2]);
     }
     let anunciador = Anunciador::nuevo(&marco, &barra_estado, campos as usize - 1);
     let tareas = Arc::new(Tareas::nuevas(|_| {
@@ -804,7 +808,7 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
         en_conexion: Cell::new(false),
         paginas: RefCell::default(),
         barra_estado,
-        textos_barra: RefCell::default(),
+        texto_barra: RefCell::default(),
         anunciador,
         contexto: contexto.clone(),
         disponibles: secciones,
@@ -1379,9 +1383,9 @@ impl Autoprueba {
         if barra.is_item_enabled(ID_SALIR_CONTENEDOR) {
             return Err("sin estar en un contenedor, «Salir del contenedor» está habilitada".into());
         }
-        let textos = self.estado.textos_barra.borrow().clone();
-        if textos != ("Sin conexión".to_owned(), "contenedor: ninguno".to_owned()) {
-            return Err(format!("sin conexión, la barra de estado dice {textos:?}"));
+        let texto = self.estado.texto_barra.borrow().clone();
+        if texto != "Sin conexión" {
+            return Err(format!("sin conexión, la barra de estado dice «{texto}»"));
         }
         let sesion = &self.estado.contexto.sesion;
         let entregado = Rc::new(Cell::new(false));

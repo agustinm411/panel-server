@@ -323,6 +323,10 @@ impl Correo {
             return;
         }
         self.panel_tarea.refrescar();
+        // El resultado se cuenta enseguida: el panel ya no hace falta.
+        if tarea.estado() == Estado::Terminada {
+            self.panel_tarea.ocultar();
+        }
         let titulo = tarea.titulo();
         match tarea.estado() {
             Estado::Corriendo => {}
@@ -355,6 +359,7 @@ impl Correo {
             dialogos::texto_largo(&self.contexto.marco, titulo, &texto, &lineas.join("\n"));
         }
         if tarea.estado() == Estado::Terminada {
+            self.panel_tarea.ocultar();
             self.cargar(conserva(titulo), None);
         }
     }
@@ -531,7 +536,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     caja.add_sizer(&fila, 0, SizerFlag::Bottom, estilo::SEPARACION);
     aplicar.enable(false);
 
-    let panel_tarea = PanelTarea::nuevo(&panel, contexto);
+    let panel_tarea = PanelTarea::nuevo(&panel, contexto, move || releer.set_focus());
     caja.add(&panel_tarea.panel(), 0, SizerFlag::Expand, 0);
     panel.set_sizer(caja, true);
 

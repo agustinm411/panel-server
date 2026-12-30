@@ -70,7 +70,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     fila.add(&falla, 0, SizerFlag::empty(), 0);
     caja.add_sizer(&fila, 0, SizerFlag::Bottom, estilo::MARGEN);
 
-    let panel_tarea = PanelTarea::nuevo(&panel, contexto);
+    let panel_tarea = PanelTarea::nuevo(&panel, contexto, move || ejemplo.set_focus());
     caja.add(&panel_tarea.panel(), 1, SizerFlag::Expand, 0);
     panel.set_sizer(caja, true);
 
@@ -117,6 +117,9 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     let mut lanzada = false;
     let prueba_rapida: Prueba = Box::new(move || {
         if !lanzada {
+            if pt.visible() {
+                return Err("sin ninguna operación se ve el panel de la operación".into());
+            }
             lanzada = true;
             iniciar();
             return Ok(false);
@@ -126,6 +129,9 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         };
         if tarea.estado() == Estado::Corriendo || ctx.anunciador.ultimo() != "Tarea rápida: terminada" {
             return Ok(false);
+        }
+        if !pt.visible() {
+            return Err("la salida de la tarea rápida no quedó a la vista".into());
         }
         let salida = pt.salida();
         let ultima = salida.trim_end().lines().last().unwrap_or_default();
@@ -150,8 +156,9 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         Ok(terminada && ctx.anunciador.ultimo() == esperado)
     });
 
-    // Al terminar la tarea el botón «Cancelar» se deshabilita. Si tenía el
-    // foco, pasa al cuadro de salida en vez de saltar a cualquier parte.
+    // Al terminar la tarea el botón pasa de «Cancelar» a «Cerrar panel». Si
+    // tenía el foco, va al cuadro de salida: un Enter de más no cierra
+    // nada. Al ocultar el panel, el foco vuelve a la sección.
     let pt = panel_tarea.clone();
     let ctx = contexto.clone();
     let iniciar = al_ejemplo.clone();
@@ -177,7 +184,11 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
                 // Sin gestor de ventanas el botón no llega a tomar el foco
                 // y no hay nada que comprobar.
                 if con_foco && !pt.foco_en_salida() {
-                    return Err("al deshabilitarse «Cancelar» el foco no pasó a la salida".into());
+                    return Err("al terminar la tarea el foco no pasó de «Cancelar» a la salida".into());
+                }
+                pt.ocultar();
+                if pt.visible() || con_foco && !ejemplo.has_focus() {
+                    return Err("al cerrar el panel el foco no volvió a la sección".into());
                 }
                 Ok(true)
             }
