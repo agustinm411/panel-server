@@ -1284,8 +1284,12 @@ impl Autoprueba {
         let [(titulo, texto)] = anotados.as_slice() else {
             return Err(format!("en «{nombre}», la ayuda de teclas no se mostró: {anotados:?}"));
         };
-        let con_f5 = self.estado.acciones().iter().any(|a| a.atajo == Some("F5"));
-        if titulo != atajos::TITULO || !texto.starts_with(nombre) || (con_f5 && !texto.contains(": F5")) {
+        let acciones = self.estado.acciones();
+        let con_f5 = acciones.iter().any(|a| a.atajo == Some("F5"));
+        // Sin teclas de acceso (macOS), una sección puede no tener ninguna
+        // propia: entonces la ayuda empieza por las comunes.
+        let con_propias = !cfg!(target_os = "macos") || acciones.iter().any(|a| a.atajo.or(a.tecla_local).is_some());
+        if titulo != atajos::TITULO || (con_propias && !texto.starts_with(nombre)) || (con_f5 && !texto.contains(": F5")) {
             return Err(format!("en «{nombre}», la ayuda de teclas dice: {texto}"));
         }
         Ok(())

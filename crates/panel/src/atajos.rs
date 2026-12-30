@@ -191,6 +191,14 @@ mod tests {
     }
 
     #[test]
+    fn en_macos_una_seccion_sin_teclas_propias_no_deja_un_titulo_vacio() {
+        let vista =
+            Vista { nombre: "Conexión", acciones: &[], rotulos: &["&Desconectar"], otras: &[], secciones: 9, con_conexion: true };
+        assert!(texto(&vista, true).starts_with("Secciones y conexión\n"));
+        assert!(texto(&vista, false).starts_with("Conexión\nDesconectar: Alt+D\n"));
+    }
+
+    #[test]
     fn antes_de_conectar_se_dice_que_lo_demas_es_para_despues() {
         assert!(de_ejemplo(0, false).contains("\nCon un servidor conectado\nSección siguiente"));
     }
