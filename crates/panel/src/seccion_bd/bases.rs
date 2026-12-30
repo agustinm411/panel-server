@@ -12,8 +12,9 @@ use remoto::operaciones::bd::{self as operaciones, Acceso};
 use remoto::tareas::{Estado, Progreso, Tarea};
 use serde_json::json;
 
-use super::{Bd, GRUPO, NOMBRE, Pedido, SIN_BASE, agregar, detalle_exportar, detalle_importar, elegida, elegir, fundir, titulo_pedido};
-use crate::{dialogos, dialogos_bd};
+use super::{Bd, GRUPO, NOMBRE, Pedido, SIN_BASE, Falta, agregar, detalle_exportar, detalle_importar, disponible, elegida, elegir, fundir, literal, rotulo_falta, titulo_pedido};
+use crate::{dialogos, dialogos_bd, estilo};
+use wxdragon::prelude::*;
 
 /// La fecha de hoy, para el nombre del archivo exportado.
 fn hoy() -> String {
@@ -27,7 +28,83 @@ pub fn pregunta_iniciar(nombre: &str) -> String {
     )
 }
 
+pub fn texto_detenido(nombre: &str) -> String {
+    format!("El servicio de {nombre} está detenido. Para trabajar con sus bases de datos hay que iniciarlo.")
+}
+
+pub fn texto_sin_root(nombre: &str) -> String {
+    format!("Para ver las bases de datos de {nombre} hacen falta privilegios de root: se pedirá la contraseña de sudo.")
+}
+
 impl Bd {
+    // --- Lo que falta para ver las bases -----------------------------------------
+
+    /// Dice en la pantalla qué falta para ver las bases, con el botón que
+    /// lo resuelve, y deja sin usar los que no servirían.
+    pub(super) fn poner_falta(&self, falta: Falta, texto: &str) {
+        self.falta.set(falta);
+        let rotulo = rotulo_falta(falta);
+        // Un botón que se oculta o se deshabilita no puede quedarse con el foco.
+        let en_resolver = self.resolver.has_focus();
+        let en_botones = self.botones_bases.iter().any(|(_, boton)| boton.has_focus());
+        if let Some(rotulo) = rotulo {
+            self.resolver.set_label(rotulo);
+        }
+        self.resolver.show(rotulo.is_some());
+        self.aviso.set_label(&literal(texto));
+        self.aviso.wrap(self.panel.get_size().width.max(200) - 2 * estilo::MARGEN);
+        self.aviso.show(!texto.is_empty());
+        if en_resolver && rotulo.is_none() {
+            self.v_bases.lista.set_focus();
+        } else if en_botones && rotulo.is_some() {
+            self.resolver.set_focus();
+        }
+        self.habilitar_bases();
+        // Sin bases a la vista no hay qué exportar ni importar: el panel de
+        // la operación solo quitaría lugar al aviso.
+        self.panel_tarea.panel().show(falta == Falta::Nada || self.siguiendo.borrow().is_some());
+        self.v_bases.panel.layout();
+    }
+
+    pub(super) fn habilitar_bases(&self) {
+        let hay_motor = !self.accesos.borrow().is_empty();
+        for (pedido, boton) in &self.botones_bases {
+            boton.enable(disponible(*pedido, hay_motor, self.falta.get()));
+        }
+    }
+
+    /// El botón del aviso.
+    pub(super) fn resolver_falta(self: &Rc<Self>) {
+        if self.ocupado.get() {
+            return self.anunciar(super::OCUPADO);
+        }
+        match self.falta.get() {
+            Falta::Servicio => self.iniciar_servicio(),
+            Falta::Root => self.cargar_bases("", None),
+            Falta::Nada | Falta::Motor => {}
+        }
+    }
+
+    /// Lee las bases del motor elegido si se puede sin pedir la contraseña
+    /// de sudo; si no, lo dice y espera a que se pida.
+    fn leer_sin_preguntar(self: &Rc<Self>) {
+        let nombre = self.acceso().map(|acceso| acceso.motor.nombre).unwrap_or_default();
+        self.ocupar(true);
+        let yo = self.clone();
+        self.contexto.sesion.root_sin_preguntar(move |resultado| {
+            yo.ocupar(false);
+            match resultado {
+                Ok(true) => yo.cargar_bases("", None),
+                Ok(false) => {
+                    let texto = texto_sin_root(&nombre);
+                    yo.poner_falta(Falta::Root, &texto);
+                    yo.anunciar(&texto);
+                }
+                Err(error) => yo.contexto.sesion.mostrar_error(NOMBRE, &error),
+            }
+        });
+    }
+
     /// Al volver a la sección: se retoma la tarea que siga corriendo y, la
     /// primera vez, se buscan los motores.
     pub(super) fn al_mostrar(self: &Rc<Self>) {
@@ -42,6 +119,9 @@ impl Bd {
         }
         if !self.detectado.get() && !self.ocupado.get() {
             self.detectar();
+        } else if self.falta.get() == Falta::Root && !self.ocupado.get() {
+            // Entre tanto se pudo elevar la sesión.
+            self.leer_sin_preguntar();
         }
     }
 
@@ -59,7 +139,8 @@ impl Bd {
                         let ninguno = motores.is_empty();
                         yo.poner_motores(motores);
                         if ninguno {
-                            dialogos::mensaje(&yo.contexto.marco, NOMBRE, textos::SIN_MOTORES);
+                            yo.poner_falta(Falta::Motor, textos::SIN_MOTORES);
+                            yo.anunciar(textos::SIN_MOTORES);
                         } else {
                             yo.elegir_motor();
                         }
@@ -95,11 +176,17 @@ impl Bd {
                 if elegido.is_none() {
                     yo.poner_motores(Vec::new());
                     yo.poner_bases(Vec::new(), None, false);
+                    yo.poner_falta(Falta::Motor, textos::SIN_MOTORES);
                     return dialogos::mensaje(&yo.contexto.marco, NOMBRE, textos::SIN_MOTORES);
                 }
                 yo.accesos.replace(accesos);
                 yo.rehacer_motores(elegido);
-                yo.cargar_bases("", None);
+                // Esto lo pidió la persona: aquí sí se puede preguntar.
+                if yo.acceso().is_some_and(|acceso| acceso.motor.activo) {
+                    yo.cargar_bases("", None);
+                } else {
+                    yo.elegir_motor();
+                }
             },
         );
     }
@@ -116,10 +203,11 @@ impl Bd {
         self.motor_actual.set((!motores.is_empty()).then_some(0));
         self.v_bases.leyenda.set_label(if motores.is_empty() { "No hay ningún motor de base de datos." } else { "" });
         self.accesos.replace(motores.into_iter().map(|motor| Acceso { motor, clave: None }).collect());
+        self.habilitar_bases();
     }
 
-    /// Se eligió un motor: si está detenido se ofrece iniciarlo, y se leen
-    /// sus bases.
+    /// Se eligió un motor: se leen sus bases o, si está detenido, se
+    /// ofrece iniciarlo en la misma pantalla.
     pub(super) fn elegir_motor(self: &Rc<Self>) {
         self.poner_bases(Vec::new(), None, false);
         self.motor_actual.set(self.motor.get_selection());
@@ -127,16 +215,24 @@ impl Bd {
             return;
         };
         if acceso.motor.activo {
-            return self.cargar_bases("", None);
+            self.poner_falta(Falta::Nada, "");
+            return self.leer_sin_preguntar();
         }
-        let nombre = acceso.motor.nombre.clone();
-        if !dialogos::confirmar(&self.contexto.marco, "Servicio detenido", &pregunta_iniciar(&nombre), "Iniciar") {
-            return self.anunciar(&format!("El servicio de {nombre} está detenido."));
-        }
+        let texto = texto_detenido(&acceso.motor.nombre);
+        self.poner_falta(Falta::Servicio, &texto);
+        self.anunciar(&texto);
+    }
+
+    /// Inicia el servicio del motor elegido y lee sus bases.
+    pub(super) fn iniciar_servicio(self: &Rc<Self>) {
+        let Some(acceso) = self.acceso() else {
+            return;
+        };
+        let nombre = acceso.motor.nombre;
         self.anunciar(&format!("Iniciando el servicio de {nombre}…"));
         let indice = self.motor.get_selection().unwrap_or_default();
         self.con_motor(
-            Pedido::Actualizar,
+            Pedido::IniciarServicio,
             |conexion, acceso| operaciones::iniciar(conexion, &acceso.motor),
             move |yo, ()| {
                 let esta = yo.accesos.borrow_mut().get_mut(indice as usize).map(|acceso| acceso.motor.activo = true).is_some();
@@ -144,6 +240,8 @@ impl Bd {
                 if esta {
                     yo.rehacer_motores(Some(indice as usize));
                 }
+                // Si después no se pueden leer, queda cómo reintentarlo.
+                yo.poner_falta(Falta::Root, &format!("El servicio de {nombre} está en marcha."));
                 yo.cargar_bases("Servicio iniciado.", None);
             },
         );
@@ -157,7 +255,13 @@ impl Bd {
             return None;
         };
         if !acceso.motor.activo {
-            self.elegir_motor();
+            // Se pidió algo que necesita el servicio: aquí sí se pregunta.
+            let nombre = &acceso.motor.nombre;
+            if dialogos::confirmar(&self.contexto.marco, "Servicio detenido", &pregunta_iniciar(nombre), "Iniciar") {
+                self.iniciar_servicio();
+            } else {
+                self.anunciar(&format!("El servicio de {nombre} está detenido."));
+            }
             return None;
         }
         Some(acceso)
@@ -170,6 +274,7 @@ impl Bd {
         let aviso = aviso.to_owned();
         let elegir = elegir.or_else(|| self.base_elegida());
         self.con_motor(Pedido::Actualizar, |conexion, acceso| operaciones::bases(conexion, acceso), move |yo, bases| {
+            yo.poner_falta(Falta::Nada, "");
             yo.poner_bases(bases, elegir.as_deref(), true);
             yo.anunciar(&textos::resumen_bases(&yo.bases.borrow(), &aviso));
         });
@@ -278,6 +383,8 @@ impl Bd {
         self.panel_tarea.seguir(tarea.clone(), false);
         self.anunciar(&format!("{}: en curso. El avance se ve en el panel de la operación.", tarea.titulo()));
         self.siguiendo.replace(Some(tarea));
+        self.panel_tarea.panel().show(true);
+        self.v_bases.panel.layout();
     }
 
     pub(super) fn exportar(self: &Rc<Self>) {

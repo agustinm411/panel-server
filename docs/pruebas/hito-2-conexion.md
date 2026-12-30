@@ -43,7 +43,9 @@ Anotar en cada punto: bien, o qué se oyó y qué se esperaba.
    abrir: el perfil está en «Credenciales guardadas», se elige y conecta sin
    escribir la contraseña. Eliminar el perfil. En Windows, un perfil
    guardado por la versión web tiene que seguir sirviendo.
-5. **Llave del servidor.** En el servidor, borrar las llaves de `/etc/ssh`
+5. **Llave del servidor.** La primera vez que se conecta a un servidor se
+   anuncia «Servidor nuevo: compruebe su huella en «Conexión»», y esa
+   sección la muestra. Después, en el servidor, borrar las llaves de `/etc/ssh`
    (`ssh_host_*`), ejecutar `ssh-keygen -A` y reiniciar `sshd`. Al conectar,
    el programa avisa que la llave cambió y pregunta antes de seguir.
 6. **Elevar** (Ctrl+L). Contraseña buena: dice «Privilegios de root
@@ -62,6 +64,10 @@ Anotar en cada punto: bien, o qué se oyó y qué se esperaba.
    Administración». Ver qué pasa si el sistema pide permiso para leerla, y
    en un Linux sin servicio de secretos: tiene que avisar que la contraseña
    no se guarda y seguir funcionando.
+
+10. **La ventana.** Cambiarla de tamaño y de lugar, cerrar y abrir: vuelve
+    igual. También maximizada. Si estaba en un monitor que ya no está, abre
+    centrada con el tamaño de siempre.
 
 ## Lo que no se pudo comprobar durante el desarrollo
 

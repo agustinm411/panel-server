@@ -40,10 +40,12 @@ salir de un contenedor y con «Volver a leer».
 
 ## Pasos
 
-1. Entrar a «Correo». Se pide la contraseña de sudo si hace falta y se
+1. Entrar a «Correo». Si hace falta la contraseña de sudo, el texto de
+   arriba lo dice y «Ver configuración» (Alt+V) la pide. Después se
    anuncia «Postfix …, Dovecot …. Los cambios no se guardan hasta pulsar
    «Revisar y aplicar…».». Si se cancela la contraseña, el texto de arriba
-   dice que hacen falta privilegios de root; «Volver a leer» lo reintenta.
+   vuelve a decirlo y el botón lo reintenta. Leída la configuración, el
+   botón pasa a llamarse «Volver a leer».
 2. Recorrer las pestañas con Tab: cada control se anuncia con su rótulo y
    su valor. Las contraseñas guardadas no se muestran: el rótulo dice
    «(guardada)» y, si se deja vacío, se conserva.

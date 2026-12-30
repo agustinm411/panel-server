@@ -81,12 +81,33 @@ fn las_teclas_de_acceso_no_se_repiten_en_ningun_nivel() {
     for nivel in NIVELES {
         let mut todos = rotulos(nivel);
         todos.extend(VENTANA);
+        if nivel == Nivel::Bases {
+            // Los dos rótulos del botón del aviso comparten tecla: nunca se
+            // ven a la vez.
+            assert_eq!(crate::ventana::tecla_de_acceso(R_INICIAR), crate::ventana::tecla_de_acceso(R_VER));
+            todos.push(R_INICIAR);
+        }
         assert_eq!(teclas_repetidas(&todos), Vec::<char>::new(), "{nivel:?}");
         // Cada botón tiene la suya.
         for (_, rotulo, _) in botones(nivel) {
             assert!(crate::ventana::tecla_de_acceso(rotulo).is_some(), "{rotulo}");
         }
     }
+}
+
+#[test]
+fn sin_motor_en_marcha_solo_se_puede_actualizar() {
+    let usables = |hay_motor, falta| {
+        botones(Nivel::Bases).iter().filter(|(pedido, _, _)| disponible(*pedido, hay_motor, falta)).count()
+    };
+    assert_eq!(usables(true, Falta::Nada), botones(Nivel::Bases).len());
+    for (hay_motor, falta) in [(false, Falta::Motor), (false, Falta::Nada), (true, Falta::Servicio), (true, Falta::Root)] {
+        assert_eq!(usables(hay_motor, falta), 1, "{falta:?}");
+        assert!(disponible(Pedido::Actualizar, hay_motor, falta));
+    }
+    assert_eq!(rotulo_falta(Falta::Servicio), Some(R_INICIAR));
+    assert_eq!(rotulo_falta(Falta::Root), Some(R_VER));
+    assert_eq!(rotulo_falta(Falta::Motor), None);
 }
 
 #[test]

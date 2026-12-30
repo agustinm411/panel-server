@@ -23,8 +23,13 @@ fn cualquier_diferencia_es_un_cambio() {
 
 #[test]
 fn el_rotulo_del_contenido_nombra_el_archivo_sin_inventar_teclas_de_acceso() {
-    assert_eq!(rotulo_contenido("notas.txt"), "Con&tenido de notas.txt:");
-    assert_eq!(rotulo_contenido("a&b.txt"), "Con&tenido de a&&b.txt:");
+    assert_eq!(rotulo_contenido("notas.txt", false), "Con&tenido de notas.txt:");
+    assert_eq!(rotulo_contenido("a&b.txt", false), "Con&tenido de a&&b.txt:");
+}
+
+#[test]
+fn el_rotulo_del_contenido_dice_si_hay_cambios_sin_guardar() {
+    assert_eq!(rotulo_contenido("notas.txt", true), "Con&tenido de notas.txt (sin guardar):");
 }
 
 #[test]
@@ -36,12 +41,12 @@ fn los_rotulos_del_editor_no_repiten_tecla_con_la_ventana() {
 }
 
 #[test]
-fn los_textos_son_los_del_original() {
+fn los_textos_del_editor() {
     assert_eq!(texto_ruta("/etc/hosts"), "Ruta: /etc/hosts");
     assert_eq!(texto_abierto("hosts"), "Se abrió 'hosts'. Control+S guarda en el servidor.");
     assert_eq!(
         pregunta_salir("hosts"),
-        "'hosts' tiene cambios sin guardar.\n\nSi sale, esos cambios se pierden. ¿Desea salir igual?"
+        "'hosts' tiene cambios sin guardar.\n\nSi sale sin guardar, esos cambios se pierden. ¿Desea guardarlos antes de salir?"
     );
     assert_eq!(no_guardado("hosts", Motivo::SinRoot), "No se guardó 'hosts' en el servidor.");
     assert_eq!(

@@ -73,6 +73,10 @@ pub struct Conexion {
     pub(crate) sesion: Handle<Manejador>,
     descripcion: String,
     usuario: String,
+    /// La huella de la llave que presentó el servidor, y si no se recordaba
+    /// ninguna de antes.
+    huella: Option<String>,
+    primera_vez: bool,
     estado: Mutex<Estado>,
     cache: Mutex<HashMap<String, serde_json::Value>>,
 }
@@ -310,18 +314,20 @@ impl Conexion {
             }
         };
         // Solo se recuerda la llave de un servidor en el que se pudo entrar.
-        if let Some(huella) = vista.huella
-            && recordada.as_deref() != Some(huella.as_str())
+        if let Some(huella) = &vista.huella
+            && recordada.as_ref() != Some(huella)
         {
             // Si no se puede anotar, la próxima vez se vuelve a confiar: no es
             // motivo para negar la conexión.
-            let _ = hosts.recordar(&servidor, puerto, &huella);
+            let _ = hosts.recordar(&servidor, puerto, huella);
         }
         Ok(Arc::new(Conexion {
             runtime,
             sesion,
             descripcion: nombre_perfil(&usuario, &servidor, puerto),
             usuario,
+            huella: vista.huella,
+            primera_vez: recordada.is_none(),
             estado: Mutex::default(),
             cache: Mutex::default(),
         }))
@@ -335,6 +341,17 @@ impl Conexion {
     /// El usuario con el que se entró.
     pub fn usuario_remoto(&self) -> &str {
         &self.usuario
+    }
+
+    /// La huella de la llave del servidor (`SHA256:…`).
+    pub fn huella(&self) -> Option<&str> {
+        self.huella.as_deref()
+    }
+
+    /// No había una llave recordada de este servidor: se confió en la que
+    /// presentó.
+    pub fn primera_vez(&self) -> bool {
+        self.primera_vez
     }
 
     /// Falso en cuanto la conexión se cerró o se perdió.

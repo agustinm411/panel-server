@@ -114,7 +114,9 @@ Anotar en cada punto: bien, o qué se oyó y qué se esperaba.
 16. **Cambios sin guardar.** Con cambios sin guardar: «Cerrar», pasar a
     otra sección, «Desconectar» y cerrar la ventana preguntan «'NOMBRE'
     tiene cambios sin guardar…». Con «Cancelar» se sigue en el editor y la
-    pestaña «Archivos» sigue elegida.
+    pestaña «Archivos» sigue elegida. Con «Guardar» se guarda y después se
+    hace lo pedido; si no se puede guardar, se sigue en el editor. Mientras
+    hay cambios, el rótulo del texto dice «(sin guardar)».
 17. **Volver al editor.** Con un archivo abierto y sin cambios, pasar a
     otra sección y volver: el editor sigue ahí y F6 lleva el foco al texto.
 18. **Examinar… en Montar.** En «Administración de discos», «Montar» sobre

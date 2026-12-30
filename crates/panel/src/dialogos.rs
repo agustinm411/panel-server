@@ -137,6 +137,42 @@ pub fn confirmar(padre: &dyn WxWidget, titulo: &str, texto: &str, etiqueta_si: &
     dialogo.show_modal() == ID_OK
 }
 
+/// Qué hacer con lo que no se guardó.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SinGuardar {
+    Guardar,
+    Descartar,
+    Quedarse,
+}
+
+/// Pregunta qué hacer con cambios sin guardar. El botón por omisión es
+/// Cancelar, y cerrar el diálogo es quedarse. Automatizado, aceptar es
+/// descartar.
+pub fn sin_guardar(padre: &dyn WxWidget, titulo: &str, texto: &str, etiqueta_descartar: &str) -> SinGuardar {
+    if let Some(respuesta) = automatico(titulo, texto) {
+        return if respuesta { SinGuardar::Descartar } else { SinGuardar::Quedarse };
+    }
+    let encima = encima();
+    let padre = encima.as_ref().map_or(padre, |dialogo| dialogo as &dyn WxWidget);
+    let dialogo = MessageDialog::builder(padre, texto, titulo)
+        .with_style(
+            MessageDialogStyle::YesNo
+                | MessageDialogStyle::Cancel
+                | MessageDialogStyle::CancelDefault
+                | MessageDialogStyle::IconQuestion,
+        )
+        .build();
+    dialogo.set_yes_no_labels("Guardar", etiqueta_descartar);
+    // El rótulo de «Cancelar» vale también junto a los de sí y no.
+    dialogo.set_ok_cancel_labels("Aceptar", "Cancelar");
+    let _pausa = hilo::Pausa::nueva();
+    match dialogo.show_modal() {
+        ID_YES => SinGuardar::Guardar,
+        ID_NO => SinGuardar::Descartar,
+        _ => SinGuardar::Quedarse,
+    }
+}
+
 /// Una pregunta de sí o no. Cerrar el diálogo es decir que no.
 pub fn si_no(padre: &dyn WxWidget, titulo: &str, texto: &str) -> bool {
     if let Some(respuesta) = automatico(titulo, texto) {

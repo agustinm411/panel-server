@@ -104,6 +104,7 @@ pub fn migas(nivel: Nivel, bd: &str, tabla: &str) -> Vec<(String, Option<Nivel>)
 pub enum Pedido {
     Subir,
     Actualizar,
+    IniciarServicio,
     CrearBase,
     AbrirBase,
     EliminarBase,
@@ -133,6 +134,7 @@ pub fn etiqueta(pedido: Pedido) -> &'static str {
     match pedido {
         Pedido::Subir => "Subir un nivel",
         Pedido::Actualizar => "Actualizar",
+        Pedido::IniciarServicio => "Iniciar servicio",
         Pedido::CrearBase => "Crear base de datos…",
         Pedido::AbrirBase => "Abrir base de datos",
         Pedido::EliminarBase => "Eliminar base de datos",
@@ -204,6 +206,9 @@ const BOTONES_PRIVILEGIOS: &[Boton] = &[
     (Pedido::Actualizar, "Actuali&zar", None),
 ];
 
+/// El botón del aviso, según lo que falte para ver las bases.
+const R_INICIAR: &str = "Iniciar ser&vicio";
+const R_VER: &str = "&Ver bases de datos";
 const R_MOTOR: &str = "&Motor de base de datos:";
 const R_BASES: &str = "&Bases de datos:";
 const R_TABLAS: &str = "&Tablas:";
@@ -311,6 +316,33 @@ pub fn posicion_tabla(tablas: &[Tabla], esquema: Option<&str>, nombre: &str) -> 
     tablas.iter().position(|tabla| tabla.nombre == nombre && esquema.is_none_or(|esquema| tabla.esquema == esquema))
 }
 
+/// Lo que falta para poder trabajar con las bases del motor elegido.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Falta {
+    Nada,
+    /// No hay ningún motor instalado.
+    Motor,
+    /// El servicio está detenido.
+    Servicio,
+    /// Hay que pedir la contraseña de sudo.
+    Root,
+}
+
+/// El rótulo del botón que resuelve lo que falta, si hay cómo.
+pub fn rotulo_falta(falta: Falta) -> Option<&'static str> {
+    match falta {
+        Falta::Nada | Falta::Motor => None,
+        Falta::Servicio => Some(R_INICIAR),
+        Falta::Root => Some(R_VER),
+    }
+}
+
+/// Si el botón de un pedido del primer nivel se puede usar. Actualizar
+/// siempre: vuelve a buscar los motores.
+pub fn disponible(pedido: Pedido, hay_motor: bool, falta: Falta) -> bool {
+    pedido == Pedido::Actualizar || (hay_motor && falta == Falta::Nada)
+}
+
 /// Los controles de un nivel con lista.
 struct Vista {
     panel: Panel,
@@ -342,6 +374,11 @@ struct Bd {
     motor: Choice,
     /// El motor con el que se está trabajando, para volver a él.
     motor_actual: Cell<Option<u32>>,
+    /// Qué falta para ver las bases, y el botón que lo resuelve.
+    falta: Cell<Falta>,
+    aviso: StaticText,
+    resolver: Button,
+    botones_bases: Vec<(Pedido, Button)>,
     v_bases: Vista,
     bases: RefCell<Vec<Base>>,
     panel_tarea: PanelTarea,
@@ -740,6 +777,8 @@ impl Bd {
                     self.cargar("");
                 }
             }
+            // No está en el menú: lo pide el botón del aviso.
+            Pedido::IniciarServicio => self.iniciar_servicio(),
             Pedido::CrearBase => self.crear_base(),
             Pedido::AbrirBase => self.abrir_base(),
             Pedido::EliminarBase => self.eliminar_base(),
@@ -790,6 +829,7 @@ impl Bd {
         self.detectado.set(false);
         self.motor.clear();
         self.motor_actual.set(None);
+        self.poner_falta(Falta::Nada, "");
         self.bd.replace(None);
         self.tabla.replace(None);
         self.poner_bases(Vec::new(), None, false);
@@ -863,6 +903,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
 
     // --- Bases ------------------------------------------------------------------
     let mut motor = None;
+    let mut de_aviso = None;
     let (v_bases, caja_bases, creados) = nivel_con_lista(
         &panel,
         Nivel::Bases,
@@ -876,9 +917,18 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
             fila.add(&lista, 1, SizerFlag::AlignCenterVertical, 0);
             caja.add_sizer(&fila, 0, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION);
             motor = Some(lista);
+            let aviso = StaticText::builder(nivel).with_label("").build();
+            let resolver = Button::builder(nivel).with_label(R_INICIAR).build();
+            caja.add(&aviso, 0, SizerFlag::Expand | SizerFlag::Bottom, estilo::SEPARACION);
+            caja.add(&resolver, 0, SizerFlag::Bottom, estilo::SEPARACION);
+            aviso.show(false);
+            resolver.show(false);
+            de_aviso = Some((aviso, resolver));
         },
     );
+    let botones_bases = creados.clone();
     todos.extend(creados);
+    let (aviso, resolver) = de_aviso.expect("el nivel de bases crea el aviso");
     let motor = motor.expect("el nivel de bases crea la lista de motores");
     let panel_tarea = PanelTarea::nuevo(&v_bases.panel, contexto);
     caja_bases.add(&panel_tarea.panel(), 2, SizerFlag::Expand, 0);
@@ -956,6 +1006,10 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         tabla: RefCell::default(),
         motor,
         motor_actual: Cell::new(None),
+        falta: Cell::new(Falta::Nada),
+        aviso,
+        resolver,
+        botones_bases,
         v_bases,
         bases: RefCell::default(),
         panel_tarea,
@@ -982,6 +1036,9 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         let s = seccion.clone();
         boton.on_click(move |_| s.pedir(pedido));
     }
+    seccion.habilitar_bases();
+    let s = seccion.clone();
+    seccion.resolver.on_click(move |_| s.resolver_falta());
     let s = seccion.clone();
     seccion.mas.on_click(move |_| s.pedir(Pedido::MostrarMas));
     let s = seccion.clone();
@@ -1094,6 +1151,25 @@ fn pruebas(seccion: &Rc<Bd>) -> Vec<Prueba> {
         s.poner_motores(vec![motor.clone(), otro]);
         if s.motor.get_count() != 2 || s.acceso().is_none_or(|a| a.motor != motor) {
             return falla("no quedó elegido el motor de ejemplo");
+        }
+        // Sin motores no se puede crear nada; con uno detenido, tampoco,
+        // y el aviso ofrece iniciarlo sin abrir ningún diálogo.
+        let habilitados = || s.botones_bases.iter().filter(|(_, boton)| boton.is_enabled()).count();
+        if habilitados() != s.botones_bases.len() || s.resolver.is_shown() {
+            return falla("con un motor en marcha hay botones sin habilitar");
+        }
+        s.accesos.borrow_mut()[0].motor.activo = false;
+        s.elegir_motor();
+        if habilitados() != 1 || !s.resolver.is_shown() || s.resolver.get_label() != R_INICIAR || !s.aviso.is_shown() {
+            return falla("con el servicio detenido no se ofrece iniciarlo en la pantalla");
+        }
+        if !dialogos::anotados().is_empty() {
+            return falla("elegir un motor detenido abrió un diálogo");
+        }
+        s.accesos.borrow_mut()[0].motor.activo = true;
+        s.poner_falta(Falta::Nada, "");
+        if habilitados() != s.botones_bases.len() || s.resolver.is_shown() || s.aviso.is_shown() {
+            return falla("iniciado el servicio, el aviso siguió a la vista");
         }
         let base = |nombre: &str| Base { nombre: nombre.to_owned(), codificacion: "UTF8".to_owned(), intercalacion: "es_AR.UTF-8".to_owned() };
         // Antes de que el motor conteste no se dice que no hay bases.

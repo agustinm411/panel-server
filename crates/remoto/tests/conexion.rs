@@ -164,11 +164,16 @@ fn la_primera_vez_recuerda_la_llave_y_si_cambia_pregunta() {
     let srv = Servidor::iniciar(opciones.clone());
     let puerto = srv.puerto();
     assert_eq!(h.huella("127.0.0.1", puerto), None);
-    Conexion::conectar(&con_clave(puerto, "s3creta"), &h, None).unwrap().cerrar();
+    let conexion = Conexion::conectar(&con_clave(puerto, "s3creta"), &h, None).unwrap();
+    assert!(conexion.primera_vez());
+    assert_eq!(conexion.huella().map(str::to_owned), h.huella("127.0.0.1", puerto));
+    conexion.cerrar();
     let primera = h.huella("127.0.0.1", puerto).expect("la huella quedó recordada");
     assert!(primera.starts_with("SHA256:"), "{primera}");
     // La misma llave otra vez: entra sin preguntar.
-    Conexion::conectar(&con_clave(puerto, "s3creta"), &h, None).unwrap().cerrar();
+    let conexion = Conexion::conectar(&con_clave(puerto, "s3creta"), &h, None).unwrap();
+    assert!(!conexion.primera_vez());
+    conexion.cerrar();
     drop(srv);
 
     let srv = Servidor::iniciar_en(puerto, Opciones { semilla_llave: 7, ..opciones });

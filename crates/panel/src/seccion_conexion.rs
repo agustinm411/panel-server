@@ -16,6 +16,8 @@ const R_ELEVAR: &str = "Solicitar e&levación de privilegios";
 const R_DESCONECTAR: &str = "&Desconectar";
 const R_SALIR: &str = "Sal&ir del contenedor";
 
+const PRIMERA_VEZ: &str = "\nEs la primera conexión con este servidor. Compruebe que la huella sea la que indica quien lo administra.";
+
 /// Los rótulos con tecla de acceso de la sección.
 pub const ROTULOS: &[&str] = &[R_ESTADO, R_ELEVAR, R_SALIR, R_DESCONECTAR];
 
@@ -33,10 +35,17 @@ pub fn texto(resumen: &Resumen) -> String {
     } else {
         "usuario normal"
     };
-    format!(
+    let mut texto = format!(
         "{destino}\nUsuario remoto: {}\nPrivilegios: {privilegios}",
         resumen.usuario
-    )
+    );
+    if let Some(huella) = &resumen.huella {
+        texto.push_str(&format!("\nHuella del servidor: {huella}"));
+        if resumen.primera_vez {
+            texto.push_str(PRIMERA_VEZ);
+        }
+    }
+    texto
 }
 
 pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
@@ -47,7 +56,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     let rotulo = StaticText::builder(&panel).with_label(R_ESTADO).build();
     let estado = TextCtrl::builder(&panel)
         .with_style(TextCtrlStyle::MultiLine | TextCtrlStyle::ReadOnly)
-        .with_size(Size::new(-1, 110))
+        .with_size(Size::new(-1, 150))
         .build();
     caja.add(&rotulo, 0, SizerFlag::Bottom, estilo::SEPARACION / 2);
     caja.add(
@@ -149,6 +158,8 @@ mod tests {
             root: false,
             contenedor: None,
             contenedor_perdido: false,
+            huella: None,
+            primera_vez: false,
         }
     }
 
@@ -166,6 +177,14 @@ mod tests {
             texto(&elevada),
             "Conectado a ana@srv.\nUsuario remoto: ana\nPrivilegios: root"
         );
+    }
+
+    #[test]
+    fn muestra_la_huella_y_avisa_la_primera_vez() {
+        let conocida = Resumen { huella: Some("SHA256:abc".into()), ..resumen() };
+        assert!(texto(&conocida).ends_with("\nHuella del servidor: SHA256:abc"));
+        let nueva = Resumen { primera_vez: true, ..conocida };
+        assert!(texto(&nueva).contains("\nHuella del servidor: SHA256:abc\nEs la primera conexión con este servidor."));
     }
 
     #[test]

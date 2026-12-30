@@ -105,6 +105,11 @@ pub struct Resumen {
     /// Nombre del contenedor en el que se trabaja.
     pub contenedor: Option<String>,
     pub contenedor_perdido: bool,
+    /// La huella de la llave del servidor.
+    pub huella: Option<String>,
+    /// Es la primera conexión con este servidor: la huella no se había
+    /// visto antes.
+    pub primera_vez: bool,
 }
 
 type Oyentes = RefCell<Vec<Rc<dyn Fn()>>>;
@@ -237,6 +242,8 @@ impl Sesion {
             root: conexion.es_root(),
             contenedor: contenedor.map(|c| c.nombre),
             contenedor_perdido: conexion.contenedor_perdido(),
+            huella: conexion.huella().map(str::to_owned),
+            primera_vez: conexion.primera_vez(),
         }
     }
 
@@ -333,6 +340,13 @@ impl Sesion {
             ErrorRemoto::Cancelada => self.0.anunciador.anunciar(&error.to_string()),
             otro => dialogos::error(&self.0.marco, titulo, &otro.to_string()),
         }
+    }
+
+    /// Averigua si se puede trabajar como root sin pedir la contraseña.
+    /// Para lo que se lee solo, al entrar a una sección: ahí no se abre un
+    /// diálogo que nadie pidió.
+    pub fn root_sin_preguntar(&self, al_volver: impl FnOnce(Result<bool, ErrorRemoto>) + 'static) {
+        self.en_fondo(|conexion| Ok(conexion.es_root() || conexion.sudo_sin_clave()?), al_volver);
     }
 
     /// Consigue privilegios de root, pidiendo la contraseña de sudo si

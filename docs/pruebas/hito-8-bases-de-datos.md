@@ -40,7 +40,10 @@ listas, Retroceso sube un nivel y F5 actualiza.
 ## Pasos
 
 1. Entrar a la sección: se buscan los motores. Si el servicio está
-   detenido se ofrece iniciarlo. Si el motor pide la contraseña de su
+   detenido, la pantalla lo dice y ofrece «Iniciar servicio» (Alt+V), sin
+   abrir un diálogo; hasta entonces solo se puede «Actualizar». Si hace
+   falta la contraseña de sudo, el mismo botón dice «Ver bases de datos» y
+   la pide al pulsarlo. Si el motor pide la contraseña de su
    root, se la pide una vez; queda en memoria hasta desconectar.
 2. Crear una base: el SQL se ve mientras se escribe el nombre. Un nombre
    inválido o repetido se rechaza y el foco vuelve al campo.

@@ -16,6 +16,7 @@ mod dialogos_discos;
 mod estilo;
 mod formulario_compose;
 mod formulario_correo;
+mod geometria;
 mod hilo;
 mod panel_tarea;
 mod pantalla_conexion;

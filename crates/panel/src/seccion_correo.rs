@@ -29,6 +29,8 @@ pub const NOMBRE: &str = "Correo";
 
 const R_APLICAR: &str = "&Revisar y aplicar…";
 const R_RELEER: &str = "&Volver a leer";
+/// El mismo botón mientras no se pudo leer nada.
+const R_LEER: &str = "&Ver configuración";
 
 /// Los rótulos con tecla de acceso de la sección.
 pub const ROTULOS: &[&str] = &[R_APLICAR, R_RELEER];
@@ -38,7 +40,7 @@ const T_RELEER: &str = "Volver a leer";
 const T_CERTIFICADO: &str = "Obtener certificado";
 
 const LEYENDO: &str = "Leyendo la configuración del servidor…";
-const SIN_ROOT: &str = "Para ver y cambiar la configuración del correo hacen falta privilegios de root. Vuelva a entrar a la pantalla para intentarlo de nuevo.";
+const SIN_ROOT: &str = "Para ver y cambiar la configuración del correo hacen falta privilegios de root. Pulse «Ver configuración» y escriba la contraseña de sudo.";
 const NADA: &str = "No hay nada que cambiar: la configuración del servidor ya es esa.";
 const CONFIRMA_APLICAR: &str = "Estos son los cambios. Antes de escribir se hace una copia de seguridad de cada archivo, y si la configuración nueva no es válida se restaura. ¿Aplicarlos?";
 const CONFIRMA_CERTIFICADO: &str = "Se va a pedir el certificado a Let's Encrypt con certbot. Si falla varias veces seguidas, Let's Encrypt bloquea los intentos durante un rato: revise antes los datos y, si usa el proxy inverso, que el reenvío ya esté configurado.\n\n¿Continuar?";
@@ -142,6 +144,7 @@ impl Correo {
         let botones = disponibles(self.cargado.get(), self.siguiendo.borrow().is_some());
         self.aplicar.enable(botones.aplicar);
         self.releer.enable(botones.releer);
+        self.releer.set_label(if self.cargado.get() { R_RELEER } else { R_LEER });
         if self.cargado.get() {
             self.formulario.habilitar(botones.formulario);
         }
@@ -172,6 +175,44 @@ impl Correo {
         }
     }
 
+    /// Lee la configuración al entrar a la sección, si se puede sin pedir
+    /// la contraseña de sudo. Si no, dice qué hace falta y espera a que se
+    /// pulse «Ver configuración».
+    fn cargar_al_entrar(self: &Rc<Self>) {
+        if self.leyendo.get() {
+            self.relectura.set(Some(false));
+            return;
+        }
+        self.leyendo.set(true);
+        self.decir(LEYENDO);
+        let epoca = self.epoca.get();
+        let yo = self.clone();
+        self.contexto.sesion.root_sin_preguntar(move |resultado| {
+            yo.leyendo.set(false);
+            yo.relectura.set(None);
+            if epoca != yo.epoca.get() {
+                // Se preguntó en otro servidor o en otro contenedor.
+                yo.decir("");
+                if yo.panel.is_shown() && yo.contexto.sesion.resumen().activa {
+                    yo.cargar_al_entrar();
+                }
+                return;
+            }
+            match resultado {
+                Ok(true) => yo.cargar(false, None),
+                Ok(false) => {
+                    yo.decir(SIN_ROOT);
+                    yo.anunciar(SIN_ROOT);
+                }
+                Err(ErrorRemoto::SinSesion) => yo.decir(""),
+                Err(error) => {
+                    yo.decir("");
+                    yo.contexto.sesion.mostrar_error(NOMBRE, &error);
+                }
+            }
+        });
+    }
+
     /// Lee la configuración del servidor y la pone en el formulario. Con
     /// `conservar`, lo que el usuario ya cambió se mantiene. Al terminar
     /// bien anuncia `anuncio`, o el resumen.
@@ -199,7 +240,7 @@ impl Correo {
                     // Se pidió a otro servidor o a otro contenedor.
                     yo.decir("");
                     if yo.panel.is_shown() && yo.contexto.sesion.resumen().activa {
-                        yo.cargar(false, None);
+                        yo.cargar_al_entrar();
                     }
                     return;
                 }
@@ -440,17 +481,17 @@ impl Correo {
         match tarea {
             Some(tarea) if tarea.estado() == Estado::Corriendo => {
                 if !self.cargado.get() {
-                    self.cargar(false, None);
+                    self.cargar_al_entrar();
                 }
                 self.seguir(tarea);
             }
             Some(tarea) if !self.vistas.borrow().contains(&tarea.id()) => {
                 self.contar_tardia(&tarea);
                 if !self.cargado.get() {
-                    self.cargar(false, None);
+                    self.cargar_al_entrar();
                 }
             }
-            _ if !self.cargado.get() => self.cargar(false, None),
+            _ if !self.cargado.get() => self.cargar_al_entrar(),
             _ => {}
         }
     }
@@ -484,7 +525,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
     // --- Botones ------------------------------------------------------------------
     let fila = BoxSizer::builder(Orientation::Horizontal).build();
     let aplicar = Button::builder(&panel).with_label(R_APLICAR).build();
-    let releer = Button::builder(&panel).with_label(R_RELEER).build();
+    let releer = Button::builder(&panel).with_label(R_LEER).build();
     fila.add(&aplicar, 0, SizerFlag::Right, estilo::SEPARACION);
     fila.add(&releer, 0, SizerFlag::Right, estilo::SEPARACION);
     caja.add_sizer(&fila, 0, SizerFlag::Bottom, estilo::SEPARACION);
@@ -591,7 +632,13 @@ fn pruebas(seccion: &Rc<Correo>) -> Vec<Prueba> {
         let estado = nucleo::correo::estado::Estado::leer(nucleo::correo::EJEMPLO, None);
         let valores = lectura::leer_valores(&estado);
         let hostname = valores.texto("hostname").to_owned();
+        if s.releer.get_label() != R_LEER {
+            return Err("sin nada leído, el botón no ofrece ver la configuración".into());
+        }
         s.mostrar(Leido { estado, valores }, None, None);
+        if s.releer.get_label() != R_RELEER {
+            return Err("con la configuración leída, el botón no ofrece volver a leerla".into());
+        }
         if !s.contenido.is_shown() || !s.aplicar.is_enabled() {
             return Err("con la configuración leída no se ve el formulario".into());
         }

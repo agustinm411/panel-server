@@ -83,20 +83,35 @@ impl Anunciador {
         self.decir(texto, true);
     }
 
-    /// Lo último que se anunció.
+    /// Agrega `texto` a lo que dice el lector sin escribirlo en la barra:
+    /// para lo que ya se ve en otra parte y no debe tapar el resultado de
+    /// una operación.
+    pub fn agregar(&self, texto: &str) {
+        self.encolar(&en_un_renglon(texto), false);
+    }
+
+    /// Lo último que se escribió en la barra.
     pub fn ultimo(&self) -> String {
         self.ultimo.borrow().clone()
     }
 
     fn decir(&self, texto: &str, urgente: bool) {
-        // La barra de estado tiene un solo renglón.
-        let renglon = texto.split_whitespace().collect::<Vec<_>>().join(" ");
+        let renglon = en_un_renglon(texto);
         self.barra.set_status_text(&renglon, self.campo);
-        self.ultimo.replace(renglon.clone());
-        if self.cola.borrow_mut().agregar(&renglon, urgente) {
+        self.encolar(&renglon, urgente);
+        self.ultimo.replace(renglon);
+    }
+
+    fn encolar(&self, renglon: &str, urgente: bool) {
+        if self.cola.borrow_mut().agregar(renglon, urgente) {
             self.espera.start(ESPERA_MS, true);
         }
     }
+}
+
+/// La barra de estado tiene un solo renglón.
+fn en_un_renglon(texto: &str) -> String {
+    texto.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// Evita saturar al lector de pantalla con el avance de una tarea.

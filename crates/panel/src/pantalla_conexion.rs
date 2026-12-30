@@ -361,8 +361,9 @@ impl Pantalla {
                 self.clave.set_value("");
                 self.frase.set_value("");
                 let descripcion = conexion.descripcion().to_owned();
+                let primera_vez = conexion.primera_vez();
                 (self.al_conectar)(conexion);
-                self.anunciador.anunciar(&format!("Conectado a {descripcion}."));
+                self.anunciador.anunciar(&texto_conectado(&descripcion, primera_vez));
                 match &guardado {
                     Some(Ok(Some(aviso))) => dialogos::mensaje(&self.marco, "Credenciales", aviso),
                     Some(Err(motivo)) => dialogos::mensaje(
@@ -411,6 +412,17 @@ impl Pantalla {
             }
         }
     }
+}
+
+/// Lo que se dice al conectar. La primera vez se confía en la llave que
+/// presentó el servidor: se avisa dónde ver su huella.
+fn texto_conectado(descripcion: &str, primera_vez: bool) -> String {
+    let aviso = if primera_vez {
+        " Servidor nuevo: compruebe su huella en «Conexión»."
+    } else {
+        ""
+    };
+    format!("Conectado a {descripcion}.{aviso}")
 }
 
 /// Agrega a la rejilla un rótulo y el control que nombra. El rótulo se

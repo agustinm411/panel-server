@@ -16,8 +16,10 @@ use remoto::operaciones::editor::{self as operaciones, Abierto, Guardado, Guarda
 use remoto::operaciones::ErrorOperacion;
 use wxdragon::prelude::*;
 
+use crate::dialogos::SinGuardar;
+use crate::reloj::Reloj;
 use crate::ventana::{Accion, Contexto};
-use crate::{dialogos, estilo};
+use crate::{dialogos, estilo, hilo};
 
 #[cfg(test)]
 mod tests;
@@ -49,6 +51,9 @@ pub const ACCIONES: [(&str, Option<&str>, Option<&str>, Pedido); 3] = [
 
 const SIN_ARCHIVO: &str = "No hay ningún archivo abierto.";
 const TITULO_CAMBIOS: &str = "Cambios sin guardar";
+/// Cuánto se espera sin escribir antes de comparar con lo guardado: con un
+/// archivo grande, hacerlo en cada tecla se notaría.
+const ESPERA_MARCA_MS: i32 = 300;
 
 /// Si lo escrito difiere de lo que hay en el servidor. El control puede
 /// devolver los saltos a su manera: no cuentan.
@@ -59,8 +64,9 @@ pub fn hay_cambios(guardado: &str, actual: &str) -> bool {
     guardado.replace("\r\n", "\n") != actual.replace("\r\n", "\n")
 }
 
-pub fn rotulo_contenido(nombre: &str) -> String {
-    format!("Con&tenido de {}:", nombre.replace('&', "&&"))
+pub fn rotulo_contenido(nombre: &str, sin_guardar: bool) -> String {
+    let marca = if sin_guardar { " (sin guardar)" } else { "" };
+    format!("Con&tenido de {}{marca}:", nombre.replace('&', "&&"))
 }
 
 pub fn texto_ruta(ruta: &str) -> String {
@@ -72,7 +78,7 @@ pub fn texto_abierto(nombre: &str) -> String {
 }
 
 pub fn pregunta_salir(nombre: &str) -> String {
-    format!("'{nombre}' tiene cambios sin guardar.\n\nSi sale, esos cambios se pierden. ¿Desea salir igual?")
+    format!("'{nombre}' tiene cambios sin guardar.\n\nSi sale sin guardar, esos cambios se pierden. ¿Desea guardarlos antes de salir?")
 }
 
 /// Por qué no se guardó.
@@ -118,6 +124,17 @@ pub fn tras_error(error: &ErrorOperacion, como_root: bool, sesion_root: bool) ->
     }
 }
 
+/// Lo que se hace al cerrar el archivo, con lo que haya para decir.
+type AlCerrar = Rc<dyn Fn(Option<String>)>;
+
+/// Lo que quedó pendiente de que se guarde.
+enum Salida {
+    /// Cerrar el archivo y volver a la lista.
+    Cerrar,
+    /// Repetir lo que pidió salir: cambiar de sección, desconectar, cerrar.
+    Repetir(Rc<dyn Fn()>),
+}
+
 /// El archivo abierto y cómo está en el servidor.
 struct Archivo {
     ruta: String,
@@ -138,13 +155,18 @@ pub struct Editor {
     rotulo: StaticText,
     texto: TextCtrl,
     guardar: Button,
-    cerrar: Button,
+    b_cerrar: Button,
     archivo: RefCell<Option<Archivo>>,
     guardando: Cell<bool>,
     /// Cambia con cada archivo: la respuesta de un guardado anterior no
     /// toca al que se abrió después.
     apertura: Cell<u64>,
-    al_cerrar: RefCell<Option<Rc<dyn Fn()>>>,
+    al_cerrar: RefCell<Option<AlCerrar>>,
+    /// Se eligió guardar antes de salir: lo que sigue si se guarda bien.
+    salida: RefCell<Option<Salida>>,
+    /// El rótulo dice que hay cambios sin guardar.
+    marcado: Cell<bool>,
+    espera_marca: Reloj<Panel>,
 }
 
 impl Editor {
@@ -177,16 +199,31 @@ impl Editor {
             rotulo,
             texto,
             guardar,
-            cerrar,
+            b_cerrar: cerrar,
             archivo: RefCell::default(),
             guardando: Cell::new(false),
             apertura: Cell::new(0),
             al_cerrar: RefCell::default(),
+            salida: RefCell::default(),
+            marcado: Cell::new(false),
+            espera_marca: Reloj::nuevo(&panel),
+        });
+        let e = Rc::downgrade(&editor);
+        editor.espera_marca.on_tick(move |_| {
+            if let Some(e) = e.upgrade() {
+                e.marcar();
+            }
+        });
+        let e = Rc::downgrade(&editor);
+        editor.texto.on_text_updated(move |_| {
+            if let Some(e) = e.upgrade() {
+                e.espera_marca.start(ESPERA_MARCA_MS, true);
+            }
         });
         let e = editor.clone();
         editor.guardar.on_click(move |_| e.guardar());
         let e = editor.clone();
-        editor.cerrar.on_click(move |_| e.pedir_cierre());
+        editor.b_cerrar.on_click(move |_| e.pedir_cierre());
         editor
     }
 
@@ -194,8 +231,9 @@ impl Editor {
         self.panel
     }
 
-    /// Lo que se hace al cerrar el archivo: volver a la lista.
-    pub fn al_cerrar(&self, hacer: impl Fn() + 'static) {
+    /// Lo que se hace al cerrar el archivo: volver a la lista y decir lo
+    /// que se le pase.
+    pub fn al_cerrar(&self, hacer: impl Fn(Option<String>) + 'static) {
         self.al_cerrar.replace(Some(Rc::new(hacer)));
     }
 
@@ -237,8 +275,10 @@ impl Editor {
     pub fn poner(&self, abierto: Abierto, enfocar: bool) {
         self.apertura.set(self.apertura.get() + 1);
         self.guardando.set(false);
+        self.salida.replace(None);
+        self.marcado.set(false);
         self.ruta.set_label(&texto_ruta(&abierto.ruta).replace('&', "&&"));
-        self.rotulo.set_label(&rotulo_contenido(&abierto.nombre));
+        self.rotulo.set_label(&rotulo_contenido(&abierto.nombre, false));
         self.texto.change_value(&abierto.texto);
         self.texto.set_insertion_point(0);
         let dicho = texto_abierto(&abierto.nombre);
@@ -273,32 +313,86 @@ impl Editor {
         }
     }
 
-    /// Antes de dejar el editor: si hay cambios sin guardar, pregunta.
-    pub fn puede_salir(&self) -> bool {
+    /// Pone al día el rótulo: dice si hay cambios sin guardar.
+    fn marcar(&self) {
+        let Some(nombre) = self.nombre() else {
+            return;
+        };
+        let hay = self.hay_cambios();
+        // Solo se toca si cambió: así el lector no lo relee.
+        if self.marcado.replace(hay) != hay {
+            self.rotulo.set_label(&rotulo_contenido(&nombre, hay));
+            self.panel.layout();
+        }
+    }
+
+    /// Antes de dejar la sección: si hay cambios sin guardar, pregunta. Si
+    /// se elige guardar no se sale todavía: guardado el archivo, se repite
+    /// lo que pidió salir.
+    pub fn puede_salir(self: &Rc<Self>) -> bool {
+        let repetir = self.contexto.salida_pedida();
+        self.consultar_salida(repetir.map(Salida::Repetir))
+    }
+
+    fn consultar_salida(self: &Rc<Self>, salida: Option<Salida>) -> bool {
         if !self.hay_cambios() {
             return true;
         }
         let nombre = self.nombre().unwrap_or_default();
-        dialogos::confirmar(&self.contexto.marco, TITULO_CAMBIOS, &pregunta_salir(&nombre), "Salir sin guardar")
+        match dialogos::sin_guardar(&self.contexto.marco, TITULO_CAMBIOS, &pregunta_salir(&nombre), "Salir sin guardar") {
+            SinGuardar::Descartar => true,
+            SinGuardar::Quedarse => {
+                self.salida.replace(None);
+                false
+            }
+            SinGuardar::Guardar => {
+                self.salida.replace(salida);
+                self.guardar();
+                false
+            }
+        }
     }
 
     /// Olvida el archivo, sin preguntar ni avisar a nadie.
     pub fn olvidar(&self) {
         self.apertura.set(self.apertura.get() + 1);
         self.guardando.set(false);
+        self.salida.replace(None);
         self.archivo.replace(None);
         self.texto.change_value("");
     }
 
     /// «Cerrar»: pregunta si hay cambios y vuelve a la lista.
-    pub fn pedir_cierre(&self) {
-        if !self.abierto() || !self.puede_salir() {
-            return;
+    pub fn pedir_cierre(self: &Rc<Self>) {
+        if self.abierto() && self.consultar_salida(Some(Salida::Cerrar)) {
+            self.cerrar(None);
         }
+    }
+
+    fn cerrar(&self, decir: Option<String>) {
         self.olvidar();
         let al_cerrar = self.al_cerrar.borrow().clone();
         if let Some(al_cerrar) = al_cerrar {
-            al_cerrar();
+            al_cerrar(decir);
+        }
+    }
+
+    /// Lo que sigue a guardar bien. Lo escrito mientras se guardaba sigue
+    /// sin guardar: salir vuelve a preguntar.
+    fn tras_guardar(self: &Rc<Self>, mensaje: String) {
+        self.guardando.set(false);
+        self.marcar();
+        match self.salida.take() {
+            Some(Salida::Cerrar) if !self.hay_cambios() => self.cerrar(Some(mensaje)),
+            Some(Salida::Cerrar) => {
+                self.anunciar(&mensaje);
+                self.pedir_cierre();
+            }
+            Some(Salida::Repetir(repetir)) => {
+                self.anunciar(&mensaje);
+                hilo::luego(move || repetir());
+            }
+            None => self.anunciar(&mensaje),
         }
     }
 
@@ -351,6 +445,7 @@ impl Editor {
         let nombre = self.nombre().unwrap_or_default();
         let dejar = |motivo: Motivo| {
             self.guardando.set(false);
+            self.salida.replace(None);
             self.anunciar(&no_guardado(&nombre, motivo));
         };
         let error = match resultado {
@@ -360,8 +455,7 @@ impl Editor {
                     archivo.firma = guardado.firma;
                     archivo.guardado = texto;
                 }
-                self.guardando.set(false);
-                return self.anunciar(&guardado.mensaje);
+                return self.tras_guardar(guardado.mensaje);
             }
             Some(Err(error)) => error,
         };
@@ -400,8 +494,10 @@ impl Editor {
         (self.ruta.get_label(), self.rotulo.get_label(), self.texto.get_value())
     }
 
-    /// Para la autoprueba: escribe como lo haría el usuario.
+    /// Para la autoprueba: escribe como lo haría el usuario, con la marca
+    /// puesta sin esperar.
     pub fn escribir(&self, texto: &str) {
         self.texto.set_value(texto);
+        self.marcar();
     }
 }

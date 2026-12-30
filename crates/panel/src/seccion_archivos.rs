@@ -711,10 +711,15 @@ impl Archivos {
         }
         self.actualizar_disponibilidad();
         self.medir_siguientes();
-        if let Some(decir) = decir {
-            self.anunciar(decir);
+        // Tras una operación, en la barra queda cómo salió: la cantidad ya
+        // se ve bajo la tabla y solo la dice el lector.
+        match decir {
+            Some(decir) => {
+                self.anunciar(decir);
+                self.contexto.anunciador.agregar(&dicho);
+            }
+            None => self.anunciar(&dicho),
         }
-        self.anunciar(&dicho);
     }
 
     /// Medir una carpeta es recorrerla entera, así que no va en el listado:
@@ -863,8 +868,9 @@ impl Archivos {
     }
 
     /// Vuelve del editor a la lista. `enfocar` es falso cuando se está
-    /// saliendo de la sección: el foco va a otra parte.
-    fn mostrar_lista(self: &Rc<Self>, enfocar: bool) {
+    /// saliendo de la sección: el foco va a otra parte. `decir` se anuncia
+    /// al terminar de leer la carpeta.
+    fn mostrar_lista(self: &Rc<Self>, enfocar: bool, decir: Option<String>) {
         self.editor.panel().show(false);
         self.panel.show(true);
         self.exterior.layout();
@@ -872,7 +878,7 @@ impl Archivos {
         if enfocar {
             self.lista.set_focus();
             // El archivo pudo cambiar de tamaño y de fecha.
-            self.recargar(None);
+            self.recargar(decir);
         }
     }
 
@@ -886,7 +892,7 @@ impl Archivos {
             return false;
         }
         self.editor.olvidar();
-        self.mostrar_lista(false);
+        self.mostrar_lista(false, None);
         true
     }
 
@@ -1511,7 +1517,7 @@ impl Archivos {
     fn empezar_de_nuevo(self: &Rc<Self>) {
         if self.editor.abierto() {
             self.editor.olvidar();
-            self.mostrar_lista(false);
+            self.mostrar_lista(false, None);
         }
         self.datos.borrow_mut().listada = false;
         self.portapapeles.replace(None);
@@ -1661,7 +1667,7 @@ pub fn crear(padre: &Panel, contexto: &Contexto) -> SeccionCreada {
         None => false,
     });
     let a = archivos.clone();
-    archivos.editor.al_cerrar(move || a.mostrar_lista(true));
+    archivos.editor.al_cerrar(move |decir| a.mostrar_lista(true, decir));
     let a = archivos.clone();
     contexto.al_cambiar_tareas(move || a.revisar_tarea());
     let a = archivos.clone();
@@ -1801,6 +1807,9 @@ fn pruebas(archivos: &Rc<Archivos>) -> Vec<Prueba> {
         if a.filas_elegidas() != [2] {
             return Err(format!("al releer quedaron elegidas las filas {:?}", a.filas_elegidas()));
         }
+        if a.contexto.anunciador.ultimo() != "Hecho" {
+            return Err(format!("el recuento tapó el resultado: la barra dice «{}»", a.contexto.anunciador.ultimo()));
+        }
         // Sin conexión, igual, no se puede nada.
         if habilitados(&a) != 0 {
             return Err("sin conexión quedaron botones habilitados tras listar".into());
@@ -1853,6 +1862,9 @@ fn pruebas(archivos: &Rc<Archivos>) -> Vec<Prueba> {
         e.escribir("uno\ndos\ntres\n");
         if !e.hay_cambios() {
             return Err("escribir en el editor no contó como cambio".into());
+        }
+        if e.a_la_vista().1 != "Con&tenido de a&&b.txt (sin guardar):" {
+            return Err(format!("con cambios sin guardar el rótulo dice «{}»", e.a_la_vista().1));
         }
         let pregunta = ("Cambios sin guardar".to_owned(), crate::editor::pregunta_salir("a&b.txt"));
         let salio = a.puede_salir();

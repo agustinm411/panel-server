@@ -1,5 +1,6 @@
 //! La ventana principal: secciones en pestañas, menús y estado.
 
+use crate::geometria::{self, Area, Geometria};
 use crate::reloj::Reloj;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -55,6 +56,9 @@ type AlConectar = Rc<dyn Fn(Arc<Conexion>)>;
 /// Cambia las acciones de la sección de ese nombre.
 type PonerAcciones = Rc<dyn Fn(&'static str, Vec<Accion>)>;
 
+/// Repite lo que pidió salir de una sección.
+type Repetir = Rc<dyn Fn()>;
+
 type Oyentes = Rc<RefCell<Vec<Rc<dyn Fn()>>>>;
 
 /// Lo que una sección entrega al crearse.
@@ -103,6 +107,8 @@ pub struct Contexto {
     oyentes_tareas: Oyentes,
     /// Cómo se cambian las acciones de una sección.
     poner_acciones: Rc<RefCell<Option<PonerAcciones>>>,
+    /// Mientras se consulta si se puede salir: cómo repetir lo que lo pidió.
+    salida_pedida: Rc<RefCell<Option<Repetir>>>,
 }
 
 impl Contexto {
@@ -113,6 +119,13 @@ impl Contexto {
         if let Some(poner) = poner {
             poner(seccion, acciones);
         }
+    }
+
+    /// Dentro de `puede_salir`: lo que repite el cambio de sección, la
+    /// desconexión o el cierre que se está consultando. Para la sección que
+    /// se queda solo hasta terminar algo, como guardar.
+    pub fn salida_pedida(&self) -> Option<Repetir> {
+        self.salida_pedida.borrow().clone()
     }
 
     /// Registra algo que se llama, en el hilo de la interfaz, cuando alguna
@@ -200,20 +213,28 @@ impl Estado {
     }
 
     /// Si ninguna sección tiene algo que retenga al usuario, o este
-    /// prefiere salir igual.
-    fn puede_salir(&self) -> bool {
+    /// prefiere salir igual. `repetir` vuelve a pedir lo mismo.
+    fn puede_salir(self: &Rc<Self>, repetir: impl Fn(&Rc<Self>) + 'static) -> bool {
+        let yo = Rc::downgrade(self);
+        self.contexto.salida_pedida.replace(Some(Rc::new(move || {
+            if let Some(yo) = yo.upgrade() {
+                repetir(&yo);
+            }
+        })));
         // Se sacan antes de llamarlas: abren diálogos.
         let consultas: Vec<_> = self.creadas.borrow().iter().filter_map(|s| s.puede_salir.clone()).collect();
-        consultas.iter().all(|consulta| consulta())
+        let puede = consultas.iter().all(|consulta| consulta());
+        self.contexto.salida_pedida.replace(None);
+        puede
     }
 
     /// Cambia de sección por pedido del usuario, si la actual lo permite.
     /// Si no, vuelve a la pestaña de la sección en la que se sigue.
-    fn cambiar_seccion(&self, indice: usize) {
+    fn cambiar_seccion(self: &Rc<Self>, indice: usize) {
         if indice == self.actual.get() {
             return;
         }
-        if self.puede_salir() {
+        if self.puede_salir(move |yo| yo.cambiar_seccion(indice)) {
             self.mostrar(indice, true);
         } else if self.cuaderno.selection() != self.actual.get() as i32 {
             self.cuaderno.change_selection(self.actual.get());
@@ -331,7 +352,7 @@ impl Estado {
             let texto = sesion::pregunta_con_tareas(titulo, "Desconectar");
             dialogos::confirmar(&self.marco, "Desconectar", &texto, "Desconectar")
         };
-        if !confirmar_salida(en_curso.first().map(|t| t.titulo()), interrumpir, || self.puede_salir()) {
+        if !confirmar_salida(en_curso.first().map(|t| t.titulo()), interrumpir, || self.puede_salir(|yo| yo.pedir_desconexion())) {
             return;
         }
         for tarea in self.contexto.tareas.en_curso() {
@@ -489,7 +510,7 @@ impl Estado {
     }
 
     /// Pasa a la pestaña siguiente o a la anterior, dando la vuelta.
-    fn pasar_pestana(&self, adelante: bool) {
+    fn pasar_pestana(self: &Rc<Self>, adelante: bool) {
         let cantidad = self.creadas.borrow().len();
         if self.en_conexion.get() || cantidad == 0 {
             return;
@@ -623,6 +644,22 @@ pub fn rotulo(etiqueta: &str, atajo: Option<&str>, tecla_local: Option<&str>) ->
     }
 }
 
+fn area_de(marco: &Frame) -> Area {
+    let (posicion, tamano) = (marco.get_position(), marco.get_size());
+    Area { x: posicion.x, y: posicion.y, ancho: tamano.width, alto: tamano.height }
+}
+
+/// Cómo quedó la ventana la última vez, si todavía se puede ver así.
+fn ventana_recordada(minimo: (i32, i32)) -> Option<Geometria> {
+    let guardada = geometria::leer(&geometria::ruta())?;
+    let pantallas: Vec<Area> = Display::all()
+        .map(|pantalla| pantalla.client_area())
+        .map(|r| Area { x: r.x, y: r.y, ancho: r.width, alto: r.height })
+        .collect();
+    let area = geometria::ajustar(guardada.area, &pantallas, minimo)?;
+    Some(Geometria { area, ..guardada })
+}
+
 /// Hay novedades de tareas sin atender. Lo marca el hilo de cada tarea.
 static TAREAS_CON_NOVEDADES: AtomicBool = AtomicBool::new(false);
 
@@ -647,6 +684,15 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
         .build();
     let (ancho_minimo, alto_minimo) = estilo::TAMANO_MINIMO;
     marco.set_min_size(Size::new(ancho_minimo, alto_minimo));
+    // Solo el programa recuerda la ventana: ni las secciones de ensayo ni
+    // la autoprueba tocan lo del usuario.
+    let recordar_ventana = con_conexion && !autoprueba;
+    let recordada = recordar_ventana.then(|| ventana_recordada(estilo::TAMANO_MINIMO)).flatten();
+    if let Some(Geometria { area, .. }) = recordada {
+        marco.set_size_with_pos(area.x, area.y, area.ancho, area.alto);
+    }
+    // El área de la ventana sin maximizar, que es la que se guarda.
+    let normal = Rc::new(Cell::new(recordada.map_or_else(|| area_de(&marco), |g| g.area)));
 
     // En el programa la barra dice, además del último anuncio, a qué
     // servidor se está conectado y en qué contenedor se trabaja.
@@ -666,6 +712,7 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
         sesion: Sesion::nueva(&marco, &anunciador),
         oyentes_tareas: Rc::new(RefCell::new(Vec::new())),
         poner_acciones: Rc::default(),
+        salida_pedida: Rc::default(),
     };
 
     // --- Una pestaña por sección -------------------------------------------
@@ -902,6 +949,7 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
     // --- Cerrar con una tarea en curso ------------------------------------
     let t = tareas.clone();
     let sesion_al_cerrar = contexto.sesion.clone();
+    let normal_al_cerrar = normal.clone();
     let e = estado.clone();
     marco.on_close(move |datos| {
         let WindowEventData::General(evento) = &datos else {
@@ -914,10 +962,16 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
                 let texto = sesion::pregunta_con_tareas(titulo, "Cerrar");
                 dialogos::confirmar(&marco, "Cerrar", &texto, "Cerrar")
             };
-            if !confirmar_salida(en_curso.first().map(|t| t.titulo()), interrumpir, || e.puede_salir()) {
+            if !confirmar_salida(en_curso.first().map(|t| t.titulo()), interrumpir, || e.puede_salir(|yo| yo.marco.close(false))) {
                 evento.veto();
                 return;
             }
+        }
+        if recordar_ventana {
+            let area = normal_al_cerrar.get();
+            // Si no se puede anotar, la próxima vez abre como siempre: no es
+            // motivo para retener el cierre.
+            let _ = geometria::guardar(&geometria::ruta(), &Geometria { area, maximizada: marco.is_maximized() });
         }
         // La conexión se cierra con la ventana ya fuera de la vista, y sin
         // esperar más de un momento a un servidor que no responde.
@@ -958,6 +1012,9 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
             ultima_vigilancia.set(Instant::now());
             sesion_vigilada.vigilar();
         }
+        if recordar_ventana && marco.is_shown() && !marco.is_maximized() && !marco.is_iconized() {
+            normal.set(area_de(&marco));
+        }
         // Sin novedades también se avisa una vez por segundo mientras haya
         // tareas corriendo, para que el tiempo transcurrido avance.
         let novedades = TAREAS_CON_NOVEDADES.swap(false, Ordering::SeqCst);
@@ -989,7 +1046,21 @@ pub fn abrir(modo: Modo, inicial: usize, autoprueba: bool) {
 
     if con_conexion {
         marco.show(true);
-        marco.centre();
+        match recordada {
+            None => marco.centre(),
+            Some(Geometria { area, maximizada }) => {
+                // En Linux el gestor de ventanas puede no hacer caso de la
+                // posición dada antes de mostrarla: se corrige ya colocada.
+                hilo::luego(move || {
+                    if area_de(&marco) != area {
+                        marco.set_size_with_pos(area.x, area.y, area.ancho, area.alto);
+                    }
+                    if maximizada {
+                        marco.maximize(true);
+                    }
+                });
+            }
+        }
         estado.mostrar_conexion();
     } else {
         let cantidad = estado.creadas.borrow().len();
